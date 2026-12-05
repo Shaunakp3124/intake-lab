@@ -4,4 +4,7 @@ Record actual high-leverage prompts, not hypothetical prompts presented as used.
 
 | Date | Tool/model | Task | Prompt (or private reference) | Output / what changed | Human verification / decision |
 |---|---|---|---|---|---|
-
+| 2026-12-05 | Claude Fable 5.2 (Claude Code in T3 Code) | G0 kickoff: environment inspection, orchestration smoke test, G0 proposal | Owner's coordinator prompt; full text in the coordinator thread (private reference) | `TASKS.md`, `STATUS.md`, `LEARNINGS.md`; proposed D007–D015 | Pending owner review |
+| 2026-12-05 | ChatGPT via Codex driver, `gpt-6.2-sol`, reasoning high | Read-only critical review of SPEC.md and AGENTS.md | Coordinator-written brief; full text in child thread "G0 smoke: Codex critical review of SPEC/AGENTS" (private reference) | 6 blocking, 4 important, 1 minor finding; registered as F01, F03–F05, F07, F09–F13, F16 in `LEARNINGS.md` | Pending owner review |
+| 2026-12-05 | Antigravity, `gemini-4-hydrogen`, thought level high | Read-only methodology proposals for OCR versus VLM comparison | Coordinator-written brief; full text in child thread "G0 smoke: Gemini methodology proposals (OCR vs VLM)" (private reference) | 6 ranked proposals and a draft E01-vs-E02 protocol; registered as F08–F11, F14, F15 in `LEARNINGS.md` | Pending owner review |
+| 2026-12-05 | Claude Fable 5.2 (Claude Code in T3 Code) | G0 authorization: owner decisions 1–8, three-arm design, instruction to execute G0 up to the contract and protocol freeze checkpoint | Owner's prompt; full text in the coordinator thread (private reference) | D007–D022 recorded; G0 execution started | Owner decisions recorded in `DECISIONS.md` |

@@ -1,0 +1,23 @@
+# Local secrets and sensitive material
+.env
+.env.*
+!.env.example
+private/
+case_files/
+sample_docs/
+demo_cache/
+artifacts/
+runs/
+eval/holdout/
+eval/labels.json
+eval/labels/
+*.key
+*.pem
+# Python / editor / OS
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.DS_Store

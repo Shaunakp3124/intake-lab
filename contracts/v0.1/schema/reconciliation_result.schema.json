@@ -1,0 +1,506 @@
+{
+  "$defs": {
+    "CompetingCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "record": {
+          "$ref": "#/$defs/RecordRef"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "title": "CompetingCandidate",
+      "type": "object"
+    },
+    "Flag": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "record_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Record Ids",
+          "type": "array"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "review",
+            "blocking"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "explanation"
+      ],
+      "title": "Flag",
+      "type": "object"
+    },
+    "MatchLink": {
+      "additionalProperties": false,
+      "description": "A relationship between two source records. A proposal is not a confirmation.",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/RecordRef"
+        },
+        "b": {
+          "$ref": "#/$defs/RecordRef"
+        },
+        "competing": {
+          "items": {
+            "$ref": "#/$defs/CompetingCandidate"
+          },
+          "title": "Competing",
+          "type": "array"
+        },
+        "explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explanation"
+        },
+        "features": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Features",
+          "type": "object"
+        },
+        "link_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "policy_id": {
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "relation": {
+          "enum": [
+            "payment_of",
+            "duplicate_of",
+            "refund_of",
+            "other"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "ambiguous",
+            "confirmed",
+            "rejected"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "relation",
+        "a",
+        "b",
+        "status",
+        "policy_id",
+        "policy_version"
+      ],
+      "title": "MatchLink",
+      "type": "object"
+    },
+    "RecordRef": {
+      "additionalProperties": false,
+      "properties": {
+        "record_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "run_id",
+        "record_id"
+      ],
+      "title": "RecordRef",
+      "type": "object"
+    },
+    "ReviewEntry": {
+      "additionalProperties": false,
+      "description": "One row of the provisional cash-basis review worksheet.",
+      "properties": {
+        "account_scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Account Scope"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "date_type": {
+          "default": "unknown",
+          "enum": [
+            "posting",
+            "document",
+            "unknown"
+          ],
+          "title": "Date Type",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "document_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Date"
+        },
+        "entry_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entry Date"
+        },
+        "entry_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Entry Id",
+          "type": "string"
+        },
+        "flags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "link_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Link Ids",
+          "type": "array"
+        },
+        "payment_state": {
+          "default": "unknown",
+          "enum": [
+            "paid",
+            "unpaid",
+            "partially_paid",
+            "unknown"
+          ],
+          "title": "Payment State",
+          "type": "string"
+        },
+        "posting_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Posting Date"
+        },
+        "posting_eligible": {
+          "default": false,
+          "title": "Posting Eligible",
+          "type": "boolean"
+        },
+        "review_state": {
+          "default": "unreviewed",
+          "enum": [
+            "unreviewed",
+            "approved",
+            "rejected",
+            "needs_info"
+          ],
+          "title": "Review State",
+          "type": "string"
+        },
+        "route": {
+          "enum": [
+            "clean",
+            "review",
+            "exception"
+          ],
+          "title": "Route",
+          "type": "string"
+        },
+        "routing_policy_id": {
+          "title": "Routing Policy Id",
+          "type": "string"
+        },
+        "signed_amount": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed Amount"
+        },
+        "source_records": {
+          "items": {
+            "$ref": "#/$defs/RecordRef"
+          },
+          "minItems": 1,
+          "title": "Source Records",
+          "type": "array"
+        },
+        "transaction_kind": {
+          "enum": [
+            "outflow",
+            "inflow",
+            "obligation",
+            "unknown"
+          ],
+          "title": "Transaction Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry_id",
+        "source_records",
+        "transaction_kind",
+        "route",
+        "routing_policy_id"
+      ],
+      "title": "ReviewEntry",
+      "type": "object"
+    },
+    "SourceFailure": {
+      "additionalProperties": false,
+      "description": "A source that produced no records. It still appears in the batch result.",
+      "properties": {
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "reason"
+      ],
+      "title": "SourceFailure",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Links and worksheet projection for one batch.\n\nTwo invariants are enforced here because they are structural, not financial:\n\n* Every input record appears in exactly one review entry. Nothing is hidden.\n* An entry may hold more than one record only when confirmed links join all\n  of them. A proposed, ambiguous or rejected link never merges rows.",
+  "properties": {
+    "batch_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/ReviewEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+    },
+    "failed_sources": {
+      "items": {
+        "$ref": "#/$defs/SourceFailure"
+      },
+      "title": "Failed Sources",
+      "type": "array"
+    },
+    "flags": {
+      "items": {
+        "$ref": "#/$defs/Flag"
+      },
+      "title": "Flags",
+      "type": "array"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/RecordRef"
+      },
+      "title": "Inputs",
+      "type": "array"
+    },
+    "links": {
+      "items": {
+        "$ref": "#/$defs/MatchLink"
+      },
+      "title": "Links",
+      "type": "array"
+    },
+    "policy_id": {
+      "title": "Policy Id",
+      "type": "string"
+    },
+    "policy_version": {
+      "title": "Policy Version",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": "0.1.0-draft",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "batch_id",
+    "policy_id",
+    "policy_version"
+  ],
+  "title": "ReconciliationResult",
+  "type": "object"
+}

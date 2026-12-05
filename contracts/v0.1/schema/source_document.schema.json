@@ -1,0 +1,279 @@
+{
+  "$defs": {
+    "EmailEnvelope": {
+      "additionalProperties": false,
+      "description": "Headers parsed deterministically from an email source. Not model output.",
+      "properties": {
+        "recipients": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Recipients",
+          "type": "array"
+        },
+        "sender": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sender"
+        },
+        "sent_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sent At"
+        },
+        "subject": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subject"
+        }
+      },
+      "title": "EmailEnvelope",
+      "type": "object"
+    },
+    "PageRepresentation": {
+      "additionalProperties": false,
+      "description": "An immutable view of one page. Derived views never replace the original.",
+      "properties": {
+        "content_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Sha256"
+        },
+        "derived_from": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Derived From"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        },
+        "kind": {
+          "enum": [
+            "text",
+            "image"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "original",
+            "native_text_layer",
+            "rendered",
+            "derived"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "representation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Representation Id",
+          "type": "string"
+        },
+        "transforms": {
+          "items": {
+            "$ref": "#/$defs/Transform"
+          },
+          "title": "Transforms",
+          "type": "array"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "enum": [
+                "px",
+                "pt"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        }
+      },
+      "required": [
+        "representation_id",
+        "page",
+        "kind",
+        "origin"
+      ],
+      "title": "PageRepresentation",
+      "type": "object"
+    },
+    "Transform": {
+      "additionalProperties": false,
+      "description": "One step applied to produce a derived representation. Parameters are strings.",
+      "properties": {
+        "op": {
+          "enum": [
+            "render",
+            "rotate",
+            "deskew",
+            "contrast",
+            "crop",
+            "scale",
+            "other"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "Transform",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "byte_size": {
+      "minimum": 0,
+      "title": "Byte Size",
+      "type": "integer"
+    },
+    "content_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Content Sha256",
+      "type": "string"
+    },
+    "display_filename": {
+      "title": "Display Filename",
+      "type": "string"
+    },
+    "email": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EmailEnvelope"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "media_type": {
+      "title": "Media Type",
+      "type": "string"
+    },
+    "original_ref": {
+      "title": "Original Ref",
+      "type": "string"
+    },
+    "page_count": {
+      "minimum": 0,
+      "title": "Page Count",
+      "type": "integer"
+    },
+    "received_at": {
+      "format": "date-time",
+      "title": "Received At",
+      "type": "string"
+    },
+    "representations": {
+      "items": {
+        "$ref": "#/$defs/PageRepresentation"
+      },
+      "title": "Representations",
+      "type": "array"
+    },
+    "schema_version": {
+      "default": "0.1.0-draft",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Source Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_id",
+    "content_sha256",
+    "display_filename",
+    "media_type",
+    "byte_size",
+    "page_count",
+    "received_at",
+    "original_ref"
+  ],
+  "title": "SourceDocument",
+  "type": "object"
+}

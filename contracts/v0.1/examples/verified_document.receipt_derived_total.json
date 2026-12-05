@@ -1,0 +1,360 @@
+{
+  "checks": [
+    {
+      "assumptions": [],
+      "check_id": "LINE_SUM",
+      "expected": "33.25",
+      "explanation": "Line amounts sum to the stated subtotal.",
+      "inputs": [
+        "records/r1/line_items/l1/amount",
+        "records/r1/line_items/l2/amount",
+        "records/r1/subtotal"
+      ],
+      "observed": "33.25",
+      "reason_code": null,
+      "record_id": "r1",
+      "rule_version": "rules-0.0",
+      "severity": "info",
+      "status": "pass",
+      "tolerance": "0.01"
+    },
+    {
+      "assumptions": [],
+      "check_id": "TOTAL",
+      "expected": "35.87",
+      "explanation": "The stated total is unreadable, so subtotal plus tax cannot be compared with it. The derived total does not verify itself.",
+      "inputs": [
+        "records/r1/subtotal",
+        "records/r1/adjustments/a1/amount"
+      ],
+      "observed": null,
+      "reason_code": "total_not_observed",
+      "record_id": "r1",
+      "rule_version": "rules-0.0",
+      "severity": "review",
+      "status": "unverifiable",
+      "tolerance": null
+    }
+  ],
+  "evidence_bundle_ids": [
+    "ocr-run-01"
+  ],
+  "extraction": {
+    "content_sha256": "8be6613680da4bdeac56af2dcce24f966695ab7fe99da4345ca13533d203bd57",
+    "diagnostics": [],
+    "document_type": "receipt",
+    "errors": [],
+    "produced_evidence": [],
+    "records": [
+      {
+        "adjustments": [
+          {
+            "adjustment_id": "a1",
+            "amount": {
+              "evidence_refs": [
+                "ocr-run-01:l5"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "2.62"
+            },
+            "effect": "adds",
+            "kind": "tax",
+            "label": {
+              "evidence_refs": [
+                "ocr-run-01:l5"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "SALES TAX"
+            },
+            "line_ids": [],
+            "scope": "document"
+          }
+        ],
+        "adjustments_complete": "complete",
+        "amount_paid": null,
+        "card_last4": {
+          "evidence_refs": [
+            "ocr-run-01:l7"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "4417"
+        },
+        "change": null,
+        "currency": {
+          "evidence_refs": [
+            "ocr-run-01:l6"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "USD"
+        },
+        "document_date": {
+          "evidence_refs": [
+            "ocr-run-01:l1"
+          ],
+          "normalization": null,
+          "raw_text": "14 MAR 2026",
+          "status": "read",
+          "value": "2026-03-14"
+        },
+        "document_ref": null,
+        "items_complete": "complete",
+        "line_items": [
+          {
+            "amount": {
+              "evidence_refs": [
+                "ocr-run-01:l2"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "24.00"
+            },
+            "description": {
+              "evidence_refs": [
+                "ocr-run-01:l2"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "House blend 1kg"
+            },
+            "discount": null,
+            "line_id": "l1",
+            "quantity": null,
+            "tax": null,
+            "unit_price": null
+          },
+          {
+            "amount": {
+              "evidence_refs": [
+                "ocr-run-01:l3"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "9.25"
+            },
+            "description": {
+              "evidence_refs": [
+                "ocr-run-01:l3"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "Paper filters"
+            },
+            "discount": null,
+            "line_id": "l2",
+            "quantity": null,
+            "tax": null,
+            "unit_price": null
+          }
+        ],
+        "merchant": {
+          "evidence_refs": [
+            "ocr-run-01:l0"
+          ],
+          "normalization": null,
+          "raw_text": "HARBOR LANE COFFEE",
+          "status": "read",
+          "value": "Harbor Lane Coffee"
+        },
+        "pages": [
+          1
+        ],
+        "payer": null,
+        "payment_method": {
+          "evidence_refs": [
+            "ocr-run-01:l7"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "card"
+        },
+        "payment_state": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "paid"
+        },
+        "record_id": "r1",
+        "record_type": "receipt",
+        "subtotal": {
+          "evidence_refs": [
+            "ocr-run-01:l4"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "33.25"
+        },
+        "tendered": null,
+        "total": {
+          "evidence_refs": [
+            "ocr-run-01:l6"
+          ],
+          "normalization": null,
+          "raw_text": "3?.8?",
+          "status": "unreadable",
+          "value": null
+        }
+      }
+    ],
+    "run": {
+      "arm": "B",
+      "attempts": 1,
+      "config_sha256": "1e28f6dba8456d2c98ef3da5bda8d2793bd76ef221a3bff70fa8d2beb0b8adc2",
+      "duration_ms": 0,
+      "extractor_id": "example.ocr_semantic",
+      "extractor_version": "0.0",
+      "inputs_used": [
+        "ocr_text"
+      ],
+      "mode": "replay",
+      "model": {
+        "model": "example-model",
+        "provider": "example",
+        "version": "0"
+      },
+      "prompt_sha256": "e196fe22e61cfa32d8c38749e0ce348108bb4cae29e2c36cdcce7e77faa9eb5f",
+      "replay_of": "x-run-b-00",
+      "run_id": "x-run-b-01",
+      "started_at": "2026-04-02T09:05:00Z",
+      "usage": {
+        "calls": 0,
+        "cost": null,
+        "cost_basis": null,
+        "cost_currency": null,
+        "input_tokens": null,
+        "output_tokens": null,
+        "pricing_as_of": null
+      }
+    },
+    "schema_version": "0.1.0-draft",
+    "source_id": "src-receipt-01",
+    "statement": null
+  },
+  "field_verdicts": {
+    "records/r1/adjustments/a1/amount": {
+      "resolution": {
+        "correction_event_id": null,
+        "formula_id": null,
+        "input_fields": [],
+        "origin": "observed",
+        "value": "2.62"
+      },
+      "support": "anchored",
+      "support_rule_id": "value_in_cited_span",
+      "supporting_evidence": [
+        "ocr-run-01:l5"
+      ]
+    },
+    "records/r1/document_date": {
+      "resolution": {
+        "correction_event_id": null,
+        "formula_id": null,
+        "input_fields": [],
+        "origin": "observed",
+        "value": "2026-03-14"
+      },
+      "support": "anchored",
+      "support_rule_id": "value_in_cited_span",
+      "supporting_evidence": [
+        "ocr-run-01:l1"
+      ]
+    },
+    "records/r1/merchant": {
+      "resolution": {
+        "correction_event_id": null,
+        "formula_id": null,
+        "input_fields": [],
+        "origin": "observed",
+        "value": "Harbor Lane Coffee"
+      },
+      "support": "anchored",
+      "support_rule_id": "value_in_cited_span",
+      "supporting_evidence": [
+        "ocr-run-01:l0"
+      ]
+    },
+    "records/r1/subtotal": {
+      "resolution": {
+        "correction_event_id": null,
+        "formula_id": null,
+        "input_fields": [],
+        "origin": "observed",
+        "value": "33.25"
+      },
+      "support": "anchored",
+      "support_rule_id": "value_in_cited_span",
+      "supporting_evidence": [
+        "ocr-run-01:l4"
+      ]
+    },
+    "records/r1/total": {
+      "resolution": {
+        "correction_event_id": null,
+        "formula_id": "subtotal_plus_adjustments",
+        "input_fields": [
+          "records/r1/subtotal",
+          "records/r1/adjustments/a1/amount"
+        ],
+        "origin": "derived",
+        "value": "35.87"
+      },
+      "support": "not_applicable",
+      "support_rule_id": null,
+      "supporting_evidence": []
+    }
+  },
+  "flags": [
+    {
+      "code": "DERIVED_TOTAL",
+      "evidence_refs": [
+        "ocr-run-01:l6"
+      ],
+      "explanation": "Total was derived from subtotal and tax. Confirm against the source.",
+      "fields": [
+        "records/r1/total"
+      ],
+      "record_ids": [
+        "r1"
+      ],
+      "severity": "review"
+    }
+  ],
+  "routings": [
+    {
+      "policy_id": "strict_anchor",
+      "policy_version": "0.0",
+      "reasons": [
+        "DERIVED_TOTAL",
+        "TOTAL:unverifiable"
+      ],
+      "record_id": "r1",
+      "route": "review"
+    },
+    {
+      "policy_id": "evidence_neutral",
+      "policy_version": "0.0",
+      "reasons": [
+        "DERIVED_TOTAL",
+        "TOTAL:unverifiable"
+      ],
+      "record_id": "r1",
+      "route": "review"
+    }
+  ],
+  "rules_version": "rules-0.0",
+  "schema_version": "0.1.0-draft"
+}

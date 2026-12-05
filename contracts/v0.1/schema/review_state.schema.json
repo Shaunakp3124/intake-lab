@@ -1,0 +1,3121 @@
+{
+  "$defs": {
+    "Adjustment": {
+      "additionalProperties": false,
+      "description": "A tax, discount, fee, tip or shipping amount printed on the document.\n\n``amount`` is the magnitude as printed. ``effect`` says how it enters the step\nfrom the stated subtotal to the stated total:\n\n* ``adds``      it is added to the subtotal\n* ``subtracts`` it is subtracted from the subtotal\n* ``included``  it is already inside the subtotal or the line amounts\n                (a discount already netted, or tax-inclusive prices)\n* ``unknown``   the document does not make this clear",
+      "properties": {
+        "adjustment_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Adjustment Id",
+          "type": "string"
+        },
+        "amount": {
+          "$ref": "#/$defs/AmountObservation"
+        },
+        "effect": {
+          "enum": [
+            "adds",
+            "subtracts",
+            "included",
+            "unknown"
+          ],
+          "title": "Effect",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "tax",
+            "discount",
+            "fee",
+            "tip",
+            "shipping",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "line_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Line Ids",
+          "type": "array"
+        },
+        "scope": {
+          "enum": [
+            "document",
+            "line",
+            "unknown"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "adjustment_id",
+        "kind",
+        "amount",
+        "effect",
+        "scope"
+      ],
+      "title": "Adjustment",
+      "type": "object"
+    },
+    "AmountObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Normalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "status"
+      ],
+      "title": "AmountObservation",
+      "type": "object"
+    },
+    "ApprovalEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "approve",
+            "withdraw",
+            "reject",
+            "needs_info"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "entry_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Entry Id",
+          "type": "string"
+        },
+        "event_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "const": "approval",
+          "default": "approval",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "expected_revisions": {
+          "items": {
+            "$ref": "#/$defs/RecordRevision"
+          },
+          "minItems": 1,
+          "title": "Expected Revisions",
+          "type": "array"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "event_id",
+        "entry_id",
+        "action",
+        "expected_revisions",
+        "actor",
+        "at",
+        "policy_version"
+      ],
+      "title": "ApprovalEvent",
+      "type": "object"
+    },
+    "BBox": {
+      "additionalProperties": false,
+      "description": "Axis-aligned box. Origin is the top-left of the named representation.",
+      "properties": {
+        "x0": {
+          "title": "X0",
+          "type": "number"
+        },
+        "x1": {
+          "title": "X1",
+          "type": "number"
+        },
+        "y0": {
+          "title": "Y0",
+          "type": "number"
+        },
+        "y1": {
+          "title": "Y1",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x0",
+        "y0",
+        "x1",
+        "y1"
+      ],
+      "title": "BBox",
+      "type": "object"
+    },
+    "BankLineRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/AmountObservation"
+        },
+        "balance_after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "card_last4": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "currency": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "description": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "pages": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Pages",
+          "type": "array"
+        },
+        "posting_date": {
+          "$ref": "#/$defs/DateObservation"
+        },
+        "record_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "record_type": {
+          "const": "bank_line",
+          "default": "bank_line",
+          "title": "Record Type",
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "transaction_date": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "record_id",
+        "currency",
+        "posting_date",
+        "description",
+        "amount"
+      ],
+      "title": "BankLineRecord",
+      "type": "object"
+    },
+    "CheckResult": {
+      "additionalProperties": false,
+      "properties": {
+        "assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
+        "check_id": {
+          "title": "Check Id",
+          "type": "string"
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expected"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "type": "string"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "observed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observed"
+        },
+        "reason_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason Code"
+        },
+        "record_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Id"
+        },
+        "rule_version": {
+          "title": "Rule Version",
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "review",
+            "blocking"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "unverifiable",
+            "not_applicable"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tolerance"
+        }
+      },
+      "required": [
+        "check_id",
+        "rule_version",
+        "status",
+        "severity",
+        "explanation"
+      ],
+      "title": "CheckResult",
+      "type": "object"
+    },
+    "CompetingCandidate": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "record": {
+          "$ref": "#/$defs/RecordRef"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "title": "CompetingCandidate",
+      "type": "object"
+    },
+    "CorrectionEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "event_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "const": "correction",
+          "default": "correction",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 0,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "field": {
+          "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+          "title": "Field",
+          "type": "string"
+        },
+        "new_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "New Value"
+        },
+        "old_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Old Value"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/RecordRef"
+        }
+      },
+      "required": [
+        "event_id",
+        "record",
+        "field",
+        "expected_revision",
+        "old_value",
+        "new_value",
+        "reason",
+        "actor",
+        "at",
+        "policy_version"
+      ],
+      "title": "CorrectionEvent",
+      "type": "object"
+    },
+    "DateObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Normalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "status"
+      ],
+      "title": "DateObservation",
+      "type": "object"
+    },
+    "ExtractionError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "invalid_input",
+            "unsupported_type",
+            "provider_error",
+            "timeout",
+            "schema_violation",
+            "refused",
+            "truncated",
+            "other"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Page"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ExtractionError",
+      "type": "object"
+    },
+    "ExtractionResult": {
+      "additionalProperties": false,
+      "description": "Everything an adapter returns for one source document.\n\nZero records with one or more errors is a valid, typed failure. A failed\nsource is never dropped.",
+      "properties": {
+        "content_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Content Sha256",
+          "type": "string"
+        },
+        "diagnostics": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Diagnostics",
+          "type": "array"
+        },
+        "document_type": {
+          "enum": [
+            "receipt",
+            "invoice",
+            "bank_statement",
+            "email_receipt",
+            "unknown"
+          ],
+          "title": "Document Type",
+          "type": "string"
+        },
+        "errors": {
+          "items": {
+            "$ref": "#/$defs/ExtractionError"
+          },
+          "title": "Errors",
+          "type": "array"
+        },
+        "produced_evidence": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "image_region": "#/$defs/ImageRegion",
+                "table_cell": "#/$defs/TableCell",
+                "text_span": "#/$defs/TextSpan"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/TextSpan"
+              },
+              {
+                "$ref": "#/$defs/ImageRegion"
+              },
+              {
+                "$ref": "#/$defs/TableCell"
+              }
+            ]
+          },
+          "title": "Produced Evidence",
+          "type": "array"
+        },
+        "records": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "bank_line": "#/$defs/BankLineRecord",
+                "invoice": "#/$defs/InvoiceRecord",
+                "receipt": "#/$defs/ReceiptRecord"
+              },
+              "propertyName": "record_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ReceiptRecord"
+              },
+              {
+                "$ref": "#/$defs/InvoiceRecord"
+              },
+              {
+                "$ref": "#/$defs/BankLineRecord"
+              }
+            ]
+          },
+          "title": "Records",
+          "type": "array"
+        },
+        "run": {
+          "$ref": "#/$defs/RunMeta"
+        },
+        "schema_version": {
+          "default": "0.1.0-draft",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Source Id",
+          "type": "string"
+        },
+        "statement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatementContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "source_id",
+        "content_sha256",
+        "run",
+        "document_type"
+      ],
+      "title": "ExtractionResult",
+      "type": "object"
+    },
+    "FieldVerdict": {
+      "additionalProperties": false,
+      "properties": {
+        "resolution": {
+          "$ref": "#/$defs/Resolution"
+        },
+        "support": {
+          "enum": [
+            "anchored",
+            "model_reported",
+            "unsupported",
+            "not_applicable"
+          ],
+          "title": "Support",
+          "type": "string"
+        },
+        "support_rule_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Support Rule Id"
+        },
+        "supporting_evidence": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Supporting Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "support",
+        "resolution"
+      ],
+      "title": "FieldVerdict",
+      "type": "object"
+    },
+    "Flag": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "record_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Record Ids",
+          "type": "array"
+        },
+        "severity": {
+          "enum": [
+            "info",
+            "review",
+            "blocking"
+          ],
+          "title": "Severity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "severity",
+        "explanation"
+      ],
+      "title": "Flag",
+      "type": "object"
+    },
+    "ImageRegion": {
+      "additionalProperties": false,
+      "description": "A place on a page image, with what the producer says it shows.\n\nA model-reported quote with a page but no geometry is an ImageRegion with\n``reported_text`` and no ``region``.",
+      "properties": {
+        "engine_confidence": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine Confidence"
+        },
+        "evidence_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "image_region",
+          "default": "image_region",
+          "title": "Kind",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "producer": {
+          "$ref": "#/$defs/Producer"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reported_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reported Text"
+        },
+        "representation_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Representation Id"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "page",
+        "producer"
+      ],
+      "title": "ImageRegion",
+      "type": "object"
+    },
+    "InvoiceRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "adjustments": {
+          "items": {
+            "$ref": "#/$defs/Adjustment"
+          },
+          "title": "Adjustments",
+          "type": "array"
+        },
+        "adjustments_complete": {
+          "enum": [
+            "complete",
+            "partial",
+            "not_itemized",
+            "unknown"
+          ],
+          "title": "Adjustments Complete",
+          "type": "string"
+        },
+        "amount_due": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "amount_paid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bill_to": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "card_last4": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "currency": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "document_date": {
+          "$ref": "#/$defs/DateObservation"
+        },
+        "document_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "due_date": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "items_complete": {
+          "enum": [
+            "complete",
+            "partial",
+            "not_itemized",
+            "unknown"
+          ],
+          "title": "Items Complete",
+          "type": "string"
+        },
+        "line_items": {
+          "items": {
+            "$ref": "#/$defs/LineItem"
+          },
+          "title": "Line Items",
+          "type": "array"
+        },
+        "merchant": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "pages": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Pages",
+          "type": "array"
+        },
+        "payer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "payment_method": {
+          "$ref": "#/$defs/PaymentMethodObservation"
+        },
+        "payment_state": {
+          "$ref": "#/$defs/PaymentStateObservation"
+        },
+        "record_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "record_type": {
+          "const": "invoice",
+          "default": "invoice",
+          "title": "Record Type",
+          "type": "string"
+        },
+        "subtotal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "terms": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total": {
+          "$ref": "#/$defs/AmountObservation"
+        }
+      },
+      "required": [
+        "record_id",
+        "currency",
+        "merchant",
+        "document_date",
+        "items_complete",
+        "adjustments_complete",
+        "total",
+        "payment_state",
+        "payment_method"
+      ],
+      "title": "InvoiceRecord",
+      "type": "object"
+    },
+    "LineItem": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/AmountObservation"
+        },
+        "description": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "discount": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "line_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Line Id",
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tax": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unit_price": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "line_id",
+        "description",
+        "amount"
+      ],
+      "title": "LineItem",
+      "type": "object"
+    },
+    "LinkDecisionEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "actor": {
+          "title": "Actor",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "confirm",
+            "reject"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "event_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "event_type": {
+          "const": "link_decision",
+          "default": "link_decision",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "expected_revisions": {
+          "items": {
+            "$ref": "#/$defs/RecordRevision"
+          },
+          "minItems": 2,
+          "title": "Expected Revisions",
+          "type": "array"
+        },
+        "link_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "event_id",
+        "link_id",
+        "decision",
+        "expected_revisions",
+        "actor",
+        "at",
+        "policy_version"
+      ],
+      "title": "LinkDecisionEvent",
+      "type": "object"
+    },
+    "MatchLink": {
+      "additionalProperties": false,
+      "description": "A relationship between two source records. A proposal is not a confirmation.",
+      "properties": {
+        "a": {
+          "$ref": "#/$defs/RecordRef"
+        },
+        "b": {
+          "$ref": "#/$defs/RecordRef"
+        },
+        "competing": {
+          "items": {
+            "$ref": "#/$defs/CompetingCandidate"
+          },
+          "title": "Competing",
+          "type": "array"
+        },
+        "explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explanation"
+        },
+        "features": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Features",
+          "type": "object"
+        },
+        "link_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "policy_id": {
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "relation": {
+          "enum": [
+            "payment_of",
+            "duplicate_of",
+            "refund_of",
+            "other"
+          ],
+          "title": "Relation",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "ambiguous",
+            "confirmed",
+            "rejected"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "relation",
+        "a",
+        "b",
+        "status",
+        "policy_id",
+        "policy_version"
+      ],
+      "title": "MatchLink",
+      "type": "object"
+    },
+    "ModelRef": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ],
+      "title": "ModelRef",
+      "type": "object"
+    },
+    "Normalization": {
+      "additionalProperties": false,
+      "description": "How raw text became a value, or why it could not.",
+      "properties": {
+        "candidates": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "outcome": {
+          "enum": [
+            "exact",
+            "normalized",
+            "ambiguous",
+            "failed"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "rule_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rule Id"
+        }
+      },
+      "required": [
+        "outcome"
+      ],
+      "title": "Normalization",
+      "type": "object"
+    },
+    "PaymentMethodObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Normalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "enum": [
+                "cash",
+                "card",
+                "transfer",
+                "other",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "status"
+      ],
+      "title": "PaymentMethodObservation",
+      "type": "object"
+    },
+    "PaymentStateObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Normalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "enum": [
+                "paid",
+                "unpaid",
+                "partially_paid",
+                "unknown"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "status"
+      ],
+      "title": "PaymentStateObservation",
+      "type": "object"
+    },
+    "Producer": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "native_text",
+            "ocr",
+            "vlm",
+            "parser",
+            "human"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "Producer",
+      "type": "object"
+    },
+    "ReceiptRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "adjustments": {
+          "items": {
+            "$ref": "#/$defs/Adjustment"
+          },
+          "title": "Adjustments",
+          "type": "array"
+        },
+        "adjustments_complete": {
+          "enum": [
+            "complete",
+            "partial",
+            "not_itemized",
+            "unknown"
+          ],
+          "title": "Adjustments Complete",
+          "type": "string"
+        },
+        "amount_paid": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "card_last4": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "currency": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "document_date": {
+          "$ref": "#/$defs/DateObservation"
+        },
+        "document_ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "items_complete": {
+          "enum": [
+            "complete",
+            "partial",
+            "not_itemized",
+            "unknown"
+          ],
+          "title": "Items Complete",
+          "type": "string"
+        },
+        "line_items": {
+          "items": {
+            "$ref": "#/$defs/LineItem"
+          },
+          "title": "Line Items",
+          "type": "array"
+        },
+        "merchant": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "pages": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Pages",
+          "type": "array"
+        },
+        "payer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "payment_method": {
+          "$ref": "#/$defs/PaymentMethodObservation"
+        },
+        "payment_state": {
+          "$ref": "#/$defs/PaymentStateObservation"
+        },
+        "record_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "record_type": {
+          "const": "receipt",
+          "default": "receipt",
+          "title": "Record Type",
+          "type": "string"
+        },
+        "subtotal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tendered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total": {
+          "$ref": "#/$defs/AmountObservation"
+        }
+      },
+      "required": [
+        "record_id",
+        "currency",
+        "merchant",
+        "document_date",
+        "items_complete",
+        "adjustments_complete",
+        "total",
+        "payment_state",
+        "payment_method"
+      ],
+      "title": "ReceiptRecord",
+      "type": "object"
+    },
+    "ReconciliationResult": {
+      "additionalProperties": false,
+      "description": "Links and worksheet projection for one batch.\n\nTwo invariants are enforced here because they are structural, not financial:\n\n* Every input record appears in exactly one review entry. Nothing is hidden.\n* An entry may hold more than one record only when confirmed links join all\n  of them. A proposed, ambiguous or rejected link never merges rows.",
+      "properties": {
+        "batch_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Batch Id",
+          "type": "string"
+        },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/ReviewEntry"
+          },
+          "title": "Entries",
+          "type": "array"
+        },
+        "failed_sources": {
+          "items": {
+            "$ref": "#/$defs/SourceFailure"
+          },
+          "title": "Failed Sources",
+          "type": "array"
+        },
+        "flags": {
+          "items": {
+            "$ref": "#/$defs/Flag"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/RecordRef"
+          },
+          "title": "Inputs",
+          "type": "array"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/MatchLink"
+          },
+          "title": "Links",
+          "type": "array"
+        },
+        "policy_id": {
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": "0.1.0-draft",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "batch_id",
+        "policy_id",
+        "policy_version"
+      ],
+      "title": "ReconciliationResult",
+      "type": "object"
+    },
+    "RecordRef": {
+      "additionalProperties": false,
+      "properties": {
+        "record_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Record Id",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "run_id",
+        "record_id"
+      ],
+      "title": "RecordRef",
+      "type": "object"
+    },
+    "RecordRevision": {
+      "additionalProperties": false,
+      "properties": {
+        "record": {
+          "$ref": "#/$defs/RecordRef"
+        },
+        "revision": {
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "record",
+        "revision"
+      ],
+      "title": "RecordRevision",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "description": "A location on a page, in the coordinate frame of one representation.\n\n``precision`` says whether the producer measured the geometry (``exact``) or\nonly estimated it (``approximate``). A producer with no geometry gives no\nRegion at all. Coordinates are never invented.",
+      "properties": {
+        "bbox": {
+          "$ref": "#/$defs/BBox"
+        },
+        "polygon": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Polygon"
+        },
+        "precision": {
+          "enum": [
+            "exact",
+            "approximate"
+          ],
+          "title": "Precision",
+          "type": "string"
+        },
+        "representation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Representation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "representation_id",
+        "bbox",
+        "precision"
+      ],
+      "title": "Region",
+      "type": "object"
+    },
+    "RejectedEvent": {
+      "additionalProperties": false,
+      "description": "An event that was not applied. It is kept, with the reason.",
+      "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "event": {
+          "discriminator": {
+            "mapping": {
+              "approval": "#/$defs/ApprovalEvent",
+              "correction": "#/$defs/CorrectionEvent",
+              "link_decision": "#/$defs/LinkDecisionEvent"
+            },
+            "propertyName": "event_type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CorrectionEvent"
+            },
+            {
+              "$ref": "#/$defs/ApprovalEvent"
+            },
+            {
+              "$ref": "#/$defs/LinkDecisionEvent"
+            }
+          ],
+          "title": "Event"
+        },
+        "reason_code": {
+          "enum": [
+            "stale_revision",
+            "duplicate_event",
+            "unknown_target",
+            "invalid"
+          ],
+          "title": "Reason Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "reason_code"
+      ],
+      "title": "RejectedEvent",
+      "type": "object"
+    },
+    "Resolution": {
+      "additionalProperties": false,
+      "description": "The value the system proposes to use for a field, and where it came from.\n\nThe original observation is never changed. It stays in the embedded\nExtractionResult. ``value`` is the canonical string form.",
+      "properties": {
+        "correction_event_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Correction Event Id"
+        },
+        "formula_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Formula Id"
+        },
+        "input_fields": {
+          "items": {
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "type": "string"
+          },
+          "title": "Input Fields",
+          "type": "array"
+        },
+        "origin": {
+          "enum": [
+            "observed",
+            "derived",
+            "human_corrected",
+            "unresolved"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "origin"
+      ],
+      "title": "Resolution",
+      "type": "object"
+    },
+    "ReviewEntry": {
+      "additionalProperties": false,
+      "description": "One row of the provisional cash-basis review worksheet.",
+      "properties": {
+        "account_scope": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Account Scope"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "date_type": {
+          "default": "unknown",
+          "enum": [
+            "posting",
+            "document",
+            "unknown"
+          ],
+          "title": "Date Type",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "document_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Document Date"
+        },
+        "entry_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Entry Date"
+        },
+        "entry_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Entry Id",
+          "type": "string"
+        },
+        "flags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "link_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Link Ids",
+          "type": "array"
+        },
+        "payment_state": {
+          "default": "unknown",
+          "enum": [
+            "paid",
+            "unpaid",
+            "partially_paid",
+            "unknown"
+          ],
+          "title": "Payment State",
+          "type": "string"
+        },
+        "posting_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Posting Date"
+        },
+        "posting_eligible": {
+          "default": false,
+          "title": "Posting Eligible",
+          "type": "boolean"
+        },
+        "review_state": {
+          "default": "unreviewed",
+          "enum": [
+            "unreviewed",
+            "approved",
+            "rejected",
+            "needs_info"
+          ],
+          "title": "Review State",
+          "type": "string"
+        },
+        "route": {
+          "enum": [
+            "clean",
+            "review",
+            "exception"
+          ],
+          "title": "Route",
+          "type": "string"
+        },
+        "routing_policy_id": {
+          "title": "Routing Policy Id",
+          "type": "string"
+        },
+        "signed_amount": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signed Amount"
+        },
+        "source_records": {
+          "items": {
+            "$ref": "#/$defs/RecordRef"
+          },
+          "minItems": 1,
+          "title": "Source Records",
+          "type": "array"
+        },
+        "transaction_kind": {
+          "enum": [
+            "outflow",
+            "inflow",
+            "obligation",
+            "unknown"
+          ],
+          "title": "Transaction Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "entry_id",
+        "source_records",
+        "transaction_kind",
+        "route",
+        "routing_policy_id"
+      ],
+      "title": "ReviewEntry",
+      "type": "object"
+    },
+    "RoutingDecision": {
+      "additionalProperties": false,
+      "description": "One routing outcome under one named policy.\n\nA document carries a decision per policy, so the same extraction can be\nreported under strict provenance-aware routing and under an evidence-neutral\nevaluation policy. ``record_id`` is null for a document-level decision.",
+      "properties": {
+        "policy_id": {
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "record_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Record Id"
+        },
+        "route": {
+          "enum": [
+            "clean",
+            "review",
+            "exception"
+          ],
+          "title": "Route",
+          "type": "string"
+        }
+      },
+      "required": [
+        "record_id",
+        "policy_id",
+        "policy_version",
+        "route"
+      ],
+      "title": "RoutingDecision",
+      "type": "object"
+    },
+    "RunMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "arm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arm"
+        },
+        "attempts": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "config_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Config Sha256"
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "extractor_id": {
+          "title": "Extractor Id",
+          "type": "string"
+        },
+        "extractor_version": {
+          "title": "Extractor Version",
+          "type": "string"
+        },
+        "inputs_used": {
+          "items": {
+            "enum": [
+              "native_text",
+              "page_image",
+              "ocr_text",
+              "table_structure"
+            ],
+            "type": "string"
+          },
+          "title": "Inputs Used",
+          "type": "array"
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "replay"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompt_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Sha256"
+        },
+        "replay_of": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replay Of"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "run_id",
+        "extractor_id",
+        "extractor_version",
+        "mode",
+        "started_at"
+      ],
+      "title": "RunMeta",
+      "type": "object"
+    },
+    "SourceFailure": {
+      "additionalProperties": false,
+      "description": "A source that produced no records. It still appears in the batch result.",
+      "properties": {
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "source_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Source Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_id",
+        "reason"
+      ],
+      "title": "SourceFailure",
+      "type": "object"
+    },
+    "StatementContext": {
+      "additionalProperties": false,
+      "description": "Facts about a bank statement that apply to all of its lines.",
+      "properties": {
+        "account_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "account_owner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "closing_balance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lines_complete": {
+          "enum": [
+            "complete",
+            "partial",
+            "not_itemized",
+            "unknown"
+          ],
+          "title": "Lines Complete",
+          "type": "string"
+        },
+        "opening_balance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AmountObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "period_end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "period_start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateObservation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "lines_complete"
+      ],
+      "title": "StatementContext",
+      "type": "object"
+    },
+    "TableCell": {
+      "additionalProperties": false,
+      "properties": {
+        "col": {
+          "minimum": 0,
+          "title": "Col",
+          "type": "integer"
+        },
+        "col_span": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Col Span",
+          "type": "integer"
+        },
+        "engine_confidence": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine Confidence"
+        },
+        "evidence_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "is_header": {
+          "default": false,
+          "title": "Is Header",
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "table_cell",
+          "default": "table_cell",
+          "title": "Kind",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "producer": {
+          "$ref": "#/$defs/Producer"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "representation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Representation Id",
+          "type": "string"
+        },
+        "row": {
+          "minimum": 0,
+          "title": "Row",
+          "type": "integer"
+        },
+        "row_span": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Row Span",
+          "type": "integer"
+        },
+        "table_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Table Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "page",
+        "producer",
+        "representation_id",
+        "table_id",
+        "row",
+        "col",
+        "text"
+      ],
+      "title": "TableCell",
+      "type": "object"
+    },
+    "TextObservation": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Normalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "status"
+      ],
+      "title": "TextObservation",
+      "type": "object"
+    },
+    "TextSpan": {
+      "additionalProperties": false,
+      "description": "Text taken from a text-bearing source: a native text layer, OCR output or an email body.",
+      "properties": {
+        "char_end": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Char End"
+        },
+        "char_start": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Char Start"
+        },
+        "engine_confidence": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Engine Confidence"
+        },
+        "evidence_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "text_span",
+          "default": "text_span",
+          "title": "Kind",
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Line"
+        },
+        "page": {
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "producer": {
+          "$ref": "#/$defs/Producer"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "representation_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Representation Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "page",
+        "producer",
+        "representation_id",
+        "text"
+      ],
+      "title": "TextSpan",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "calls": {
+          "minimum": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "pattern": "^-?\\d+(\\.\\d+)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost"
+        },
+        "cost_basis": {
+          "anyOf": [
+            {
+              "enum": [
+                "reported",
+                "calculated"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Basis"
+        },
+        "cost_currency": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Currency"
+        },
+        "input_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Tokens"
+        },
+        "output_tokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Tokens"
+        },
+        "pricing_as_of": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pricing As Of"
+        }
+      },
+      "required": [
+        "calls"
+      ],
+      "title": "Usage",
+      "type": "object"
+    },
+    "VerifiedDocument": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "evidence_bundle_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Bundle Ids",
+          "type": "array"
+        },
+        "extraction": {
+          "$ref": "#/$defs/ExtractionResult"
+        },
+        "field_verdicts": {
+          "patternProperties": {
+            "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$": {
+              "$ref": "#/$defs/FieldVerdict"
+            }
+          },
+          "title": "Field Verdicts",
+          "type": "object"
+        },
+        "flags": {
+          "items": {
+            "$ref": "#/$defs/Flag"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "routings": {
+          "items": {
+            "$ref": "#/$defs/RoutingDecision"
+          },
+          "title": "Routings",
+          "type": "array"
+        },
+        "rules_version": {
+          "title": "Rules Version",
+          "type": "string"
+        },
+        "schema_version": {
+          "default": "0.1.0-draft",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "extraction",
+        "rules_version"
+      ],
+      "title": "VerifiedDocument",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The full state of a batch under review. Events are append-only.",
+  "properties": {
+    "applied_events": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "approval": "#/$defs/ApprovalEvent",
+            "correction": "#/$defs/CorrectionEvent",
+            "link_decision": "#/$defs/LinkDecisionEvent"
+          },
+          "propertyName": "event_type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/CorrectionEvent"
+          },
+          {
+            "$ref": "#/$defs/ApprovalEvent"
+          },
+          {
+            "$ref": "#/$defs/LinkDecisionEvent"
+          }
+        ]
+      },
+      "title": "Applied Events",
+      "type": "array"
+    },
+    "batch_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "title": "Batch Id",
+      "type": "string"
+    },
+    "documents": {
+      "items": {
+        "$ref": "#/$defs/VerifiedDocument"
+      },
+      "title": "Documents",
+      "type": "array"
+    },
+    "reconciliation": {
+      "$ref": "#/$defs/ReconciliationResult"
+    },
+    "rejected_events": {
+      "items": {
+        "$ref": "#/$defs/RejectedEvent"
+      },
+      "title": "Rejected Events",
+      "type": "array"
+    },
+    "revisions": {
+      "items": {
+        "$ref": "#/$defs/RecordRevision"
+      },
+      "title": "Revisions",
+      "type": "array"
+    },
+    "schema_version": {
+      "default": "0.1.0-draft",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "batch_id",
+    "reconciliation"
+  ],
+  "title": "ReviewState",
+  "type": "object"
+}

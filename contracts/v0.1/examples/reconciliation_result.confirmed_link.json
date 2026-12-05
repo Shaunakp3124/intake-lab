@@ -1,0 +1,226 @@
+{
+  "batch_id": "batch-01",
+  "entries": [
+    {
+      "account_scope": null,
+      "currency": "USD",
+      "date_type": "posting",
+      "description": "Harbor Lane Coffee",
+      "document_date": "2026-03-14",
+      "entry_date": "2026-03-16",
+      "entry_id": "e-receipt-b1",
+      "flags": [
+        "DERIVED_TOTAL"
+      ],
+      "link_ids": [
+        "lk-1"
+      ],
+      "payment_state": "paid",
+      "posting_date": "2026-03-16",
+      "posting_eligible": false,
+      "review_state": "unreviewed",
+      "route": "review",
+      "routing_policy_id": "strict_anchor",
+      "signed_amount": "-35.87",
+      "source_records": [
+        {
+          "record_id": "r1",
+          "run_id": "x-run-b-01",
+          "source_id": "src-receipt-01"
+        },
+        {
+          "record_id": "b1",
+          "run_id": "x-run-b-02",
+          "source_id": "src-bank-01"
+        }
+      ],
+      "transaction_kind": "outflow"
+    },
+    {
+      "account_scope": null,
+      "currency": "USD",
+      "date_type": "unknown",
+      "description": "Brightwater Print Co INV-2041",
+      "document_date": null,
+      "entry_date": null,
+      "entry_id": "e-invoice",
+      "flags": [
+        "AMBIGUOUS_DATE",
+        "PROPOSED_LINK"
+      ],
+      "link_ids": [
+        "lk-2"
+      ],
+      "payment_state": "unpaid",
+      "posting_date": null,
+      "posting_eligible": false,
+      "review_state": "unreviewed",
+      "route": "review",
+      "routing_policy_id": "strict_anchor",
+      "signed_amount": null,
+      "source_records": [
+        {
+          "record_id": "r1",
+          "run_id": "x-run-a-01",
+          "source_id": "src-invoice-01"
+        }
+      ],
+      "transaction_kind": "obligation"
+    },
+    {
+      "account_scope": null,
+      "currency": "USD",
+      "date_type": "posting",
+      "description": "ACH BRIGHTWATER PRINT INV-2041",
+      "document_date": null,
+      "entry_date": "2026-03-18",
+      "entry_id": "e-b2",
+      "flags": [],
+      "link_ids": [
+        "lk-2"
+      ],
+      "payment_state": "paid",
+      "posting_date": "2026-03-18",
+      "posting_eligible": false,
+      "review_state": "unreviewed",
+      "route": "review",
+      "routing_policy_id": "strict_anchor",
+      "signed_amount": "-11.00",
+      "source_records": [
+        {
+          "record_id": "b2",
+          "run_id": "x-run-b-02",
+          "source_id": "src-bank-01"
+        }
+      ],
+      "transaction_kind": "outflow"
+    },
+    {
+      "account_scope": null,
+      "currency": "USD",
+      "date_type": "posting",
+      "description": "QUARTERLY PLATFORM FEE",
+      "document_date": null,
+      "entry_date": "2026-03-20",
+      "entry_id": "e-b3",
+      "flags": [],
+      "link_ids": [],
+      "payment_state": "paid",
+      "posting_date": "2026-03-20",
+      "posting_eligible": false,
+      "review_state": "unreviewed",
+      "route": "review",
+      "routing_policy_id": "strict_anchor",
+      "signed_amount": "-35.87",
+      "source_records": [
+        {
+          "record_id": "b3",
+          "run_id": "x-run-b-02",
+          "source_id": "src-bank-01"
+        }
+      ],
+      "transaction_kind": "outflow"
+    }
+  ],
+  "failed_sources": [
+    {
+      "reason": "invalid_input",
+      "run_id": "x-run-a-03",
+      "source_id": "src-corrupt-01"
+    }
+  ],
+  "flags": [],
+  "inputs": [
+    {
+      "record_id": "r1",
+      "run_id": "x-run-b-01",
+      "source_id": "src-receipt-01"
+    },
+    {
+      "record_id": "r1",
+      "run_id": "x-run-a-01",
+      "source_id": "src-invoice-01"
+    },
+    {
+      "record_id": "b1",
+      "run_id": "x-run-b-02",
+      "source_id": "src-bank-01"
+    },
+    {
+      "record_id": "b2",
+      "run_id": "x-run-b-02",
+      "source_id": "src-bank-01"
+    },
+    {
+      "record_id": "b3",
+      "run_id": "x-run-b-02",
+      "source_id": "src-bank-01"
+    }
+  ],
+  "links": [
+    {
+      "a": {
+        "record_id": "r1",
+        "run_id": "x-run-b-01",
+        "source_id": "src-receipt-01"
+      },
+      "b": {
+        "record_id": "b1",
+        "run_id": "x-run-b-02",
+        "source_id": "src-bank-01"
+      },
+      "competing": [
+        {
+          "reason": "same amount, no merchant or card support",
+          "record": {
+            "record_id": "b3",
+            "run_id": "x-run-b-02",
+            "source_id": "src-bank-01"
+          },
+          "score": "0.31"
+        }
+      ],
+      "explanation": "Exact amount, similar merchant text and matching card suffix.",
+      "features": {
+        "amount": "exact",
+        "card_last4": "match",
+        "days_apart": "2",
+        "merchant_similarity": "0.81"
+      },
+      "link_id": "lk-1",
+      "policy_id": "one_to_one_conservative",
+      "policy_version": "0.0",
+      "relation": "payment_of",
+      "score": "0.86",
+      "status": "confirmed"
+    },
+    {
+      "a": {
+        "record_id": "r1",
+        "run_id": "x-run-a-01",
+        "source_id": "src-invoice-01"
+      },
+      "b": {
+        "record_id": "b2",
+        "run_id": "x-run-b-02",
+        "source_id": "src-bank-01"
+      },
+      "competing": [],
+      "explanation": "Exact amount and invoice reference in the bank description.",
+      "features": {
+        "amount": "exact",
+        "date": "invoice date ambiguous",
+        "reference": "INV-2041"
+      },
+      "link_id": "lk-2",
+      "policy_id": "one_to_one_conservative",
+      "policy_version": "0.0",
+      "relation": "payment_of",
+      "score": "0.90",
+      "status": "proposed"
+    }
+  ],
+  "policy_id": "one_to_one_conservative",
+  "policy_version": "0.0",
+  "schema_version": "0.1.0-draft"
+}

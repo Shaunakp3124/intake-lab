@@ -1,0 +1,230 @@
+{
+  "content_sha256": "8be6613680da4bdeac56af2dcce24f966695ab7fe99da4345ca13533d203bd57",
+  "gaps": [
+    {
+      "page": 1,
+      "reason": "lower right corner is smudged"
+    }
+  ],
+  "items": [
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.97,
+      "evidence_id": "ocr-run-01:l0",
+      "kind": "text_span",
+      "line": 0,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 120.0,
+          "y1": 168.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "HARBOR LANE COFFEE"
+    },
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.95,
+      "evidence_id": "ocr-run-01:l1",
+      "kind": "text_span",
+      "line": 1,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 190.0,
+          "y1": 238.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "14 MAR 2026 10:42"
+    },
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.96,
+      "evidence_id": "ocr-run-01:l2",
+      "kind": "text_span",
+      "line": 2,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 330.0,
+          "y1": 378.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "House blend 1kg 24.00"
+    },
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.94,
+      "evidence_id": "ocr-run-01:l3",
+      "kind": "text_span",
+      "line": 3,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 390.0,
+          "y1": 438.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "Paper filters 9.25"
+    },
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.96,
+      "evidence_id": "ocr-run-01:l4",
+      "kind": "text_span",
+      "line": 4,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 480.0,
+          "y1": 528.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "SUBTOTAL 33.25"
+    },
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.93,
+      "evidence_id": "ocr-run-01:l5",
+      "kind": "text_span",
+      "line": 5,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 540.0,
+          "y1": 588.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "SALES TAX 2.62"
+    },
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.41,
+      "evidence_id": "ocr-run-01:l6",
+      "kind": "text_span",
+      "line": 6,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 620.0,
+          "y1": 668.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "TOTAL USD 3?.8?"
+    },
+    {
+      "char_end": null,
+      "char_start": null,
+      "engine_confidence": 0.92,
+      "evidence_id": "ocr-run-01:l7",
+      "kind": "text_span",
+      "line": 7,
+      "page": 1,
+      "producer": {
+        "kind": "ocr",
+        "name": "example-ocr",
+        "version": "0.0"
+      },
+      "region": {
+        "bbox": {
+          "x0": 90.0,
+          "x1": 1100.0,
+          "y0": 700.0,
+          "y1": 748.0
+        },
+        "polygon": null,
+        "precision": "exact",
+        "representation_id": "p1-original"
+      },
+      "representation_id": "p1-original",
+      "text": "VISA ****4417"
+    }
+  ],
+  "perception_run_id": "ocr-run-01",
+  "schema_version": "0.1.0-draft",
+  "source_id": "src-receipt-01"
+}

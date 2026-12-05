@@ -1,0 +1,45 @@
+{
+  "byte_size": 184220,
+  "content_sha256": "8be6613680da4bdeac56af2dcce24f966695ab7fe99da4345ca13533d203bd57",
+  "display_filename": "receipt-photo.jpg",
+  "email": null,
+  "media_type": "image/jpeg",
+  "original_ref": "store://synthetic/src-receipt-01",
+  "page_count": 1,
+  "received_at": "2026-04-02T09:00:00Z",
+  "representations": [
+    {
+      "content_sha256": "8be6613680da4bdeac56af2dcce24f966695ab7fe99da4345ca13533d203bd57",
+      "derived_from": null,
+      "height": 1600.0,
+      "kind": "image",
+      "origin": "original",
+      "page": 1,
+      "representation_id": "p1-original",
+      "transforms": [],
+      "unit": "px",
+      "width": 1200.0
+    },
+    {
+      "content_sha256": null,
+      "derived_from": "p1-original",
+      "height": 1600.0,
+      "kind": "image",
+      "origin": "derived",
+      "page": 1,
+      "representation_id": "p1-deskewed",
+      "transforms": [
+        {
+          "op": "deskew",
+          "params": {
+            "angle_degrees": "-2.5"
+          }
+        }
+      ],
+      "unit": "px",
+      "width": 1200.0
+    }
+  ],
+  "schema_version": "0.1.0-draft",
+  "source_id": "src-receipt-01"
+}

@@ -1,0 +1,205 @@
+{
+  "content_sha256": "8be6613680da4bdeac56af2dcce24f966695ab7fe99da4345ca13533d203bd57",
+  "diagnostics": [],
+  "document_type": "receipt",
+  "errors": [],
+  "produced_evidence": [],
+  "records": [
+    {
+      "adjustments": [
+        {
+          "adjustment_id": "a1",
+          "amount": {
+            "evidence_refs": [
+              "ocr-run-01:l5"
+            ],
+            "normalization": null,
+            "raw_text": null,
+            "status": "read",
+            "value": "2.62"
+          },
+          "effect": "adds",
+          "kind": "tax",
+          "label": {
+            "evidence_refs": [
+              "ocr-run-01:l5"
+            ],
+            "normalization": null,
+            "raw_text": null,
+            "status": "read",
+            "value": "SALES TAX"
+          },
+          "line_ids": [],
+          "scope": "document"
+        }
+      ],
+      "adjustments_complete": "complete",
+      "amount_paid": null,
+      "card_last4": {
+        "evidence_refs": [
+          "ocr-run-01:l7"
+        ],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "4417"
+      },
+      "change": null,
+      "currency": {
+        "evidence_refs": [
+          "ocr-run-01:l6"
+        ],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "USD"
+      },
+      "document_date": {
+        "evidence_refs": [
+          "ocr-run-01:l1"
+        ],
+        "normalization": null,
+        "raw_text": "14 MAR 2026",
+        "status": "read",
+        "value": "2026-03-14"
+      },
+      "document_ref": null,
+      "items_complete": "complete",
+      "line_items": [
+        {
+          "amount": {
+            "evidence_refs": [
+              "ocr-run-01:l2"
+            ],
+            "normalization": null,
+            "raw_text": null,
+            "status": "read",
+            "value": "24.00"
+          },
+          "description": {
+            "evidence_refs": [
+              "ocr-run-01:l2"
+            ],
+            "normalization": null,
+            "raw_text": null,
+            "status": "read",
+            "value": "House blend 1kg"
+          },
+          "discount": null,
+          "line_id": "l1",
+          "quantity": null,
+          "tax": null,
+          "unit_price": null
+        },
+        {
+          "amount": {
+            "evidence_refs": [
+              "ocr-run-01:l3"
+            ],
+            "normalization": null,
+            "raw_text": null,
+            "status": "read",
+            "value": "9.25"
+          },
+          "description": {
+            "evidence_refs": [
+              "ocr-run-01:l3"
+            ],
+            "normalization": null,
+            "raw_text": null,
+            "status": "read",
+            "value": "Paper filters"
+          },
+          "discount": null,
+          "line_id": "l2",
+          "quantity": null,
+          "tax": null,
+          "unit_price": null
+        }
+      ],
+      "merchant": {
+        "evidence_refs": [
+          "ocr-run-01:l0"
+        ],
+        "normalization": null,
+        "raw_text": "HARBOR LANE COFFEE",
+        "status": "read",
+        "value": "Harbor Lane Coffee"
+      },
+      "pages": [
+        1
+      ],
+      "payer": null,
+      "payment_method": {
+        "evidence_refs": [
+          "ocr-run-01:l7"
+        ],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "card"
+      },
+      "payment_state": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "paid"
+      },
+      "record_id": "r1",
+      "record_type": "receipt",
+      "subtotal": {
+        "evidence_refs": [
+          "ocr-run-01:l4"
+        ],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "33.25"
+      },
+      "tendered": null,
+      "total": {
+        "evidence_refs": [
+          "ocr-run-01:l6"
+        ],
+        "normalization": null,
+        "raw_text": "3?.8?",
+        "status": "unreadable",
+        "value": null
+      }
+    }
+  ],
+  "run": {
+    "arm": "B",
+    "attempts": 1,
+    "config_sha256": "1e28f6dba8456d2c98ef3da5bda8d2793bd76ef221a3bff70fa8d2beb0b8adc2",
+    "duration_ms": 0,
+    "extractor_id": "example.ocr_semantic",
+    "extractor_version": "0.0",
+    "inputs_used": [
+      "ocr_text"
+    ],
+    "mode": "replay",
+    "model": {
+      "model": "example-model",
+      "provider": "example",
+      "version": "0"
+    },
+    "prompt_sha256": "e196fe22e61cfa32d8c38749e0ce348108bb4cae29e2c36cdcce7e77faa9eb5f",
+    "replay_of": "x-run-b-00",
+    "run_id": "x-run-b-01",
+    "started_at": "2026-04-02T09:05:00Z",
+    "usage": {
+      "calls": 0,
+      "cost": null,
+      "cost_basis": null,
+      "cost_currency": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "pricing_as_of": null
+    }
+  },
+  "schema_version": "0.1.0-draft",
+  "source_id": "src-receipt-01",
+  "statement": null
+}

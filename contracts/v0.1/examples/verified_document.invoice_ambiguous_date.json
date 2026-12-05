@@ -1,0 +1,442 @@
+{
+  "checks": [
+    {
+      "assumptions": [],
+      "check_id": "TOTAL",
+      "expected": "11.00",
+      "explanation": "Subtotal 10.00 plus tax 1.00 equals the stated total. The discount is marked as already included in the subtotal and is not subtracted again.",
+      "inputs": [
+        "records/r1/subtotal",
+        "records/r1/adjustments/a2/amount",
+        "records/r1/total"
+      ],
+      "observed": "11.00",
+      "reason_code": null,
+      "record_id": "r1",
+      "rule_version": "rules-0.0",
+      "severity": "info",
+      "status": "pass",
+      "tolerance": "0.01"
+    }
+  ],
+  "evidence_bundle_ids": [],
+  "extraction": {
+    "content_sha256": "c805d94774022f4946f65c0fbee3a685ca9cf7c0f56c1e7d267a0a9ceff383c9",
+    "diagnostics": [],
+    "document_type": "invoice",
+    "errors": [],
+    "produced_evidence": [
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q0",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "Brightwater Print Co",
+        "representation_id": null
+      },
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q1",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "Date: 03/04/2026",
+        "representation_id": null
+      },
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q2",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "Invoice INV-2041",
+        "representation_id": null
+      },
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q3",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "Business cards, 250    1    12.00    12.00",
+        "representation_id": null
+      },
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q4",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "New customer discount -2.00   Subtotal 10.00",
+        "representation_id": null
+      },
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q5",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "Tax 1.00   Total due USD 11.00",
+        "representation_id": null
+      },
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q6",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "Terms: Net 30",
+        "representation_id": null
+      },
+      {
+        "engine_confidence": null,
+        "evidence_id": "x-run-a-01:q7",
+        "kind": "image_region",
+        "page": 1,
+        "producer": {
+          "kind": "vlm",
+          "name": "example-model",
+          "version": "0"
+        },
+        "region": null,
+        "reported_text": "Bill to: Tidewater Studio LLC",
+        "representation_id": null
+      }
+    ],
+    "records": [
+      {
+        "adjustments": [
+          {
+            "adjustment_id": "a1",
+            "amount": {
+              "evidence_refs": [
+                "x-run-a-01:q4"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "2.00"
+            },
+            "effect": "included",
+            "kind": "discount",
+            "label": {
+              "evidence_refs": [
+                "x-run-a-01:q4"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "New customer discount"
+            },
+            "line_ids": [],
+            "scope": "document"
+          },
+          {
+            "adjustment_id": "a2",
+            "amount": {
+              "evidence_refs": [
+                "x-run-a-01:q5"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "1.00"
+            },
+            "effect": "adds",
+            "kind": "tax",
+            "label": null,
+            "line_ids": [],
+            "scope": "document"
+          }
+        ],
+        "adjustments_complete": "complete",
+        "amount_due": {
+          "evidence_refs": [
+            "x-run-a-01:q5"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "11.00"
+        },
+        "amount_paid": null,
+        "bill_to": {
+          "evidence_refs": [
+            "x-run-a-01:q7"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "Tidewater Studio LLC"
+        },
+        "card_last4": null,
+        "currency": {
+          "evidence_refs": [
+            "x-run-a-01:q5"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "USD"
+        },
+        "document_date": {
+          "evidence_refs": [
+            "x-run-a-01:q1"
+          ],
+          "normalization": {
+            "candidates": [
+              "2026-03-04",
+              "2026-04-03"
+            ],
+            "note": null,
+            "outcome": "ambiguous",
+            "rule_id": "day_month_order"
+          },
+          "raw_text": "03/04/2026",
+          "status": "read",
+          "value": null
+        },
+        "document_ref": {
+          "evidence_refs": [
+            "x-run-a-01:q2"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "INV-2041"
+        },
+        "due_date": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "absent",
+          "value": null
+        },
+        "items_complete": "complete",
+        "line_items": [
+          {
+            "amount": {
+              "evidence_refs": [
+                "x-run-a-01:q3"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "12.00"
+            },
+            "description": {
+              "evidence_refs": [
+                "x-run-a-01:q3"
+              ],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "Business cards, 250"
+            },
+            "discount": null,
+            "line_id": "l1",
+            "quantity": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "1"
+            },
+            "tax": null,
+            "unit_price": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "read",
+              "value": "12.00"
+            }
+          }
+        ],
+        "merchant": {
+          "evidence_refs": [
+            "x-run-a-01:q0"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "Brightwater Print Co"
+        },
+        "pages": [
+          1
+        ],
+        "payer": null,
+        "payment_method": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "absent",
+          "value": null
+        },
+        "payment_state": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "unpaid"
+        },
+        "record_id": "r1",
+        "record_type": "invoice",
+        "subtotal": {
+          "evidence_refs": [
+            "x-run-a-01:q4"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "10.00"
+        },
+        "terms": {
+          "evidence_refs": [
+            "x-run-a-01:q6"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "Net 30"
+        },
+        "total": {
+          "evidence_refs": [
+            "x-run-a-01:q5"
+          ],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "11.00"
+        }
+      }
+    ],
+    "run": {
+      "arm": "A",
+      "attempts": 1,
+      "config_sha256": null,
+      "duration_ms": null,
+      "extractor_id": "example.direct",
+      "extractor_version": "0.0",
+      "inputs_used": [
+        "page_image"
+      ],
+      "mode": "replay",
+      "model": {
+        "model": "example-model",
+        "provider": "example",
+        "version": "0"
+      },
+      "prompt_sha256": null,
+      "replay_of": "x-run-a-00",
+      "run_id": "x-run-a-01",
+      "started_at": "2026-04-02T09:05:00Z",
+      "usage": null
+    },
+    "schema_version": "0.1.0-draft",
+    "source_id": "src-invoice-01",
+    "statement": null
+  },
+  "field_verdicts": {
+    "records/r1/document_date": {
+      "resolution": {
+        "correction_event_id": null,
+        "formula_id": null,
+        "input_fields": [],
+        "origin": "unresolved",
+        "value": null
+      },
+      "support": "model_reported",
+      "support_rule_id": null,
+      "supporting_evidence": []
+    },
+    "records/r1/total": {
+      "resolution": {
+        "correction_event_id": null,
+        "formula_id": null,
+        "input_fields": [],
+        "origin": "observed",
+        "value": "11.00"
+      },
+      "support": "model_reported",
+      "support_rule_id": "extractor_quote_only",
+      "supporting_evidence": [
+        "x-run-a-01:q5"
+      ]
+    }
+  },
+  "flags": [
+    {
+      "code": "AMBIGUOUS_DATE",
+      "evidence_refs": [
+        "x-run-a-01:q1"
+      ],
+      "explanation": "03/04/2026 could be 4 March or 3 April.",
+      "fields": [
+        "records/r1/document_date"
+      ],
+      "record_ids": [
+        "r1"
+      ],
+      "severity": "review"
+    }
+  ],
+  "routings": [
+    {
+      "policy_id": "strict_anchor",
+      "policy_version": "0.0",
+      "reasons": [
+        "AMBIGUOUS_DATE",
+        "SUPPORT:model_reported"
+      ],
+      "record_id": "r1",
+      "route": "review"
+    },
+    {
+      "policy_id": "evidence_neutral",
+      "policy_version": "0.0",
+      "reasons": [
+        "AMBIGUOUS_DATE"
+      ],
+      "record_id": "r1",
+      "route": "review"
+    }
+  ],
+  "rules_version": "rules-0.0",
+  "schema_version": "0.1.0-draft"
+}

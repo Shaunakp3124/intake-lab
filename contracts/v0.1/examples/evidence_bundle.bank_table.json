@@ -1,0 +1,189 @@
+{
+  "content_sha256": "60bb3be704037304dac48559d770301a3e8ba98fac19be9b4f50d3c8d412b6c4",
+  "gaps": [],
+  "items": [
+    {
+      "col": 0,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r1c0",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 1,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "03/16"
+    },
+    {
+      "col": 1,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r1c1",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 1,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "POS HARBOR LANE COF 4417"
+    },
+    {
+      "col": 2,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r1c2",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 1,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "35.87"
+    },
+    {
+      "col": 0,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r2c0",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 2,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "03/18"
+    },
+    {
+      "col": 1,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r2c1",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 2,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "ACH BRIGHTWATER PRINT INV-2041"
+    },
+    {
+      "col": 2,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r2c2",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 2,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "11.00"
+    },
+    {
+      "col": 0,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r3c0",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 3,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "03/20"
+    },
+    {
+      "col": 1,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r3c1",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 3,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "QUARTERLY PLATFORM FEE"
+    },
+    {
+      "col": 2,
+      "col_span": 1,
+      "engine_confidence": null,
+      "evidence_id": "parse-run-01:t1r3c2",
+      "is_header": false,
+      "kind": "table_cell",
+      "page": 1,
+      "producer": {
+        "kind": "parser",
+        "name": "example-parser",
+        "version": "0.0"
+      },
+      "region": null,
+      "representation_id": "p1-text",
+      "row": 3,
+      "row_span": 1,
+      "table_id": "t1",
+      "text": "35.87"
+    }
+  ],
+  "perception_run_id": "parse-run-01",
+  "schema_version": "0.1.0-draft",
+  "source_id": "src-bank-01"
+}

@@ -1,0 +1,207 @@
+{
+  "content_sha256": "60bb3be704037304dac48559d770301a3e8ba98fac19be9b4f50d3c8d412b6c4",
+  "diagnostics": [],
+  "document_type": "bank_statement",
+  "errors": [],
+  "produced_evidence": [],
+  "records": [
+    {
+      "amount": {
+        "evidence_refs": [
+          "parse-run-01:t1r1c2"
+        ],
+        "normalization": {
+          "candidates": [],
+          "note": null,
+          "outcome": "normalized",
+          "rule_id": "debit_column"
+        },
+        "raw_text": "35.87",
+        "status": "read",
+        "value": "-35.87"
+      },
+      "balance_after": null,
+      "card_last4": null,
+      "currency": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "description": {
+        "evidence_refs": [
+          "parse-run-01:t1r1c1"
+        ],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "POS HARBOR LANE COF 4417"
+      },
+      "pages": [
+        1
+      ],
+      "posting_date": {
+        "evidence_refs": [
+          "parse-run-01:t1r1c0"
+        ],
+        "normalization": null,
+        "raw_text": "03/16",
+        "status": "read",
+        "value": "2026-03-16"
+      },
+      "record_id": "b1",
+      "record_type": "bank_line",
+      "reference": null,
+      "transaction_date": null
+    },
+    {
+      "amount": {
+        "evidence_refs": [
+          "parse-run-01:t1r2c2"
+        ],
+        "normalization": {
+          "candidates": [],
+          "note": null,
+          "outcome": "normalized",
+          "rule_id": "debit_column"
+        },
+        "raw_text": "11.00",
+        "status": "read",
+        "value": "-11.00"
+      },
+      "balance_after": null,
+      "card_last4": null,
+      "currency": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "description": {
+        "evidence_refs": [
+          "parse-run-01:t1r2c1"
+        ],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "ACH BRIGHTWATER PRINT INV-2041"
+      },
+      "pages": [
+        1
+      ],
+      "posting_date": {
+        "evidence_refs": [
+          "parse-run-01:t1r2c0"
+        ],
+        "normalization": null,
+        "raw_text": "03/18",
+        "status": "read",
+        "value": "2026-03-18"
+      },
+      "record_id": "b2",
+      "record_type": "bank_line",
+      "reference": null,
+      "transaction_date": null
+    },
+    {
+      "amount": {
+        "evidence_refs": [
+          "parse-run-01:t1r3c2"
+        ],
+        "normalization": {
+          "candidates": [],
+          "note": null,
+          "outcome": "normalized",
+          "rule_id": "debit_column"
+        },
+        "raw_text": "35.87",
+        "status": "read",
+        "value": "-35.87"
+      },
+      "balance_after": null,
+      "card_last4": null,
+      "currency": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "description": {
+        "evidence_refs": [
+          "parse-run-01:t1r3c1"
+        ],
+        "normalization": null,
+        "raw_text": null,
+        "status": "read",
+        "value": "QUARTERLY PLATFORM FEE"
+      },
+      "pages": [
+        1
+      ],
+      "posting_date": {
+        "evidence_refs": [
+          "parse-run-01:t1r3c0"
+        ],
+        "normalization": null,
+        "raw_text": "03/20",
+        "status": "read",
+        "value": "2026-03-20"
+      },
+      "record_id": "b3",
+      "record_type": "bank_line",
+      "reference": null,
+      "transaction_date": null
+    }
+  ],
+  "run": {
+    "arm": "B",
+    "attempts": 1,
+    "config_sha256": null,
+    "duration_ms": null,
+    "extractor_id": "example.ocr_semantic",
+    "extractor_version": "0.0",
+    "inputs_used": [
+      "native_text",
+      "table_structure"
+    ],
+    "mode": "replay",
+    "model": null,
+    "prompt_sha256": null,
+    "replay_of": "x-run-b-00",
+    "run_id": "x-run-b-02",
+    "started_at": "2026-04-02T09:05:00Z",
+    "usage": null
+  },
+  "schema_version": "0.1.0-draft",
+  "source_id": "src-bank-01",
+  "statement": {
+    "account_id": {
+      "evidence_refs": [],
+      "normalization": null,
+      "raw_text": null,
+      "status": "read",
+      "value": "****8802"
+    },
+    "account_owner": null,
+    "closing_balance": null,
+    "lines_complete": "partial",
+    "opening_balance": null,
+    "period_end": {
+      "evidence_refs": [],
+      "normalization": null,
+      "raw_text": null,
+      "status": "read",
+      "value": "2026-03-31"
+    },
+    "period_start": {
+      "evidence_refs": [],
+      "normalization": null,
+      "raw_text": null,
+      "status": "read",
+      "value": "2026-03-01"
+    }
+  }
+}

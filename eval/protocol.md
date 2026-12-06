@@ -197,7 +197,7 @@ independent evidence requirement. `evidence_neutral` is an evaluation policy.
 |---|---|---|
 | All records | Resolve every required and material fact. No unresolved blocking or review flag. Every applicable check passes. A material failed check, hard flag or required value still unresolved goes to exception. A usable derivation, soft anomaly or insufficient verification goes to review. Informational flags alone allow clean. | Independently ground the required and material source facts and the source context used to clear the record. A model quote alone cannot provide that grounding. |
 | Itemized receipt | Establish that the item or adjustment list needed for the calculation is complete. Run at least one applicable arithmetic check such as line sum, total or cash change. Check the final total's role, including any handwritten change to the amount. | Ground the material operands and their roles in independent evidence. |
-| Non-itemized receipt, including email | Where arithmetic applies, require it to pass. If none applies, verify that the merchant, date, final total and currency belong to the same sale block. Verify that the designated total is the final charge and distinguish it from tendered change, a pre-tip amount or a second-currency figure. Check that the receipt presents no item list. | Ground the sale block, final-total role and required values through independent evidence. |
+| Non-itemized receipt, including email | Where arithmetic applies, require it to pass. If none applies, verify that the merchant, date, final total and currency belong to the same sale block. Verify that the designated total is the final charge and distinguish it from cash tendered, change, a pre-tip amount or a second-currency figure. Check that the receipt presents no item list. | Ground the sale block, final-total role and required values through independent evidence. |
 | Invoice | Check the chosen primary amount role. Require at least one applicable arithmetic check such as line sum, total or the printed balance implied by the invoice amounts. Run applicable non-arithmetic checks too, such as a due date with clear terms. An invoice with no applicable arithmetic check goes to review. | Ground the selected amount role and material inputs through independent evidence. |
 | Bank line | Run balance arithmetic where the statement has enough balances and lines. Otherwise verify the date, description and amount refer to the same row in the same statement section. Check the date against the stated period when available. Verify direction from a printed sign or from the meaning of its debit or credit column, and resolve currency for that row. | Ground the row, column or sign, and printed context through independent evidence. For a currency supplied by a batch policy, verify the approved setting and its scope. |
 
@@ -533,220 +533,210 @@ cross-tag invoice for analysis.
 | Ambiguous and adversarial | 7 | 3 | 4 | 14 |
 | Total | 30 | 12 | 18 | 60 |
 
-Include multiple transactions per bank statement, multi-page statements and
-invoices, and links across related sources. Include verified empty or invalid
-sources, duplicate uploads, same-amount decoys, date locale ambiguity, complete
-and incomplete lists, cash/change, invoice/settlement distinction, ambiguous
-currency, unsupported D018 cases, and untrusted email text attempting to
-redirect extraction. Hand-label link eligibility and expected treatment of
-these cases from the scenario. Group co-fixtures by shared underlying
-document, variant ancestry, template family, fictional vendor/issuer and
-related transaction/batch. Use connected components of those constraints as
-split groups. Freeze before scoring. If a component makes the table infeasible,
-redesign synthetic vendors/templates before release and log the approved
-difference. Report realized counts, eligible counts, number of linkable
-batches and number of independent components by split. Development is for
-iteration and debugging. The independent evaluator uses calibration for
-thresholds and config selection. Give builders controlled aggregate feedback.
-Keep sealed holdout independent from both.
+The following quotas apply within the same 60 documents. Record quotas
+count records, so a statement can contribute several. The source quotas
+apply to distinct documents in the ambiguous and adversarial stratum.
+
+| Additional quota | Development | Calibration | Sealed holdout |
+|---|---:|---:|---:|
+| Eligible labelled records, minimum | 22 | 10 | 15 |
+| Ineligible labelled records, minimum | 8 | 4 | 6 |
+| Multi-page documents, minimum | 3 | 2 | 2 |
+| Valid documents with no in-scope records, exact count | 1 | 1 | 1 |
+| Deliberately invalid sources, exact count | 1 | 1 | 1 |
+| Linkable batches with a true pair and a same-amount decoy, minimum | 3 | 2 | 3 |
+
+Include repeated descriptions and amounts, duplicates, ambiguous dates and
+currency, cash and change, incomplete lists, invoice versus settlement,
+unsupported D018 cases and untrusted email instructions. Label link eligibility
+and the expected treatment of these cases. Keep related documents, variants,
+template families, fictional vendors or issuers and link batches together.
+Build connected components of those relationships and assign whole components
+to a split. If the quotas are infeasible, adjust the generator before release
+and log changes for approval. Report realized quota and component counts by
+split. Use development for iteration and independent calibration for threshold
+and config selection. Builders receive controlled aggregate calibration feedback.
 
 ### Parameterized generation and label audit
 
-Generate transaction and document parameters first with an explicitly
-versioned per-fixture seed derivation. Sample days/locales, debit/credit,
-decimal amounts, tax/discount inclusion, payment state, layout, names,
-line counts and link scenarios from a frozen recipe. Generate readable
-labels directly from those parameters and semantic role assignments.
-Deterministic transformations update the label for what they cover. Keep the
-generator commit, seeds, template IDs, fonts, raster settings, transformation
-parameters, bytes/hashes and generated label version. Human audit validates
-the recipe's assertions against the released fixture, using the generated
-truth as the audit starting point. Record real reconstruction, if ever
-authorized, apart from independently synthetic generation.
+Generate parameters with a versioned per-fixture seed rule. Sample dates,
+locales, debit and credit direction, amounts, adjustments, payment states,
+layouts, fictional names, line counts and link scenarios. Generate labels
+from the sampled facts and roles. Transformations update the labels for what
+the distributed source still shows. Save the generator commit, seeds, template
+IDs, fonts, renderer and transformations, source bytes and hashes, and label
+version. Audit generated truth against released views. Track any separately
+authorized reconstructed data apart from independently synthetic fixtures.
 
-Generate structured templates with deterministic wrapping and varied layouts.
-Emit native PDFs with selectable text, then rasterized scan variants with no
-text layer. Build photo-like fixtures using controlled perspective, focus,
-lighting, noise, crop and partial occlusion. Include a small set physically
-printed and photographed with owner-audited reads and source consent if
-anything unintended appears. Generate email with the standard library,
-varied deterministic boilerplate and envelopes, replies, forwarded blocks
-and attachments where in scope. For the paired three-arm run freeze a common
-email-as-page render with headers and text visible to all arms through their
-assigned modality, and document the limitations of that rendering. Also
-include native email handling as a separate scenario. Generate multi-row
-bank statements with repeated amounts/descriptions, wrapped lines, headers,
-multi-page carry-over and clear versus incomplete balance contexts. Add
-degraded and unreadable controls independent of candidate strengths. Reserve
-familiar clean layouts and structurally varied layouts in every split.
-Use authored templates and a versioned phrase inventory instead of large-model
-prose for the primary dataset. Audit OCR-friendly clean renderings and OCR-
-difficult captures as separate strata. Freeze mixtures before seeing rankings.
+Vary wrapping and layout with authored templates and a versioned phrase
+inventory. Produce native PDFs and scan variants without text layers. Use
+controlled perspective, focus, lighting, noise, crop and occlusion for photos.
+Include a small printed and photographed set with owner-audited reads. Freeze
+one rendered email page view for the paired run, including visible headers.
+Keep native email handling separate. Include multi-row bank statements with
+wrapped descriptions, repeated amounts, page carry-over and complete or
+incomplete balance context. Report OCR-friendly renders and challenging
+captures separately. Freeze the mixture before scoring.
 
-Proposed future generator dependencies are Python 3.12 standard library
-(`random`, `decimal`, `email`, `hashlib`), ReportLab for vector/native PDFs,
-Pillow for raster edits, and pypdfium2 for PDF rasterization. Pin renderer,
-libraries, locale and font assets after license review, platform compatibility
-and owner approval. No generator code or dependency installation is part of
-this work.
+The generator dependency proposal uses the Python 3.12 standard library,
+ReportLab for native PDFs, Pillow for raster edits and pypdfium2 for PDF
+rasterization. Pin versions, fonts and locale after compatibility and license
+review and owner approval.
 
-The owner hand-checks all deliberately unreadable, ambiguous, invalid,
-document omission traps and multi-transaction fixtures, each material
-scope edge, each expected positive link and a decoy for every link batch.
-For readability, validate both source and distributed representations.
-The owner also checks two ordinary documents per occupied modality/split
-cell where available, selected by a sealed hash ordering fixed before
-predictions. Check every labelled required scalar, role, currency and sign,
-record count, eligibility and major optional facts on audited documents.
-The evaluator independently reviews disagreements. Log the fixture ID,
-old and new labels, reason, source evidence reference, reviewer and approver
-in a versioned correction ledger. Preserve original labels and raw
-predictions. Corrections require owner approval and a new label hash.
-Rescore every comparable candidate and report impact. After the holdout is
-opened, label corrections can support a disclosed corrected score.
-Configuration tuning or a rerun selected using holdout results needs a new
-untouched holdout for independent confirmation.
+The owner hand-checks every deliberately unreadable, ambiguous, invalid,
+no-record, omission-trap and multi-transaction case, each material scope
+edge, every true link and a decoy in every link batch. Audit all released
+representations for readable content. Check two ordinary documents per
+occupied modality and split when available, selected by a sealed hash ordering
+set before predictions. Check required fields, meaningful optional facts,
+roles, sign, currency, record count and eligibility. The evaluator adjudicates
+disagreements. Log fixture ID, old and new labels, reason, evidence, reviewer
+and approver. Preserve originals and raw predictions. Approved corrections
+get a new label hash and all comparable runs are rescored. Tuning based on
+holdout findings requires a fresh, untouched set for independent confirmation.
 
 ### Owner-held sealed holdout
 
-All agents on the development machine share an OS user with full read
-access. Worktrees isolate writes only. Git refs, local directories, same-user
-file permissions and prompt rules cannot enforce secrecy here.
+**Proposed default for owner approval.** Use a second standard macOS account
+on the same machine. Keep its holdout files inaccessible from the development
+agent's account. A worktree cannot supply that separation.
 
-1. The owner creates the final templates, private seed namespace, documents,
-   manifest and labels on a separate owner-controlled machine with no agent
-   access or development sync. The owner keeps the data off the agent host
-   throughout, including backups, logs, shell history, caches and review notes.
-   Private recipes and fonts can be shared with the future evaluator only in
-   that restricted environment. Keep private keys and application credentials
-   in an owner-controlled secret store on that machine.
-2. The owner freezes the audit and split assignment before seeing candidate
-   output. Check group disjointness against the public development/calibration
-   inventory on the owner machine. Record the signed or dated versions and
-   a hash commitment to the sealed private package, with a private random
-   nonce to prevent guessing fixture contents from individual hashes. Agents
-   see the protocol, public generator base and dev data, plus aggregate
-   calibration results and the holdout commitment. They cannot see the final
-   recipes, seeds, bytes, rows, labels, diagnostics or outputs.
-3. Before opening the package, freeze and archive the selected commit,
-   candidate artifacts, exact run matrix, prompt/config and versions,
-   repeats, rules, output schema, evaluator/scorer and cap. The owner reviews
-   the code and dependency artifacts and runs the frozen evaluator on the
-   owner machine. Treat candidate code and document content as untrusted.
-   Run candidate processes without access to the label store, in a disposable
-   sandbox with read-only fixture input and separate outputs. Run the evaluator
-   separately on those outputs and private labels with network disabled.
-   For a separately authorized synthetic cloud run, the owner controls egress
-   and inspects/limits requests to the approved endpoint and intended synthetic
-   fixture payloads, with no label access. Run local candidates offline.
-   Agents receive neither workspace access nor the owner's credentials.
-4. Owner retains the sealed package, raw predictions and score audit. Agents
-   get aggregate counts and approved sanitized findings after freeze.
-   Publish the commitment and reproduction metadata alongside the report.
-   Reuse for an independent repair evaluation requires a fresh sealed set
-   once builders receive case-level diagnostics. If off-machine isolation and a controlled
-   run cannot be arranged, hold the corpus encrypted with an owner-only key
-   off the agent host, postpone the independent run, and report the limitation.
+1. Create the second standard account. Use a private directory under its
+   home. From the development account, test that it cannot list or read a
+   harmless test file in that directory before writing holdout data there.
+2. In the second account, pin the committed generator and record its commit.
+   Create a private seed and a small private template and fictional vendor
+   pack in that account. The owner can write the pack or start a separate
+   agent session there to help author it. The pack, seed, labels and source
+   files never enter the development account or shared repository.
+3. Run the generator in the second account. Audit the released views, verify
+   the fixture groups are disjoint from development and calibration, and
+   freeze the private manifest and labels before seeing any predictions.
+   Record a dated package hash commitment with a private random nonce.
+4. Before opening the holdout for scoring, freeze the candidate commit,
+   rule and scorer versions, prompts, settings, run matrix and spend cap.
+   At G5, review the code and dependencies and execute the frozen candidate
+   and scorer from the second account. Give the candidate only read-only
+   source inputs and a separate output directory in an isolated process
+   with no label access. Score the outputs separately offline. Run local
+   candidates offline. Permit authorized cloud calls only to the approved
+   endpoint and only with cleared synthetic inputs.
+5. Retain the private package, predictions, score audit and run logs in the
+   second account. Return only aggregate counts and owner-approved findings.
+   Publish the commitment and the reproducibility metadata cleared for release.
 
-Residual risks include owner and provider access in authorized roles,
-unintended backups or network leakage, latent similarities between synthetic
-templates and public development recipes, and adapting indirectly to
-aggregate findings. Freeze records, restricted execution and a new holdout
-after tuning limit these risks. Independent final evaluation depends on
-the owner's execution and signoff.
+Administrator rights or elevated processes can bypass account separation.
+Backups or shared sync can copy the private pack. Shared temporary directories
+can expose intermediate files, so route temporary files, caches and logs
+into the second account's private storage. Cloud arms need the owner's limited
+application key in that account, held in its private secret store. Verify the
+development session cannot obtain privileges or read backups or shared copies.
+If the account or execution isolation cannot be established, use a separate
+owner-controlled machine with equivalent controls. If neither is available,
+keep the corpus encrypted with an owner-only key, defer G5 and report that an
+independent holdout run is pending.
 
-## Repeats, operational controls and failure taxonomy
+## Repeats, spend and failure reporting
 
-No paid inference occurs at G0. D017 designates OpenRouter for the initial
-authorized application trials, subject to a cumulative $10 USD initial cap
-and a separate limited key provided by the owner when needed. D021 clears
-independently generated synthetic inputs only for these cloud trials.
-Development gets first spend under a preregistered allocation. Reserve
-calibration, authorized holdout and repeat budgets before launching.
-Use current provider/model/routing settings and verified price units to bound
-input and output cost, including image tokens and possible failed attempt
-charges. Stop before the next scheduled attempt could exceed the cap
-after accounting for incurred and in-flight spend. Pause if costs cannot
-be bounded, prices change unexpectedly or the allocation is exhausted.
-Obtain owner approval before exceeding the initial cap. Never run an
-unattended cost loop.
+G0 has no paid inference. D017 names OpenRouter for the initial authorized
+application trials with a cumulative $10 USD cap. D021 limits cloud input to
+independently generated synthetic documents. The owner provisions the
+separate application key and sets a provider-side hard limit that keeps total
+initial spend within $10. Verify enforcement, current prices and billing
+units, settings for provider routing and retries, and available audit logs
+at experiment time. If the hard cap or attempt visibility cannot be verified,
+pause paid calls and take the issue to the owner.
 
-Score one preregistered first attempt per fixture/arm as primary.
-On a budgeted representative subset, propose three total independent calls
-per fixture/arm, with the initial call included. Freeze repeat fixture IDs,
-seed mechanism if supported, allocation and stop criteria before calls.
-Use new attempts for stochastic repeats. Report each repeat and variability,
-including safety flips, elapsed times and costs. Never select the best
-response. Disable hidden retries for first-pass accuracy. A separate
-preregistered operational-retry experiment logs every attempt and scores
-final results together with first-pass outcomes. Record timeouts, refusals,
-schema errors, truncation and provider failures as typed failures. Preserve
-partial records with errors and count incomplete/missing fields, records and
-links against fixed denominators. Distinguish pipeline failures from known
-invalid-source fixtures.
+| Proposed allocation requiring owner approval | Maximum |
+|---|---:|
+| Development, including the cost pilot | $4 |
+| Calibration | $2 |
+| Independent repeats | $2 |
+| Reserve for owner-approved overruns within the cap or a G5 run | $2 |
+| Total | $10 |
 
-Cache actual immutable raw and normalized predictions, usage and failure
-metadata under manifest authorization. Key by original bytes hash, exact
-sent representations and OCR hash, provider/revision/endpoint/config,
-prompt, schema, retry settings and repeat/seed identity. Hash canonical key
-components, never secrets. Save scorer/rule/config hashes, run IDs, versions,
-extractor, machine/dependency context and recorded timings. Use replay only
-for fixed cached artifacts and mark origin run. A cache hit uses zero new
-application calls and yields no fresh model latency or repeat. Keep original
-live billing alongside zero incremental replay costs. Reconcile actual
-request billing to the provider ledger, including failures. Report reported
-and calculated amounts separately, with pricing date/currency and token
-assumptions. Track local OCR and other compute, human effort, setup friction
-and privacy exposure separately from token charges.
+Before any full run, pilot two or three representative development documents
+across the planned arms, including a larger or multi-page input. Check the
+actual provider ledger for spend, provider/model routing and attempts. Bound
+remaining input, output, image and failed-attempt charges with the measured
+pilot and verified rates. Stop before the next call could exceed its
+allocation or the overall cap, including incurred and in-flight charges.
+Pause when cost is unclear or pricing changes. The owner approves any cap
+change. No unattended spending loops, silent provider fallback or hidden
+retry. An operational retry experiment needs explicit preregistration and a
+log of every billed or failed attempt.
 
-Assign the earliest supported error layer to each adjudicated failure episode
-and record contributing layers when evidence allows. Preserve the raw view,
-output and normalized artifact for review. A failure with unavailable artifacts
-gets an unresolved layer rather than a guessed diagnosis.
+Score the preregistered first attempt per fixture and arm. On a fixed,
+budgeted representative subset, the proposed repeat count is three actual
+calls per fixture and arm, including the first. Freeze repeat IDs, call
+order, seed support and stopping rules before requests. Report every result,
+safety flips, costs and elapsed times. Record timeouts, refusals, invalid
+outputs, truncation and provider failures. Keep partial results and score
+misses against the original denominators. Report known invalid sources
+separately from operational failures.
+
+Store immutable raw and normalized predictions and actual attempt metadata
+under manifest access controls. Include original-byte and exact input
+representation hashes, including OCR, plus provider, endpoint, model,
+prompt, configuration, schema, retry and repeat identity in the cache key.
+Keep machine and dependency versions, rules and scorer hashes, and actual
+attempt timings. Replay uses archived artifacts, records the origin run
+and adds zero new calls. Keep original billing and timing distinct from
+incremental replay cost. Reconcile billed and calculated charges, including
+failed attempts. Record pricing date, currency and token assumptions. Track
+local compute, setup and human review effort separately.
+
+Assign the earliest supported layer to each adjudicated failure and record
+contributing layers. Preserve the artifacts used to judge the cause. If the
+cause cannot be established, mark it unresolved.
 
 | Layer | Examples |
 |---|---|
-| Perception | Wrong digit or glyph, clipped image, transposed table cells, missed row, hallucinated quotation or unreadable pixels |
-| Interpretation | Correctly read amount given the wrong semantic role, skipped transaction, wrong entity, wrong sign inferred despite visible debit header |
-| Schema/normalisation | Invalid typed output, malformed ISO date, decimal parse failure, lossy format mapping, lost ambiguity or omitted field during serialization |
+| Perception | Wrong glyph, clipped region, transposed cells, unreadable pixels or fabricated quote |
+| Interpretation | Correctly read token assigned to the wrong amount role, wrong entity, skipped transaction or wrong debit sign |
+| Schema or normalization | Invalid typed output, malformed date or decimal, lost ambiguity or dropped field during serialization |
 
-Track pipeline/transport events separately, then map their visible effects
-to the metrics. For example, a timeout can produce a surfaced failure and
-field/transaction misses without establishing a perception failure. For
-classification reporting, each layer count uses all adjudicated in-scope
-failure episodes as the denominator and also gives the unresolved count
-over that denominator. Report operational attempt failures separately.
+Report each layer and the unresolved count over all adjudicated in-scope
+failure episodes. Report attempt and transport failures separately. A
+timeout can cause a surfaced failure and record misses without establishing
+which extraction layer would have failed.
 
-## Contract gaps and freeze decisions
+## Contract gaps
 
-The following proposals require contract-owner review, impact and migration,
-and owner approval before a shared contract change.
+The coordinator adopted run-qualified evidence IDs, bundle inputs on
+`RunMeta`, `records_complete`, typed `AppliedAssumption`, and the human
+decision requirement for confirmed links in `ReviewState` in rc2. Those
+changes support the current draft. Evidence metrics still need the actual
+bundles as scorer or audit inputs. A completeness claim can surface concern
+about a partial source, but it cannot identify which omitted rows are in
+scope. The scorer counts partial-source omissions as silent.
 
-| Gap in draft contract or scorer inputs | Minimal proposal |
+| Deferred proposal | Coordinator's reason and evaluation treatment |
 |---|---|
-| VerifiedDocument carries external bundle IDs. The scorer needs the corresponding evidence items. References lack an explicit bundle namespace when the same ID exists in multiple bundles. | Add companion scorer input containing versioned bundles keyed by source/run. Require IDs to be unique within the per-source scoring index or use an explicit bundle-qualified reference when collisions are allowed. Keep core extraction unchanged when source-wide uniqueness is guaranteed. |
-| Predicted rows and children have run-scoped IDs, optional pages and optional evidence. There is no common source occurrence locator to distinguish same-value rows. | Add an optional typed occurrence locator (representation plus page and line/row/text or region) when the representation provides it. Leave unsupported geometry unknown. |
-| Whole-source failure and flags cannot say which absent row(s) a partial result raised for review. | Add an optional structured coverage/omission notice with page or row/region scope, completeness and visibility in the review artifact. Keep partial unverifiable scope explicit. |
-| Currency assumptions appear as free-form status or explanation. Evaluation needs the typed applied value and authority. | Add a typed effective currency assumption with code, scope and policy/provenance while preserving the absent observation. |
-| Routing uniqueness exists. The example bank result has strict decisions only, and evaluation needs complete policy coverage. | Add expected policy IDs to the evaluation run manifest and validate one versioned decision per record for each in evaluation mode.  |
-| MatchLink status lacks proof that a confirmation followed an accepted human event. LinkDecisionEvent and revisions exist in ReviewState, outside the scorer inputs. Current snapshots can also lose original proposal status. | Require companion initial/final snapshots plus accepted review events and revision checks for the authority audit. Bind the confirmed link revision to its human event with an optional confirmation event reference if that association cannot be proved from the event trail. |
-| Resolution records formula and field paths but no input revisions. | Attach optional input revision references or a revision-pinned verification artifact to derivations whose inputs can be corrected. |
-| RunMeta exposes aggregate usage and time but cannot prove which attempts were billed, cache/hidden retry behavior or stage duration. | Add immutable companion attempt telemetry with attempt ID, cache origin, stage, timings, usage, cost basis and failure code. |
+| Source occurrence locators for rows and children | Wait until alignment ties are observed on real runs. Record weak or tied matches and withhold proposal credit for ties. |
+| Revision-pinned derivation inputs | A correction recomputes the verified document, so the derived value uses current inputs. Audit the rule and current inputs. |
+| Per-attempt telemetry in the document contract | Capture attempt identity, failures, usage, cost and timing in the G1 experiment harness run log. |
+| Routing completeness per policy in the contract | Check the evaluation manifest and score each required policy. The scorer reports missing routes or mixed versions for the selected policy. |
 
-Before freeze, the owner approves acceptance and equivalence margins, the
-minimum eligible denominator for any coverage claim, the role of false
-proposals in D016, the eligible currency/attribution scope, scope boundaries
-for flagged link cases, and the interpretation of a surfaced partial
-failure after any contract revision. The owner approves split composition,
-label-audit capacity, holdout custodian/setup, any renderer dependencies,
-live request matrix, permitted routing settings and spend allocation.
-Resolve the G0-06 contract impacts with the coordinator and adjudicate
-scope for contextual/child/check/evidence automation. Freeze D012 policies
-and scope exceptions together so the sole policy distinction is the
-specified grounding requirement.
+These deferred contract changes need no resolution before protocol freeze
+under the proposed scope. Document-level paired and stratum reports, complete
+evidence bundles and human evidence review, child and context metrics, check
+adjudication, post-review accuracy and operational metrics still need their
+listed inputs or an explicitly scoped manual audit.
 
-Use the draft smoke tests via `.venv/bin/python -m pytest tests/eval`.
-The tests validate scorer behavior against synthetic contract payloads.
-They provide no estimate of extraction, verification or business
-performance. Synthetic results never represent real-world performance,
-and zero observed errors never implies a zero error rate.
+Run the synthetic scorer smoke suite with `.venv/bin/python -m pytest tests/eval`.
+It measures scorer behavior on synthetic contract payloads.
+
+## Decisions for the owner
+
+1. **Verifier evidence.** Approve arm-matched verification for the primary trial. A shared OCR bundle for A becomes a separately preregistered condition.
+2. **G1 routing.** Freeze the common checks in the routing table and add independent evidence only for strict routing. A different alternative check requires a new rule version before runs.
+3. **Currency and attribution.** Allow scoped bank header or batch currency and keep unknown ownership out of posting. Extending assumed currency to sales or requiring known ownership for source approval changes eligibility and the benchmark quotas.
+4. **Omissions.** Approve the four-part whole-source failure rule and count partial-source omissions as silent. Granting credit for scoped partial failures would require a visible, specific omission notice and a revised scorer.
+5. **D016.** Require the D009 invariants and target zero false proposals with recall reported. The alternative keeps the invariants as gates and treats false proposals and recall as diagnostics.
+6. **Margins and coverage.** Approve the split-specific discordance table, 50% coverage floor and minimum exposure. Different counts change the decision thresholds and must be frozen before results.
+7. **Benchmark and audits.** Approve the 30/12/18 split, overlay quotas and owner label checks. A different corpus size or audit capacity requires a new quota table and documented scope.
+8. **Holdout custody.** Use a separate standard macOS account with restricted execution. Use an independent owner machine if account isolation fails, or defer G5 if neither is available.
+9. **Generator dependencies.** Review and pin the proposed rendering dependencies and fonts. A different toolchain requires rechecking rendering, labels and reproducibility.
+10. **Paid trial.** Approve the hard-limited key, $4/$2/$2/$2 allocation, cost pilot and preregistered requests. Reallocating spend, changing routing settings or changing the repeat matrix requires updating the run plan before calls.
+11. **Metric scope.** Approve automated scalar and structural scoring with named independent audits for the remaining measures. Add automation or narrow the acceptance claim if required audits cannot be completed.

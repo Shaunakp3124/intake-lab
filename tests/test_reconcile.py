@@ -15,6 +15,8 @@ DAY = date(2026, 5, 4)
 
 
 def read(cls, value):
+    if isinstance(value, s.Observation):
+        return value
     if value is None:
         return cls(value=None, status="absent")
     return cls(value=value, status="read")
@@ -34,6 +36,8 @@ def sale_record(record_id="r1", kind="receipt", **given):
         "party": None,
         "due": None,
         "subtotal": None,
+        "tendered": None,
+        "change": None,
     } | given
     common = {
         "record_id": record_id,
@@ -53,8 +57,8 @@ def sale_record(record_id="r1", kind="receipt", **given):
     if kind == "receipt":
         return s.ReceiptRecord(
             **common,
-            tendered=read(s.AmountObservation, None),
-            change=read(s.AmountObservation, None),
+            tendered=read(s.AmountObservation, fields["tendered"]),
+            change=read(s.AmountObservation, fields["change"]),
             payer=read(s.TextObservation, fields["party"]),
         )
     return s.InvoiceRecord(
@@ -217,10 +221,19 @@ def test_contract_batch():
     assert (receipt.status, receipt.b.record_id) == ("proposed", "b1")
     assert [c.record.record_id for c in receipt.competing] == ["b3"]
     assert receipt.features["card_last4"] == "match"
-    # The invoice date is ambiguous and its only candidate is checked for nothing else.
+    # The invoice date is ambiguous: its single supported candidate is proposed, with
+    # the gap reported for each reading and no reading chosen.
     invoice = next(x for x in result.links if x.a.source_id == ex.INVOICE_SOURCE_ID)
-    assert invoice.status == "ambiguous"
+    assert (invoice.status, invoice.relation) == ("proposed", "payment_of")
+    assert invoice.features["date_check"] == "document_date_ambiguous"
     assert invoice.features["days_apart"] == "unavailable"
+    assert invoice.features["days_apart_candidates"] == "2026-03-04:14 2026-04-03:-16"
+    assert invoice.features["document_role"] == "obligation"
+    assert invoice.features["attribution"] == "owner_unknown"
+    assert "No reading falls inside" in invoice.explanation
+    for key in invoice.pair:
+        flags = next(e for e in result.entries if e.source_records[0].key == key).flags
+        assert {"DATE_AMBIGUOUS_FOR_LINK", "POSSIBLE_DOUBLE_COUNT"} <= set(flags)
     assert [(r.source_id, r.outcome) for r in result.recordless_sources] == [
         ("src-corrupt-01", "failed")
     ]
@@ -269,22 +282,125 @@ def test_close_unsupported_rival_makes_a_weaker_candidate_ambiguous():
 
 
 @pytest.mark.parametrize(
-    ("bank_day", "linked"),
-    [(date(2026, 5, 3), False), (DAY, True), (date(2026, 5, 11), True), (date(2026, 5, 12), False)],
+    ("bank_day", "check", "flag"),
+    [
+        (date(2026, 3, 20), "bank_before_document", "DATE_CONFLICT_BANK_BEFORE_DOCUMENT"),
+        (date(2026, 5, 3), "bank_before_document", "DATE_CONFLICT_BANK_BEFORE_DOCUMENT"),
+        (DAY, "in_window", None),
+        (date(2026, 5, 11), "in_window", None),
+        (date(2026, 5, 12), "gap_exceeds_window", "DATE_GAP_EXCEEDS_WINDOW"),
+        (date(2026, 6, 18), "gap_exceeds_window", "DATE_GAP_EXCEEDS_WINDOW"),
+    ],
 )
-def test_date_window(bank_day, linked):
-    assert bool(run(sale(), bank(bank_record(day=bank_day))).links) is linked
+def test_date_gap_is_a_named_warning_not_a_filter(bank_day, check, flag):
+    result = run(sale(), bank(bank_record(day=bank_day)))
+    [link] = result.links
+    gap = (bank_day - DAY).days
+    assert link.status == "proposed"
+    assert (link.features["date_check"], link.features["days_apart"]) == (check, str(gap))
+    expected = " ".join(code for code in (flag, "ATTRIBUTION_UNRESOLVED") if code)
+    assert link.features["warnings"] == expected
+    for entry in result.entries:
+        assert ("POSSIBLE_DOUBLE_COUNT" in entry.flags) and ("PROPOSED_LINK" in entry.flags)
+        if flag:
+            assert flag in entry.flags
+        assert not {f for f in entry.flags if f.startswith("DATE_")} - {flag}
+    if flag:
+        assert str(DAY) in link.explanation and str(bank_day) in link.explanation
+        assert f"{abs(gap)} days" in link.explanation
 
 
-def test_date_window_is_configurable():
+def test_score_prefers_the_normal_window():
+    near = run(sale(), bank(bank_record(day=date(2026, 5, 6)))).links[0].score
+    far = run(sale(), bank(bank_record(day=date(2026, 5, 20)))).links[0].score
+    before = run(sale(), bank(bank_record(day=date(2026, 5, 1)))).links[0].score
+    assert near > far and near > before
+
+
+@pytest.mark.parametrize("bank_day", [date(2026, 6, 19), date(2026, 3, 19)])
+def test_supported_pair_beyond_the_outer_limit_is_dropped(bank_day):
+    result = run(sale(), bank(bank_record(day=bank_day)))
+    assert result.links == []
+    assert len(result.entries) == 2
+
+
+def test_amount_alone_outside_the_window_gives_no_link_or_rival():
+    result = run(sale(), bank(bank_record(day=date(2026, 5, 20), text="CARD PURCHASE 0093")))
+    assert result.links == []
+    assert not any("UNLINKED_SAME_AMOUNT" in e.flags for e in result.entries)
+
+
+def test_date_window_and_outer_limit_are_configurable():
     documents = (sale(), bank(bank_record(day=date(2026, 5, 24))))
-    assert run(*documents).links == []
-    assert run(*documents, date_window_max_days=30).links[0].status == "proposed"
+    assert run(*documents).links[0].features["date_check"] == "gap_exceeds_window"
+    assert run(*documents, date_window_max_days=30).links[0].features["date_check"] == "in_window"
+    assert run(*documents, date_outer_limit_days=15).links == []
+    for bad in ({"date_window_min_days": 1}, {"date_outer_limit_days": 5}):
+        with pytest.raises(ValueError):
+            ReconcileConfig(**bad)
 
 
-def test_missing_date_is_never_proposed():
+def test_missing_date_is_proposed_with_a_warning():
     result = run(sale(day=None), bank())
-    assert [x.status for x in result.links] == ["ambiguous"]
+    [link] = result.links
+    assert (link.status, link.features["date_check"]) == ("proposed", "date_unavailable")
+    assert "document date is missing or unreadable" in link.explanation
+    assert all("DATE_UNAVAILABLE_FOR_LINK" in e.flags for e in result.entries)
+
+
+def ambiguous_day(*candidates):
+    return s.DateObservation(
+        value=None,
+        status="read",
+        raw_text="04/05/2026",
+        normalization=s.Normalization(
+            outcome="ambiguous", rule_id="day_month_order", candidates=list(candidates)
+        ),
+    )
+
+
+def test_ambiguous_date_reports_each_reading_and_hints_without_resolving():
+    result = run(sale(day=ambiguous_day("2026-04-05", "2026-05-04")), bank())
+    [link] = result.links
+    assert link.status == "proposed"
+    assert link.features["date_check"] == "document_date_ambiguous"
+    assert link.features["days_apart_candidates"] == "2026-04-05:30 2026-05-04:1"
+    assert link.features["days_apart"] == "unavailable"
+    assert "Only the reading 2026-05-04 falls inside" in link.explanation
+    row = entry_for(result, "src-sale")
+    assert row.document_date is None
+    assert "DATE_AMBIGUOUS_FOR_LINK" in row.flags
+
+
+def test_card_purchase_posted_before_the_receipt_date_is_surfaced():
+    result = run(sale(day=date(2026, 5, 6)), bank(bank_record(day=date(2026, 5, 5))))
+    [link] = result.links
+    assert (link.status, link.features["date_check"]) == ("proposed", "bank_before_document")
+    assert "1 day before the document date 2026-05-06" in link.explanation
+
+
+def test_invoice_paid_before_its_date_by_reference_is_an_obligation_link():
+    invoice = sale(kind="invoice", state="unpaid", ref="INV-5521", method=None, merchant="Oakfern")
+    line = bank(bank_record(day=date(2026, 4, 28), text="TRANSFER REF INV-5521"))
+    result = run(invoice, line)
+    [link] = result.links
+    assert (link.status, link.relation) == ("proposed", "payment_of")
+    assert link.features["date_check"] == "bank_before_document"
+    assert link.features["reference"] == "match"
+    assert link.features["document_role"] == "obligation"
+    assert "obligation, not a cash movement" in link.explanation
+    obligation, payment = entry_for(result, "src-sale"), entry_for(result, "src-bank")
+    assert (obligation.transaction_kind, obligation.signed_amount) == ("obligation", None)
+    assert (payment.transaction_kind, str(payment.signed_amount)) == ("outflow", "-12.40")
+    for row in (obligation, payment):
+        assert {"POSSIBLE_DOUBLE_COUNT", "DATE_CONFLICT_BANK_BEFORE_DOCUMENT"} <= set(row.flags)
+
+
+def test_supported_rival_far_outside_the_window_keeps_both_links_ambiguous():
+    result = run(sale(), bank(bank_record("b1"), bank_record("b2", day=date(2026, 6, 4))))
+    assert statuses(result) == [("r1", "b1", "ambiguous"), ("r1", "b2", "ambiguous")]
+    far = result.links[1]
+    assert far.features["date_check"] == "gap_exceeds_window"
 
 
 def test_invoice_reference_supports_a_pair_without_merchant_text():
@@ -308,6 +424,11 @@ def test_invoice_reference_supports_a_pair_without_merchant_text():
         ({"total": None}, {}, "AMOUNT_UNRESOLVED"),
         ({"currency": None}, {}, "CURRENCY_UNRESOLVED"),
         ({"method": "cash"}, {}, "CASH_NO_BANK_MATCH_EXPECTED"),
+        (
+            {"method": None, "tendered": "20.00", "change": "7.60"},
+            {},
+            "CASH_NO_BANK_MATCH_EXPECTED",
+        ),
         ({"currency": "EUR"}, {}, "CURRENCY_MISMATCH"),
     ],
 )
@@ -316,6 +437,24 @@ def test_out_of_scope_records_are_flagged_and_not_linked(fields, line, flag):
     assert result.links == []
     assert flag in entry_for(result, "src-sale").flags
     assert len(result.entries) == 2
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"method": "cash"}, {"method": None, "tendered": "20.00", "change": "7.60"}],
+)
+def test_cash_receipt_is_never_linked_and_same_amount_line_is_flagged(fields):
+    result = run(sale(**fields), bank())
+    assert result.links == []
+    for row in result.entries:
+        assert "UNLINKED_SAME_AMOUNT" in row.flags
+        assert "POSSIBLE_DOUBLE_COUNT" not in row.flags
+
+
+def test_cash_receipt_is_not_a_rival():
+    result = run(sale("src-card"), sale("src-cash", method="cash"), bank())
+    [link] = result.links
+    assert (link.a.source_id, link.status, link.competing) == ("src-card", "proposed", [])
 
 
 def test_out_of_scope_rival_still_blocks_a_proposal():
@@ -342,8 +481,22 @@ def test_different_declared_scopes_are_never_linked():
 
 def test_billed_party_differing_from_account_owner_is_not_proposed():
     result = run(sale(kind="invoice", party="Juniper Labs"), bank(owner="Tidewater Studio"))
-    assert [x.status for x in result.links] == ["ambiguous"]
-    assert "ATTRIBUTION_CONFLICT" in entry_for(result, "src-bank").flags
+    [link] = result.links
+    assert (link.status, link.features["attribution"]) == ("ambiguous", "conflict")
+    assert "Attribution conflict" in link.explanation
+    for row in result.entries:
+        assert {"ATTRIBUTION_CONFLICT", "POSSIBLE_DOUBLE_COUNT"} <= set(row.flags)
+
+
+def test_unknown_account_owner_keeps_the_link_with_attribution_unresolved():
+    result = run(sale(party="Juniper Labs"), bank(owner=None))
+    [link] = result.links
+    assert (link.status, link.features["attribution"]) == ("proposed", "owner_unknown")
+    assert "Attribution unresolved" in link.explanation
+    assert all("ATTRIBUTION_UNRESOLVED" in e.flags for e in result.entries)
+    known = run(sale(party="Juniper Labs"), bank(owner="Juniper Labs LLC")).links[0]
+    assert (known.status, known.features["attribution"]) == ("proposed", "consistent")
+    assert "ATTRIBUTION" not in known.features["warnings"]
 
 
 def test_recordless_sources_are_listed_with_their_outcome():
@@ -376,6 +529,26 @@ def test_output_does_not_depend_on_input_order():
     forward = reconcile(contract_batch(), **POLICIES)
     backward = reconcile(contract_batch()[::-1], **POLICIES)
     assert s.canonical_json(forward) == s.canonical_json(backward)
+
+
+def test_new_date_paths_do_not_depend_on_input_order():
+    documents = [
+        sale("src-a", day=ambiguous_day("2026-04-05", "2026-05-04")),
+        sale("src-b", merchant="Oakfern Hardware", total="40.00", day=date(2026, 5, 20)),
+        sale("src-c", merchant="Larkspur Books", total="9.99", method="cash"),
+        bank(
+            bank_record("b1"),
+            bank_record("b2", day=date(2026, 5, 2), text="OAKFERN HARDWARE", amount="-40.00"),
+            bank_record("b3", text="LARKSPUR BOOKS", amount="-9.99"),
+        ),
+    ]
+    forward = run(*documents)
+    backward = run(*documents[::-1])
+    assert s.canonical_json(forward) == s.canonical_json(backward)
+    assert sorted(x.features["date_check"] for x in forward.links) == [
+        "bank_before_document",
+        "document_date_ambiguous",
+    ]
 
 
 def test_one_document_per_source():

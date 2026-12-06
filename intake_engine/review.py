@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from pydantic import ValidationError
 
 from intake_engine.reconcile import (
+    PROPOSED_LEAD,
     ReconcileConfig,
     RecordView,
     analyse,
@@ -243,11 +244,10 @@ def _demoted(link: MatchLink) -> MatchLink:
     """A proposal that is no longer the system's single suggestion becomes ambiguous."""
     if link.status != "proposed":
         return link
-    return _with_link(
-        link,
-        status="ambiguous",
-        explanation="No longer the only plausible link for these records.",
-    )
+    # Keep the date, attribution and double-count notes; drop only the claim of uniqueness.
+    notes = (link.explanation or "").removeprefix(PROPOSED_LEAD).strip()
+    lead = "No longer the only plausible link for these records."
+    return _with_link(link, status="ambiguous", explanation=f"{lead} {notes}".strip())
 
 
 def _relink(

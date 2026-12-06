@@ -4,6 +4,11 @@ The CSV is for a human reviewer. It is not an accounting import format. There
 is one row per worksheet entry; links are annotations in their own columns.
 Blank means unresolved or not applicable, never zero. Sources that produced no
 records have no worksheet entry and appear only in the JSON export.
+
+Until a human confirms a link, both of its records keep their own row, so a
+consumer who sums rows may count one payment twice. Such rows carry the flag
+``POSSIBLE_DOUBLE_COUNT``, and ``link_warnings`` names each unconfirmed link with
+its date and attribution warnings.
 """
 
 import csv
@@ -52,6 +57,7 @@ CSV_COLUMNS = (
     "proposed_links",
     "ambiguous_links",
     "confirmed_links",
+    "link_warnings",
 )
 
 # Written only from parsed decimals and dates, so they need no formula guard and
@@ -97,6 +103,26 @@ def _annotations(links: Sequence[MatchLink], status: str) -> str:
     )
 
 
+def _link_warnings(links: Sequence[MatchLink]) -> str:
+    """Each proposed or ambiguous link with what a reviewer should know before summing rows."""
+    parts = []
+    for link in links:
+        if link.status not in ("proposed", "ambiguous"):
+            continue
+        codes = ["POSSIBLE_DOUBLE_COUNT", *link.features.get("warnings", "").split()]
+        details = []
+        role = link.features.get("document_role")
+        if role:
+            details.append(f"document_role={role}")
+        if "days_apart_candidates" in link.features:
+            details.append(f"days_apart_candidates={link.features['days_apart_candidates']}")
+        elif link.features.get("days_apart", "unavailable") != "unavailable":
+            details.append(f"days_apart={link.features['days_apart']}")
+        text = f"{link.link_id} {link.status}: {' '.join(codes)}"
+        parts.append(f"{text} ({', '.join(details)})" if details else text)
+    return "; ".join(parts)
+
+
 def _row(
     entry: ReviewEntry, members: Sequence[RecordView], links: Sequence[MatchLink]
 ) -> dict[str, str]:
@@ -120,6 +146,7 @@ def _row(
         "proposed_links": _annotations(links, "proposed"),
         "ambiguous_links": _annotations(links, "ambiguous"),
         "confirmed_links": _annotations(links, "confirmed"),
+        "link_warnings": _link_warnings(links),
     }
     for column, value in (
         ("entry_date", when),

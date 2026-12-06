@@ -292,8 +292,11 @@ def score(
         counts.add("surfaced_source_failures", surfaced)
         counts.add("sources_without_complete_record_claim", completeness != "complete")
         counts.add("sources_with_extraction_errors", bool(errors))
+        false_source_failure = surfaced and not fixture.expected_source_failure
         if fixture.expected_source_failure:
             counts.add("expected_source_failures_surfaced", surfaced)
+        else:
+            counts.add("false_source_failures", false_source_failure)
         if doc is None:
             invalid_reasons.append(
                 {"code": "missing_source_result", "source_id": fixture.source_id}
@@ -380,10 +383,12 @@ def score(
         document_rows.append(
             {
                 "fixture_id": fixture.fixture_id,
+                "source_id": fixture.source_id,
                 "document_group": fixture.document_group,
                 "origin": fixture.origin,
                 "split": fixture.split,
                 "source_failure_surfaced": surfaced,
+                "false_source_failure": false_source_failure,
                 "source_returned": doc is not None,
                 "source_route": source_route,
                 "records_complete": completeness,

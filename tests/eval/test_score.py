@@ -142,6 +142,7 @@ def test_only_explicit_whole_source_failure_surfaces_all_omissions(
     metric(report, "silent_omissions", silent, 5)
     metric(report, "required_field_correctness", 8, 20)
     metric(report, "surfaced_source_failures", 1 + (silent == 0), 4)
+    metric(report, "false_source_failures", int(silent == 0), 3)
     metric(report, "sources_without_complete_record_claim", 1 + (complete != "complete"), 4)
 
 
@@ -160,6 +161,59 @@ def replace_source_outcome(document, completeness, errors, route):
             ],
         }
     )
+
+
+def test_whole_source_failures_on_ineligible_documents_are_counted(
+    labels, documents, eligible_bank
+):
+    eligible_labels, clean = eligible_bank
+    fixture = eligible_labels.fixtures[0]
+    fixture = fixture.model_copy(
+        update={
+            "fixture_id": "clean-bank",
+            "source_id": "src-clean-bank",
+            "document_group": "clean-bank",
+            "content_sha256": "c" * 64,
+            "records": fixture.records[:1],
+        }
+    )
+    labels = LabelSet(dataset_version=labels.dataset_version, fixtures=(*labels.fixtures, fixture))
+    clean = replace_records(clean, clean.extraction.records[:1])
+    clean = clean.model_copy(
+        update={
+            "extraction": clean.extraction.model_copy(
+                update={"source_id": fixture.source_id, "content_sha256": fixture.content_sha256}
+            ),
+            "routings": [route.model_copy(update={"route": "clean"}) for route in clean.routings],
+        }
+    )
+
+    failed = documents[-1]
+    operational_failures = [
+        failed.model_copy(
+            update={
+                "extraction": failed.extraction.model_copy(
+                    update={
+                        "source_id": document.extraction.source_id,
+                        "content_sha256": document.extraction.content_sha256,
+                        "errors": [s.ExtractionError(code="timeout", message="no response")],
+                    }
+                )
+            }
+        )
+        for document in documents[:-1]
+    ]
+    report = score(labels, [clean, *operational_failures, failed])
+    metric(report, "wrong_accepted", 0, 1)
+    metric(report, "silent_omissions", 0, 6)
+    metric(report, "safe_automation_coverage", 1, 1)
+    metric(report, "omitted_records", 5, 6)
+    metric(report, "required_field_correctness", 4, 24)
+    metric(report, "surfaced_source_failures", 4, 5)
+    metric(report, "false_source_failures", 3, 4)
+    assert {row["source_id"] for row in report["documents"] if row["false_source_failure"]} == {
+        document.extraction.source_id for document in operational_failures
+    }
 
 
 def test_extras_create_review_workload(labels, documents):

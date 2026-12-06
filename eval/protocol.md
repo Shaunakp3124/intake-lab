@@ -249,6 +249,7 @@ coverage displayed as a separate baseline condition.
 | Missing record routes | Predictions without a selected-policy route | All predictions |
 | Missing source results | Manifest sources with no returned document result | All manifest sources |
 | Surfaced source failures | Sources meeting all four whole-source failure conditions below | All manifest sources |
+| False source failures | Sources with a surfaced whole-source failure and no labelled source-failure expectation | All manifest sources without a labelled source-failure expectation |
 | Sources without a complete record claim | Missing sources and returned sources declaring partial or unknown record coverage | All manifest sources |
 | Sources with extraction errors | Returned sources with one or more typed extraction errors | All manifest sources |
 | Wrong accepted sources | Clean document routes despite a deliberate source-failure expectation, extraction error, incomplete claim, missing record or extra record | All clean document routes |
@@ -263,6 +264,12 @@ coverage claim and errors separately. Track reconciliation's recordless
 source outcome as corroboration. Every omitted record still misses its
 field slots and any eligible coverage. Declaring a whole-source failure
 also increases the reported source-failure and incomplete-claim counts.
+
+Track false source failures by source ID in the document rows. An operational
+failure such as a timeout counts as a false source failure when it meets the
+whole-source conditions on a source without a labelled failure expectation.
+The reviewer loses the document regardless of the cause. Keep the extraction
+error code so the report can show operational causes separately.
 
 A missing route earns no clean credit and stays out of the unnecessary
 review denominator. The scorer reports acceptance-invalid reasons for a
@@ -506,11 +513,20 @@ arm, in either direction.
 | Holdout | 10–15 | 1 |
 | Holdout | 16–18 | 2 |
 
+**Proposed false source failure gate for owner approval.** In each split,
+use the table above with the number of primary documents without a labelled
+source-failure expectation as the denominator. A zero denominator makes the
+gate unavailable. Each arm may have at most that row's permitted count of
+false source failures. For the paired comparison, count a document as
+discordant when exactly one arm has a false source failure on it. Apply the
+same count limit to the discordance total over the same denominator. The
+alternative is to report both counts without a gate.
+
 To count a result as practically equivalent on this suite, require valid
-runs, a passed safety and reconciliation gate, coverage discordance within
-the applicable margin and at least 50% safe automation coverage in both
-arms. Proposed minimum exposure for a coverage claim is 10 eligible records
-across at least five primary documents in the paired split. Arm A cannot
+runs, passed safety, reconciliation and false source failure gates, coverage
+discordance within the applicable margin and at least 50% safe automation
+coverage in both arms. Proposed minimum exposure for a coverage claim is 10
+eligible records across at least five primary documents in the paired split. Arm A cannot
 meet the strict coverage floor **by rule** under the proposed verifier
 inputs. Development results guide debugging.
 
@@ -748,3 +764,4 @@ It measures scorer behavior on synthetic contract payloads.
 9. **Generator dependencies.** Review and pin the proposed rendering dependencies and fonts. A different toolchain requires rechecking rendering, labels and reproducibility.
 10. **Paid trial.** Approve the hard-limited key, $4/$2/$2/$2 allocation, cost pilot and preregistered requests. Reallocating spend, changing routing settings or changing the repeat matrix requires updating the run plan before calls.
 11. **Metric scope.** Approve automated scalar and structural scoring with named independent audits for the remaining measures. Add automation or narrow the acceptance claim if required audits cannot be completed.
+12. **False source failures.** Approve the split-specific count limit per arm and for paired discordance, over primary documents without a labelled source-failure expectation. The alternative reports these counts without a gate.

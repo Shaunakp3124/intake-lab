@@ -153,10 +153,14 @@ class _ExtractionAdapterBase:
         representations: RepresentationStore | None,
     ) -> Inputs:
         inputs = Inputs(parts=[TextPart(text=ARM_WRAPPERS[self.arm])])
-        if self.uses_pages:
-            page_parts(source, representations, inputs)
-        if self.uses_ocr:
-            ocr_parts(source, evidence, inputs)
+        try:
+            if self.uses_pages:
+                page_parts(source, representations, inputs)
+            if self.uses_ocr:
+                ocr_parts(source, evidence, inputs)
+        except InputError as exc:
+            exc.diagnostics = list(inputs.diagnostics)
+            raise
         return inputs
 
     def build_request(self, inputs: Inputs, source_id: str, run_id: str) -> ModelRequest:
@@ -185,7 +189,9 @@ class _ExtractionAdapterBase:
         try:
             inputs = self.build_inputs(source, evidence, representations)
         except InputError as exc:
-            return self._failed(source, context, None, None, None, [], exc.code, str(exc))
+            return self._failed(
+                source, context, None, None, None, exc.diagnostics, exc.code, str(exc)
+            )
         request = self.build_request(inputs, source.source_id, context.run_id)
         fingerprint = request_fingerprint(request)
         try:

@@ -198,12 +198,18 @@ def _resolve(node: dict[str, Any], root: dict[str, Any]) -> dict[str, Any]:
 def _check(value: Any, node: dict[str, Any], root: dict[str, Any], path: str, out: list[str]):
     node = _resolve(node, root)
     if "anyOf" in node:
+        trials = []
         for option in node["anyOf"]:
             trial: list[str] = []
             _check(value, option, root, path, trial)
             if not trial:
                 return
-        out.append(f"{path}: matches none of the allowed shapes")
+            if not trial[0].startswith(f"{path}: "):
+                trials.append(trial)  # the shape matched; something inside it did not
+        if trials:
+            out.extend(min(trials, key=len))
+        else:
+            out.append(f"{path}: matches none of the allowed shapes")
         return
     types = node.get("type")
     if types is not None:

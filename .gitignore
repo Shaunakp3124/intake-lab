@@ -27,3 +27,5 @@ dist/
 # Spend ledger working files
 experiments/ledger.jsonl.lock
 experiments/ledger.jsonl.pending
+# Local application data (uploaded batches, review state)
+var/

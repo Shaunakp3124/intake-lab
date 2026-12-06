@@ -63,7 +63,7 @@ from pydantic import (
     model_validator,
 )
 
-SCHEMA_VERSION = "0.1.0-rc1"
+SCHEMA_VERSION = "0.1.0-rc2"
 
 # --------------------------------------------------------------------------- #
 # Primitive types
@@ -152,6 +152,13 @@ class Model(BaseModel):
     """Base for every contract model: unknown keys are errors, instances are immutable."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+def _require_run_prefix(evidence_ids: list[str], run_id: str) -> None:
+    """Evidence IDs are ``<run_id>:<local>``, so they stay unique across runs of one source."""
+    for evidence_id in evidence_ids:
+        if not evidence_id.startswith(f"{run_id}:") or len(evidence_id) == len(run_id) + 1:
+            raise ValueError(f"evidence_id {evidence_id} must have the form '{run_id}:<local id>'")
 
 
 def _require_unique(values: list[str], what: str) -> None:
@@ -366,6 +373,7 @@ class EvidenceBundle(Model):
     @model_validator(mode="after")
     def _unique_items(self) -> "EvidenceBundle":
         _require_unique([i.evidence_id for i in self.items], "evidence_id")
+        _require_run_prefix([i.evidence_id for i in self.items], self.perception_run_id)
         return self
 
 
@@ -688,6 +696,9 @@ class ExtractionResult(Model):
     run: RunMeta
     document_type: DocumentType
     records: list[SourceRecord] = Field(default_factory=list)
+    records_complete: Literal["complete", "partial", "unknown"]
+    """Extractor's claim about whether ``records`` holds every record in the source.
+    ``partial`` or ``unknown`` surfaces a possible omission instead of hiding it."""
     statement: StatementContext | None = None
     produced_evidence: list[EvidenceItem] = Field(default_factory=list)
     """Evidence the adapter created while extracting (a direct VLM's quotes or regions)."""
@@ -698,6 +709,7 @@ class ExtractionResult(Model):
     def _unique_ids(self) -> "ExtractionResult":
         _require_unique([r.record_id for r in self.records], "record_id")
         _require_unique([e.evidence_id for e in self.produced_evidence], "evidence_id")
+        _require_run_prefix([e.evidence_id for e in self.produced_evidence], self.run.run_id)
         return self
 
 
@@ -831,6 +843,22 @@ class Flag(Model):
     explanation: str
 
 
+class AppliedAssumption(Model):
+    """An assumption the verifier applied, kept apart from the observation it fills in.
+
+    Example: no currency is printed, and the batch policy says to treat the
+    statement as USD. The observation stays ``absent``.
+    """
+
+    kind: Literal["currency", "date_order", "account_scope", "other"]
+    value: str
+    authority: Literal["batch_policy", "document_context", "owner_instruction"]
+    policy_id: str
+    record_ids: list[Ident] = Field(default_factory=list)
+    fields: list[FieldPath] = Field(default_factory=list)
+    explanation: str
+
+
 class RoutingDecision(Model):
     """One routing outcome under one named policy.
 
@@ -855,6 +883,7 @@ class VerifiedDocument(Model):
     field_verdicts: dict[FieldPath, FieldVerdict] = Field(default_factory=dict)
     checks: list[CheckResult] = Field(default_factory=list)
     flags: list[Flag] = Field(default_factory=list)
+    assumptions: list[AppliedAssumption] = Field(default_factory=list)
     routings: list[RoutingDecision] = Field(default_factory=list)
 
     def _check_verdict_path(self, path: str, verdict: FieldVerdict, existing: set[str]) -> None:
@@ -885,10 +914,10 @@ class VerifiedDocument(Model):
         for check in self.checks:
             if check.record_id is not None and check.record_id not in record_ids:
                 raise ValueError(f"check refers to an unknown record: {check.record_id}")
-        for flag in self.flags:
-            for record_id in flag.record_ids:
+        for item in (*self.flags, *self.assumptions):
+            for record_id in item.record_ids:
                 if record_id not in record_ids:
-                    raise ValueError(f"flag refers to an unknown record: {record_id}")
+                    raise ValueError(f"flag or assumption refers to an unknown record: {record_id}")
         seen: set[tuple[str | None, str]] = set()
         for routing in self.routings:
             if routing.record_id is not None and routing.record_id not in record_ids:
@@ -1013,6 +1042,10 @@ class ReconciliationResult(Model):
       cannot be hidden from a row or attributed to an unrelated one.
     * Two records have at most one link between them.
     * A source is either a source of input records or a recordless source.
+
+    ``reconcile`` never emits a confirmed link. A confirmed link is only valid
+    inside a ReviewState that also holds the human decision event behind it;
+    ReviewState enforces that.
     """
 
     schema_version: str = SCHEMA_VERSION
@@ -1241,6 +1274,14 @@ class ReviewState(Model):
                 k for k in actual if actual[k] != expected[k]
             )
             raise ValueError(f"worksheet inputs do not match the batch's records: {problems}")
+
+        decisions: dict[str, str] = {}
+        for event in self.applied_events:
+            if isinstance(event, LinkDecisionEvent):
+                decisions[event.link_id] = event.decision
+        for link in self.reconciliation.links:
+            if link.status == "confirmed" and decisions.get(link.link_id) != "confirm":
+                raise ValueError(f"link {link.link_id} is confirmed without a human decision event")
 
         _require_unique([r.record.key for r in self.revisions], "record revision")
         unknown = sorted({r.record.key for r in self.revisions} - set(expected))

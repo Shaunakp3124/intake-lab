@@ -466,7 +466,7 @@
     }
   },
   "additionalProperties": false,
-  "description": "Links and worksheet projection for one batch.\n\nThese invariants are enforced here because they are structural, not financial:\n\n* Every input record appears in exactly one review entry. Nothing is hidden.\n* An entry may hold more than one record only when confirmed links join all\n  of them. A proposed, ambiguous or rejected link never merges rows.\n* Each entry lists exactly the links that touch its records, so a link\n  cannot be hidden from a row or attributed to an unrelated one.\n* Two records have at most one link between them.\n* A source is either a source of input records or a recordless source.",
+  "description": "Links and worksheet projection for one batch.\n\nThese invariants are enforced here because they are structural, not financial:\n\n* Every input record appears in exactly one review entry. Nothing is hidden.\n* An entry may hold more than one record only when confirmed links join all\n  of them. A proposed, ambiguous or rejected link never merges rows.\n* Each entry lists exactly the links that touch its records, so a link\n  cannot be hidden from a row or attributed to an unrelated one.\n* Two records have at most one link between them.\n* A source is either a source of input records or a recordless source.\n\n``reconcile`` never emits a confirmed link. A confirmed link is only valid\ninside a ReviewState that also holds the human decision event behind it;\nReviewState enforces that.",
   "properties": {
     "batch_id": {
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
@@ -517,7 +517,7 @@
       "type": "array"
     },
     "schema_version": {
-      "default": "0.1.0-rc1",
+      "default": "0.1.0-rc2",
       "title": "Schema Version",
       "type": "string"
     }

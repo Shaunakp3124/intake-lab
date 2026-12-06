@@ -542,6 +542,49 @@ def test_a_human_added_record_is_on_the_worksheet_but_not_in_the_extraction():
     assert [r.record_id for r in bank.extraction.records] == ["b1", "b2", "b3"]
 
 
+def test_a_confirmed_link_needs_a_human_decision_event():
+    payload = ex.review_state().model_dump(mode="json")
+    payload["applied_events"] = payload["applied_events"][1:]
+    with pytest.raises(ValidationError, match="without a human decision"):
+        s.ReviewState.model_validate(payload)
+    overturned = ex.review_state().model_dump(mode="json")
+    reject = json.loads(json.dumps(overturned["applied_events"][0]))
+    reject.update({"event_id": "ev-5", "decision": "reject"})
+    overturned["applied_events"].append(reject)
+    with pytest.raises(ValidationError, match="without a human decision"):
+        s.ReviewState.model_validate(overturned)
+
+
+def test_evidence_ids_are_namespaced_by_the_run_that_produced_them():
+    bundle = ex.receipt_evidence().model_dump(mode="json")
+    bundle["items"][0]["evidence_id"] = "l0"
+    with pytest.raises(ValidationError, match="must have the form"):
+        s.EvidenceBundle.model_validate(bundle)
+    extraction = ex.invoice_extraction().model_dump(mode="json")
+    extraction["produced_evidence"][0]["evidence_id"] = "ocr-run-01:l0"
+    with pytest.raises(ValidationError, match="must have the form"):
+        s.ExtractionResult.model_validate(extraction)
+
+
+def test_extractor_must_say_whether_it_returned_every_record():
+    payload = ex.bank_extraction().model_dump(mode="json")
+    del payload["records_complete"]
+    with pytest.raises(ValidationError):
+        s.ExtractionResult.model_validate(payload)
+    payload["records_complete"] = "partial"
+    assert s.ExtractionResult.model_validate(payload).records_complete == "partial"
+
+
+def test_applied_assumptions_are_typed_and_leave_the_observation_alone():
+    document = ex.bank_verified()
+    assert document.assumptions[0].kind == "currency" and document.assumptions[0].value == "USD"
+    assert all(r.currency.status == "absent" for r in document.extraction.records)
+    payload = document.model_dump(mode="json")
+    payload["assumptions"][0]["record_ids"] = ["b9"]
+    with pytest.raises(ValidationError):
+        s.VerifiedDocument.model_validate(payload)
+
+
 def test_events_cannot_name_the_same_record_twice():
     payload = ex.review_state().applied_events[0].model_dump(mode="json")
     payload["expected_revisions"][1] = payload["expected_revisions"][0]

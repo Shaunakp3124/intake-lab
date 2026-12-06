@@ -124,6 +124,7 @@
   "batch_id": "batch-01",
   "documents": [
     {
+      "assumptions": [],
       "checks": [
         {
           "assumptions": [],
@@ -386,6 +387,7 @@
             }
           }
         ],
+        "records_complete": "complete",
         "run": {
           "arm": "B",
           "attempts": 1,
@@ -419,7 +421,7 @@
             "pricing_as_of": null
           }
         },
-        "schema_version": "0.1.0-rc1",
+        "schema_version": "0.1.0-rc2",
         "source_id": "src-receipt-01",
         "statement": null
       },
@@ -535,9 +537,10 @@
         }
       ],
       "rules_version": "rules-0.0",
-      "schema_version": "0.1.0-rc1"
+      "schema_version": "0.1.0-rc2"
     },
     {
+      "assumptions": [],
       "checks": [
         {
           "assumptions": [],
@@ -895,6 +898,7 @@
             }
           }
         ],
+        "records_complete": "complete",
         "run": {
           "arm": "A",
           "attempts": 1,
@@ -918,7 +922,7 @@
           "started_at": "2026-04-02T09:05:00Z",
           "usage": null
         },
-        "schema_version": "0.1.0-rc1",
+        "schema_version": "0.1.0-rc2",
         "source_id": "src-invoice-01",
         "statement": null
       },
@@ -970,9 +974,24 @@
         }
       ],
       "rules_version": "rules-0.0",
-      "schema_version": "0.1.0-rc1"
+      "schema_version": "0.1.0-rc2"
     },
     {
+      "assumptions": [
+        {
+          "authority": "batch_policy",
+          "explanation": "No currency is printed on the statement excerpt.",
+          "fields": [],
+          "kind": "currency",
+          "policy_id": "batch-currency-usd",
+          "record_ids": [
+            "b1",
+            "b2",
+            "b3"
+          ],
+          "value": "USD"
+        }
+      ],
       "checks": [],
       "evidence_bundle_ids": [
         "parse-run-01"
@@ -1207,6 +1226,7 @@
             }
           }
         ],
+        "records_complete": "complete",
         "run": {
           "arm": "B",
           "attempts": 1,
@@ -1229,7 +1249,7 @@
           "started_at": "2026-04-02T09:05:00Z",
           "usage": null
         },
-        "schema_version": "0.1.0-rc1",
+        "schema_version": "0.1.0-rc2",
         "source_id": "src-bank-01",
         "statement": {
           "account_id": {
@@ -1329,9 +1349,10 @@
         }
       ],
       "rules_version": "rules-0.0",
-      "schema_version": "0.1.0-rc1"
+      "schema_version": "0.1.0-rc2"
     },
     {
+      "assumptions": [],
       "checks": [],
       "evidence_bundle_ids": [],
       "extraction": {
@@ -1348,6 +1369,7 @@
         ],
         "produced_evidence": [],
         "records": [],
+        "records_complete": "unknown",
         "run": {
           "arm": null,
           "attempts": 1,
@@ -1365,7 +1387,7 @@
           "started_at": "2026-04-02T09:05:00Z",
           "usage": null
         },
-        "schema_version": "0.1.0-rc1",
+        "schema_version": "0.1.0-rc2",
         "source_id": "src-corrupt-01",
         "statement": null
       },
@@ -1383,7 +1405,7 @@
         }
       ],
       "rules_version": "rules-0.0",
-      "schema_version": "0.1.0-rc1"
+      "schema_version": "0.1.0-rc2"
     }
   ],
   "reconciliation": {
@@ -1661,7 +1683,7 @@
         "source_id": "src-corrupt-01"
       }
     ],
-    "schema_version": "0.1.0-rc1"
+    "schema_version": "0.1.0-rc2"
   },
   "rejected_events": [
     {
@@ -1743,5 +1765,5 @@
       "revision": 0
     }
   ],
-  "schema_version": "0.1.0-rc1"
+  "schema_version": "0.1.0-rc2"
 }

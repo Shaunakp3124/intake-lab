@@ -334,6 +334,7 @@
       }
     }
   ],
+  "records_complete": "complete",
   "run": {
     "arm": "A",
     "attempts": 1,
@@ -357,7 +358,7 @@
     "started_at": "2026-04-02T09:05:00Z",
     "usage": null
   },
-  "schema_version": "0.1.0-rc1",
+  "schema_version": "0.1.0-rc2",
   "source_id": "src-invoice-01",
   "statement": null
 }

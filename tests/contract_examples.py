@@ -207,6 +207,7 @@ def receipt_extraction() -> s.ExtractionResult:
             usage=s.Usage(calls=0),
         ),
         document_type="receipt",
+        records_complete="complete",
         records=[record],
     )
 
@@ -386,6 +387,7 @@ def invoice_extraction() -> s.ExtractionResult:
             started_at=T1,
         ),
         document_type="invoice",
+        records_complete="complete",
         records=[record],
         produced_evidence=[
             _quote("x-run-a-01:q0", "Brightwater Print Co"),
@@ -552,6 +554,7 @@ def bank_extraction() -> s.ExtractionResult:
             started_at=T1,
         ),
         document_type="bank_statement",
+        records_complete="complete",
         records=records,
         statement=s.StatementContext(
             account_id=s.MaskedAccountObservation(value="****8802", status="read"),
@@ -577,6 +580,16 @@ def bank_verified() -> s.VerifiedDocument:
                 severity="info",
                 record_ids=["b1", "b2", "b3"],
                 explanation="No currency is printed. The batch assumption (USD) is applied.",
+            )
+        ],
+        assumptions=[
+            s.AppliedAssumption(
+                kind="currency",
+                value="USD",
+                authority="batch_policy",
+                policy_id="batch-currency-usd",
+                record_ids=["b1", "b2", "b3"],
+                explanation="No currency is printed on the statement excerpt.",
             )
         ],
         routings=[
@@ -605,6 +618,7 @@ def failed_extraction() -> s.ExtractionResult:
             started_at=T1,
         ),
         document_type="unknown",
+        records_complete="unknown",
         errors=[s.ExtractionError(code="invalid_input", message="file is not a readable PDF")],
     )
 

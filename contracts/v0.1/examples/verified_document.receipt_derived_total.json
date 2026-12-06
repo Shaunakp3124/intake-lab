@@ -1,4 +1,5 @@
 {
+  "assumptions": [],
   "checks": [
     {
       "assumptions": [],
@@ -261,6 +262,7 @@
         }
       }
     ],
+    "records_complete": "complete",
     "run": {
       "arm": "B",
       "attempts": 1,
@@ -294,7 +296,7 @@
         "pricing_as_of": null
       }
     },
-    "schema_version": "0.1.0-rc1",
+    "schema_version": "0.1.0-rc2",
     "source_id": "src-receipt-01",
     "statement": null
   },
@@ -410,5 +412,5 @@
     }
   ],
   "rules_version": "rules-0.0",
-  "schema_version": "0.1.0-rc1"
+  "schema_version": "0.1.0-rc2"
 }

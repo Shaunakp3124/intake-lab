@@ -58,3 +58,34 @@ Sources: **CX** = Codex review (`gpt-6.2-sol`), **GM** = Gemini methodology repo
 - Gemini: 150 DPI rasterisation and a cost range of $0.20–$2.00 for repeats. Illustrative, not measured.
 - Gemini: trigger thresholds for E03 and E05 (15% and 20%). Proposals only.
 - Neither agent ran anything. All "would" statements about OCR or VLM behaviour are assumptions.
+
+## 2026-12-05 — Adversarial review of contract v0.1 draft (task G0-05)
+
+Source: **R9** = Gemini (`gemini-4-hydrogen`), which built each case with the Pydantic models and reported what validated and what did not. Its verdict on the draft at `0061f56` was "not safe to freeze". Dispositions are the coordinator's; the revised contract is `0.1.0-rc1` at `05a045c`.
+
+| ID | Finding (what R9 ran and saw) | Disposition in rc1 |
+|---|---|---|
+| R9-01 | A human could not add a missed record or line item: a verdict on an unknown record was rejected and there was no add event | Fixed. `AddRecordEvent`; `RecordRef.origin = human_added`; a human-corrected verdict may address a line the extractor never stated |
+| R9-02 | Batch invariants could be defeated: a `ReviewState` whose worksheet omitted a document's record validated; an entry could hide a link that touched it or list an unrelated one; two contradictory links on one pair validated; an unreviewed exception row could be `posting_eligible` | Fixed. `ReviewState` must account for every record and document; entries list exactly the links that touch them; one link per pair; competitors must be inputs; posting eligibility needs approval and no exception route |
+| R9-02 (part) | A confirmed merge with a blank signed amount validated | Not changed. A blank amount is the legitimate form of "unresolved" (SPEC §12). Whether an amount should exist is a financial judgement for the reconciler, not a shape rule |
+| R9-03 | "Not known" had two encodings for payment method and state (`value="unknown"` or `status="unknown"`) | Fixed. `unknown` removed from both value sets |
+| R9-04 | Line taxes and discounts had two homes; an optional field could be a missing key or `status="absent"` | Fixed. Taxes and discounts only as adjustments; every observation field is required, so "absent" has one encoding |
+| R9-05 | NaN coordinates validated and produced invalid JSON; integer `0` became the date 1970-01-01; verdicts could address fields that do not exist | Fixed. Finite floats, strict ISO dates, verdict paths checked against real fields |
+| R9-06 | Derived representations could be self-referential, dangling, without transforms, or on a page beyond the page count | Fixed. Transform parameter conventions stay free-form until a preprocessing experiment needs coordinate mapping (recorded as a known limit) |
+| R9-07 | Split tender could not be represented | Partly. `split` is a payment method value; per-method amounts are not modelled and the record is flagged, consistent with D018 |
+| R9-08 | A second currency on one receipt was misattributed; a printed total superseded by a handwritten one had nowhere to go | Fixed with `additional_amounts`, each with its own currency |
+| R9-09 | A processed document with no records had no place in the batch; statements had no currency; one statement context per document | Fixed for the first two (`RecordlessSource.outcome`, `StatementContext.currency`). Statements covering several accounts are a known limit |
+| R9-10 | A failed normalization could still carry a value; the extraction did not record which evidence bundles it was given; `ImageRegion` had two representation IDs that could disagree; events could name a record twice | Fixed |
+| R9-10 (part) | `RecordRef` omits the rules version; corrected values are untyped strings; arm C cannot cite an OCR span it contradicts | Not adopted. Re-verifying an extraction keeps record identity by design; value typing is checked when a correction is applied (G1); disagreement between OCR text and a model's reading is a verifier signal (E06), not something the extractor should self-report |
+| R9-11 | A 16-digit card number validated as `card_last4`; free text could carry "support=anchored" | Fixed for card suffix, account masking and currency codes. Free-text smuggling cannot be closed structurally; the rule is that the verifier and scorer never read decisions from free text |
+| R9-12 | Negative tolerance and page 0 validated | Fixed |
+| R9 removal list | Remove `email_receipt` from document types | Not adopted. SPEC §4.2 lists it. Left as an owner question |
+
+### Open point raised by this review
+
+**L005. What evidence the verifier is given decides strict-policy coverage for arm A.** R9 objected that an image-only extraction can be marked `anchored` against an OCR bundle the extractor never saw. That is intended: anchoring means agreement with independent evidence. But it exposes a design choice the protocol must fix before any run. If the verifier sees only what each arm produced, arm A can never be anchored and its strict-policy coverage is zero by construction. If the verifier is always given an OCR bundle, arm A's pipeline quietly includes OCR. Both readings must be reported honestly; the protocol has to name the verifier's evidence per arm.
+
+### Orchestration
+
+- **L006.** The first Codex run of G0-04 died with a provider `400 Bad Request` before writing any file. A retry with the same brief started normally. Briefs now tell implementers to commit each deliverable as it is finished.
+- **L007.** Asking the reviewer to construct payloads and report what actually validated produced findings that were quick to confirm and turn into tests. All of R9's "passes but should not" snippets are now rejected by tests in `tests/test_contract.py`.

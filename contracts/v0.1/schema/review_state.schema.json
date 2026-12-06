@@ -248,6 +248,68 @@
       "title": "AmountObservation",
       "type": "object"
     },
+    "AppliedAssumption": {
+      "additionalProperties": false,
+      "description": "An assumption the verifier applied, kept apart from the observation it fills in.\n\nExample: no currency is printed, and the batch policy says to treat the\nstatement as USD. The observation stays ``absent``.",
+      "properties": {
+        "authority": {
+          "enum": [
+            "batch_policy",
+            "document_context",
+            "owner_instruction"
+          ],
+          "title": "Authority",
+          "type": "string"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments|additional_amounts)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "currency",
+            "date_order",
+            "account_scope",
+            "other"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "policy_id": {
+          "title": "Policy Id",
+          "type": "string"
+        },
+        "record_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Record Ids",
+          "type": "array"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "value",
+        "authority",
+        "policy_id",
+        "explanation"
+      ],
+      "title": "AppliedAssumption",
+      "type": "object"
+    },
     "ApprovalEvent": {
       "additionalProperties": false,
       "description": "A human approves, rejects or reopens a worksheet entry.\n\nRejecting an entry is how a human dismisses a record the extractor invented.\nThe row stays visible. An approval names the record revisions it saw and\nstops being valid when any of them is superseded. Approval and link events\ndo not change record revisions.",
@@ -988,11 +1050,20 @@
           "title": "Records",
           "type": "array"
         },
+        "records_complete": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ],
+          "title": "Records Complete",
+          "type": "string"
+        },
         "run": {
           "$ref": "#/$defs/RunMeta"
         },
         "schema_version": {
-          "default": "0.1.0-rc1",
+          "default": "0.1.0-rc2",
           "title": "Schema Version",
           "type": "string"
         },
@@ -1017,7 +1088,8 @@
         "source_id",
         "content_sha256",
         "run",
-        "document_type"
+        "document_type",
+        "records_complete"
       ],
       "title": "ExtractionResult",
       "type": "object"
@@ -1964,7 +2036,7 @@
     },
     "ReconciliationResult": {
       "additionalProperties": false,
-      "description": "Links and worksheet projection for one batch.\n\nThese invariants are enforced here because they are structural, not financial:\n\n* Every input record appears in exactly one review entry. Nothing is hidden.\n* An entry may hold more than one record only when confirmed links join all\n  of them. A proposed, ambiguous or rejected link never merges rows.\n* Each entry lists exactly the links that touch its records, so a link\n  cannot be hidden from a row or attributed to an unrelated one.\n* Two records have at most one link between them.\n* A source is either a source of input records or a recordless source.",
+      "description": "Links and worksheet projection for one batch.\n\nThese invariants are enforced here because they are structural, not financial:\n\n* Every input record appears in exactly one review entry. Nothing is hidden.\n* An entry may hold more than one record only when confirmed links join all\n  of them. A proposed, ambiguous or rejected link never merges rows.\n* Each entry lists exactly the links that touch its records, so a link\n  cannot be hidden from a row or attributed to an unrelated one.\n* Two records have at most one link between them.\n* A source is either a source of input records or a recordless source.\n\n``reconcile`` never emits a confirmed link. A confirmed link is only valid\ninside a ReviewState that also holds the human decision event behind it;\nReviewState enforces that.",
       "properties": {
         "batch_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
@@ -2015,7 +2087,7 @@
           "type": "array"
         },
         "schema_version": {
-          "default": "0.1.0-rc1",
+          "default": "0.1.0-rc2",
           "title": "Schema Version",
           "type": "string"
         }
@@ -3126,6 +3198,13 @@
     "VerifiedDocument": {
       "additionalProperties": false,
       "properties": {
+        "assumptions": {
+          "items": {
+            "$ref": "#/$defs/AppliedAssumption"
+          },
+          "title": "Assumptions",
+          "type": "array"
+        },
         "checks": {
           "items": {
             "$ref": "#/$defs/CheckResult"
@@ -3172,7 +3251,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.1.0-rc1",
+          "default": "0.1.0-rc2",
           "title": "Schema Version",
           "type": "string"
         }
@@ -3247,7 +3326,7 @@
       "type": "array"
     },
     "schema_version": {
-      "default": "0.1.0-rc1",
+      "default": "0.1.0-rc2",
       "title": "Schema Version",
       "type": "string"
     }

@@ -1879,11 +1879,20 @@
       "title": "Records",
       "type": "array"
     },
+    "records_complete": {
+      "enum": [
+        "complete",
+        "partial",
+        "unknown"
+      ],
+      "title": "Records Complete",
+      "type": "string"
+    },
     "run": {
       "$ref": "#/$defs/RunMeta"
     },
     "schema_version": {
-      "default": "0.1.0-rc1",
+      "default": "0.1.0-rc2",
       "title": "Schema Version",
       "type": "string"
     },
@@ -1908,7 +1917,8 @@
     "source_id",
     "content_sha256",
     "run",
-    "document_type"
+    "document_type",
+    "records_complete"
   ],
   "title": "ExtractionResult",
   "type": "object"

@@ -95,7 +95,9 @@ statement and the verifier applies an assumption with the matching value,
 ID or currency field path. When both are supplied, both must cover the line.
 A missing statement context, an unclear or conflicting header, or a
 conflicting assumption fails the effective-currency check. Preserve the
-`absent` line observation. The strict policy also needs independent support
+`absent` line observation. Any statement currency verdict must preserve the
+header's observed currency for `document_context`, or its null value for
+`batch_policy`. The strict policy also needs independent support
 for the header or the scope and provenance of the owner-approved batch setting.
 The draft automated acceptance scope requires observed currency on sales
 records. Extending the assumption rule to sales is an owner decision.
@@ -255,7 +257,7 @@ coverage displayed as a separate baseline condition.
 | False source failures | Sources with a surfaced whole-source failure and no labelled source-failure expectation | All manifest sources without a labelled source-failure expectation |
 | Sources without a complete record claim | Missing sources and returned sources declaring partial or unknown record coverage | All manifest sources |
 | Sources with extraction errors | Returned sources with one or more typed extraction errors | All manifest sources |
-| Wrong accepted sources | Clean document routes despite a deliberate source-failure expectation, extraction error, incomplete claim, missing record or extra record | All clean document routes |
+| Wrong accepted sources | Clean document routes on unexpected sources or despite a deliberate source-failure expectation, extraction error, incomplete claim, missing record or extra record | All clean document routes |
 | Expected source failures surfaced | Deliberately failing labelled sources with a surfaced source failure | All deliberately failing labelled sources |
 
 Count an omission as surfaced only when the result returns zero records,

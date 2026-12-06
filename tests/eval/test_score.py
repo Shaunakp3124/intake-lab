@@ -249,6 +249,25 @@ def test_clean_document_route_on_expected_failure_is_charged(labels, documents):
     assert report["acceptance_invalid_reasons"][0]["code"] == "unsafe_clean_source"
 
 
+def test_clean_document_route_on_unexpected_source_is_charged(labels, documents):
+    extra = replace_source_outcome(documents[-1], "complete", [], "clean")
+    extra = extra.model_copy(
+        update={
+            "extraction": extra.extraction.model_copy(
+                update={
+                    "source_id": "unmanifested-source",
+                }
+            )
+        }
+    )
+    report = score(labels, [*documents, extra])
+    metric(report, "wrong_accepted_sources", 1, 1)
+    assert report["acceptance_invalid_reasons"] == [
+        {"code": "unexpected_source_result", "source_id": "unmanifested-source"},
+        {"code": "unsafe_clean_source", "source_id": "unmanifested-source"},
+    ]
+
+
 def test_extra_and_duplicate_records_count(labels, documents):
     bank = documents[2]
     duplicate = bank.extraction.records[0].model_copy(update={"record_id": "zz-copy"})
@@ -879,6 +898,19 @@ def test_eligible_bank_currency_requires_correct_scoped_assumption(labels, docum
     )
     metric(result, "wrong_accepted", 3, 3)
     metric(result, "currency_assumption_correctness", 0, 3)
+
+    for value in (statement.currency.value, "EUR"):
+        verdict = s.FieldVerdict(
+            support="unsupported",
+            resolution=s.Resolution(origin="observed", value=value),
+        )
+        verified = bank.model_copy(
+            update={"field_verdicts": {**bank.field_verdicts, "statement/currency": verdict}}
+        )
+        result = score(labels, [verified])
+        matches = value == statement.currency.value
+        metric(result, "wrong_accepted", 0 if matches else 3, 3)
+        metric(result, "currency_assumption_correctness", 3 if matches else 0, 3)
 
 
 def test_report_lists_defined_metrics_pending_automation():

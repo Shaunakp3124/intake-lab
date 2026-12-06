@@ -152,6 +152,12 @@ def _currency_usable(label: RecordLabel, record: SourceRecord, document: Verifie
     statement = document.extraction.statement
     if statement is None:
         return False
+    statement_verdict = document.field_verdicts.get("statement/currency")
+    if (
+        statement_verdict is not None
+        and statement_verdict.resolution.value != statement.currency.value
+    ):
+        return False
     if expected.authority == "batch_policy":
         return statement.currency.status == "absent"
     return statement.currency.status == "read" and statement.currency.value == expected.value
@@ -402,6 +408,14 @@ def score(
     unexpected_sources = {}
     for source_id, doc in sorted(docs.items()):
         invalid_reasons.append({"code": "unexpected_source_result", "source_id": source_id})
+        if any(
+            route.record_id is None
+            and route.policy_id == routing_policy_id
+            and route.route == "clean"
+            for route in doc.routings
+        ):
+            counts.add("wrong_accepted_sources", True)
+            invalid_reasons.append({"code": "unsafe_clean_source", "source_id": source_id})
         unexpected_sources[source_id] = _score_extras(
             doc, set(), routing_policy_id, counts, all_refs, route_versions, invalid_reasons
         )

@@ -24,6 +24,7 @@ from tests.test_verify import (
     rebuild,
     routes,
     span,
+    text_statement,
     with_record,
 )
 
@@ -257,6 +258,39 @@ def test_yearless_posting_date_needs_the_statement_period():
     assert check(doc, "DATE_IN_PERIOD", "b1").status == "not_applicable"
     assert routes(doc, "b1") == ("review", "review")
     assert any(f.code == "DATE_YEAR_NOT_PRINTED" for f in doc.flags)
+
+
+def test_period_fixed_line_date_needs_an_anchored_period_under_strict():
+    ext, bundle = text_statement(
+        ["03/04 KESTREL FEED -9.10"],
+        [("b1", date(2026, 3, 4), "KESTREL FEED", "-9.10", [0])],
+        period_text="Period: March 2026",
+    )
+    assert routes(verify(ext, [bundle]), "b1") == ("clean", "clean")
+    # The period is now supported only by the extractor's own quote.
+    quote = s.ImageRegion(
+        evidence_id="x-test-text-stmt:q1", page=1, producer=VLM, reported_text="Period: March 2026"
+    )
+    statement = ext.statement.model_copy(
+        update={
+            name: getattr(ext.statement, name).model_copy(
+                update={"evidence_refs": ["x-test-text-stmt:q1"]}
+            )
+            for name in ("period_start", "period_end")
+        }
+    )
+    moved = rebuild(ext.model_copy(update={"statement": statement, "produced_evidence": [quote]}))
+    doc = verify(moved, [bundle])
+    assert doc.field_verdicts["records/b1/posting_date"].support_rule_id == "SUP_DATE_PERIOD"
+    assert routes(doc, "b1") == ("review", "clean")
+    assert "NOT_ANCHORED:statement/period_start" in doc.routings[0].reasons
+
+
+def test_derived_total_under_an_assumption_is_never_clean():
+    total = s.AmountObservation(value=None, status="unknown")
+    ext = with_record(ex.receipt_extraction(), "r1", adjustments_complete="unknown", total=total)
+    doc = verify(ext, [ex.receipt_evidence()])
+    assert {r.route for r in doc.routings} == {"review"}
 
 
 # --------------------------------------------------------------------------- recordless sources

@@ -195,10 +195,10 @@ class RecordLabel(LabelModel):
         if self.eligible and any(
             label.allow_null
             for name, label in self.fields.items()
-            if (name in self.required_fields or label.material)
+            if (name in self.required_fields or (label.material and label.status != "absent"))
             and (name != "currency" or self.currency_assumption is None)
         ):
-            raise ValueError("eligible records need readable, resolvable required/material fields")
+            raise ValueError("eligible records need resolved required and present material fields")
         return self
 
 

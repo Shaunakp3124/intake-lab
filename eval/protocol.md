@@ -112,6 +112,14 @@ such a decision. Audit material repeated fields and contextual facts before
 acceptance. The automated safety counts cover record presence, eligibility
 and labelled top-level observations, including approved bank currency treatment.
 
+An absent optional material field is already resolved as absent and allows
+eligibility. Its prediction must explicitly observe `absent` with a null
+value, and any verdict must leave that value null. A value invented in either
+the observation or the verdict is unsafe. An unreadable, unknown or readable
+but unresolved required or material field makes the record ineligible. An
+absent required field also makes it ineligible unless the bank currency rule
+above supplies its value.
+
 ### Normalization and alignment
 
 Use decimal numeric equality with trailing zeros and signed zero equivalent.

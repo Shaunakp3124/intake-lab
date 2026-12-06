@@ -217,6 +217,79 @@ def test_wrong_material_value_on_clean_record_counts(eligible_bank):
     metric(report, "safe_automation_coverage", 2, 3)
 
 
+@pytest.mark.parametrize(
+    ("mutation", "wrong"),
+    [
+        ("no_verdict", False),
+        ("unresolved_null", False),
+        ("observed_null", False),
+        ("invented_observation", True),
+        ("invented_resolution", True),
+        ("derived_value", True),
+    ],
+)
+def test_absent_material_field_on_clean_record(labels, documents, mutation, wrong):
+    fixture = labels.fixtures[0].model_dump()
+    row = fixture["records"][0]
+    row.update(eligible=True, ineligibility_reason=None)
+    row["fields"]["total"] = {"status": "read", "value": "35.87"}
+    row["fields"]["amount_paid"] = {"status": "absent", "allow_null": True, "material": True}
+    labelled_receipt = FixtureLabel.model_validate(fixture)
+    labels = LabelSet(dataset_version=labels.dataset_version, fixtures=(labelled_receipt,))
+
+    payload = documents[0].model_dump()
+    record = payload["extraction"]["records"][0]
+    record["total"] = {"status": "read", "value": "35.87"}
+    path = f"records/{record['record_id']}"
+    payload["field_verdicts"].pop(f"{path}/total")
+    if mutation == "invented_observation":
+        record["amount_paid"] = {"status": "read", "value": "35.87"}
+    elif mutation != "no_verdict":
+        resolution = {"origin": "observed", "value": None}
+        if mutation == "unresolved_null":
+            resolution["origin"] = "unresolved"
+        elif mutation == "invented_resolution":
+            resolution["value"] = "35.87"
+        elif mutation == "derived_value":
+            resolution.update(
+                origin="derived",
+                value="35.87",
+                formula_id="copy_total",
+                input_fields=[f"{path}/total"],
+            )
+        payload["field_verdicts"][f"{path}/amount_paid"] = {
+            "support": "not_applicable",
+            "resolution": resolution,
+        }
+    payload["routings"][0]["route"] = "clean"
+    report = score(labels, [s.VerifiedDocument.model_validate(payload)])
+    metric(report, "wrong_accepted", int(wrong), 1)
+    metric(report, "safe_automation_coverage", int(not wrong), 1)
+    assert report["documents"][0]["records"][0]["unsafe_fields"] == (
+        ["amount_paid"] if wrong else []
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("total", "absent"),
+        ("amount_paid", "read"),
+        ("amount_paid", "unknown"),
+        ("amount_paid", "unreadable"),
+    ],
+)
+def test_eligible_label_rejects_unresolved_required_or_present_material_field(labels, name, status):
+    row = labels.fixtures[0].records[0].model_dump()
+    row.update(eligible=True, ineligibility_reason=None)
+    row["fields"]["total"] = {"status": "read", "value": "35.87"}
+    row["fields"][name] = {"status": status, "allow_null": True, "material": True}
+    if status == "read":
+        row["fields"][name]["raw_text"] = "35.87"
+    with pytest.raises(ValueError, match="eligible records need resolved"):
+        type(labels.fixtures[0].records[0]).model_validate(row)
+
+
 def test_false_proposal_and_missed_link_are_counted(labels, documents):
     proposal = examples.reconciliation_proposed()
     wrong = proposal.links[0].model_copy(update={"b": examples.BANK_REFS["b3"]})

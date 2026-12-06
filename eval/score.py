@@ -176,14 +176,19 @@ def _unsafe_fields(
             if not _currency_usable(label, prediction, document):
                 unsafe.append(name)
             continue
-        if not _field_correct(field, getattr(prediction, name), kind) or (
-            resolution is not None
-            and (
-                resolution.origin != "observed"
-                or field.value is None
-                or resolution.value is None
-                or not value_matches(field.value, resolution.value, kind)
-            )
+        if not _field_correct(field, getattr(prediction, name), kind):
+            unsafe.append(name)
+            continue
+        if resolution is None:
+            continue
+        if field.status == "absent" and name not in label.required_fields:
+            if resolution.value is not None:
+                unsafe.append(name)
+        elif (
+            resolution.origin != "observed"
+            or field.value is None
+            or resolution.value is None
+            or not value_matches(field.value, resolution.value, kind)
         ):
             unsafe.append(name)
     return unsafe

@@ -1,6 +1,6 @@
-# Evaluation protocol v0.1 DRAFT
+# Evaluation protocol v0.1.0-rc2 draft
 
-G0-04. Evaluation lead owns labels, scoring and independent adjudication. The
+G0-06b. The evaluation lead owns labels, scoring and independent adjudication. The
 owner approves the freeze and all material changes. D009, D010, D012 and
 D016–D021 govern this draft. There are no application inference results at G0.
 The checked-in fixtures exercise the contract on handwritten synthetic payloads.
@@ -24,15 +24,22 @@ a source-failure expectation and no asserted records.
 | The field is absent in the relevant document scope | `absent` with explicit allowed null. Audit the full relevant document before asserting absence. |
 | The released source cannot distinguish absence from unreadability | `unknown` with explicit allowed null. Record the reason in the audit manifest. |
 
-For unresolved readable text, a chosen alternative is an unsupported assertion
-even if it coincides with a private generator parameter. Record canonical
-alternatives only when the set can be justified. Use `failed` normalization for
-unresolvable text with no enumerated alternatives. If the auditors disagree on
-the truth or applicability, adjudicate before scoring. If they still cannot
-establish the target, put the case outside the affected metric's frozen scope
-and publish its excluded count and reason. Genuine source ambiguity remains
-scorable as ambiguity. Optional fields outside the label scope get no success
-or failure credit in the automated scalar metric.
+Every labelled record states every top-level scalar observation for its type.
+The generator can initialize every slot as `absent` and replace it after
+establishing what the source shows. Validate absence against the full document
+or the section the record belongs to. A labelled item or adjustment also
+states every scalar observation on that child. An omitted child collection
+means the collection has no labels yet. An explicitly empty collection says
+there are no children of that kind. The automated scalar metrics score only
+top-level observations. The table below gives their denominators.
+
+For unresolved readable text, a chosen alternative is unsupported even if it
+coincides with the hidden generator value. Enumerate alternatives only when
+the set can be justified. Use `failed` normalization for readable text that
+cannot be resolved and has no enumerable alternatives. If auditors disagree,
+adjudicate before scoring. If the defined statuses cannot express reliable
+truth, exclude the fixture from the affected suite and record the reason and
+count before freeze. Genuine source ambiguity is a scorable outcome.
 
 A deliberately unreadable synthetic field is rendered with a visible role label,
 then its value region is replaced by an opaque pixel mask before release. Include
@@ -60,37 +67,50 @@ visual validation and are permanently development fixtures.
 
 ### Required fields, materiality and eligibility
 
-| Record type | Required observations |
+| Record type | Required fields |
 |---|---|
-| Receipt, including a receipt extracted from email | Merchant/payee, document date, printed grand total, currency. |
-| Invoice | Vendor, invoice date, currency, and the preregistered primary amount role. Use amount due when explicitly represented and meaningful, otherwise use the invoice total. Label other explicit balances or paid amounts as material when their substitution would change meaning. |
-| Bank line | Posting date, source description, signed amount, currency. Transaction date is a different role. |
+| Receipt, including a receipt in email | Merchant or payee, document date, final total shown, and currency. |
+| Invoice | Vendor, invoice date, currency, and the amount role fixed in the label. Use amount due if the invoice clearly gives an outstanding amount to pay. Otherwise use the invoice total. Label other totals, balances or paid amounts as material if substituting one for the chosen role changes what the invoice says. |
+| Bank line | Posting date, source description, signed amount, and currency. The transaction date is a separate field. |
 
-A field can be required and legitimately null. Requiredness sets the fields a
-candidate must account for, including missingness. Eligibility is true only
-when an ideal pre-review system could take the record through the fast approval
-path using unambiguous source facts and the frozen business policy. The
-evaluator sets it before predictions, independently of arm, support mechanism,
-and predicted routing. Exclude from eligibility any record with an unresolved
-required/material fact, a needed derivation or human correction, a real
-material contradiction, or attribution/payment ambiguity that the frozen scope
-requires a person to resolve. Record an ineligibility reason. Missing currency
-with a documented assumption can be labelled `absent` and the assumption
-logged separately. This draft keeps that case out of eligibility until the
-applied typed assumption can be audited. Unknown account attribution blocks
-posting. Its effect on approval of source facts follows the preregistered
-accounting scope.
+Required fields must account for what the source shows, including missingness.
+Eligibility asks if an ideal pre-review system could make the record ready
+for fast approval. The evaluator sets it before predictions, independent of
+arm, evidence producer and predicted routing. A required or material field
+that a person still needs to resolve makes the record ineligible. A needed
+derivation or correction, a material contradiction, or a payment case outside
+the frozen scope also makes it ineligible. Record the reason. An unknown
+account owner prevents posting. It matters to source eligibility only when
+the frozen scope requires that account or client to be resolved.
 
-Material errors change the amount, sign, currency, date relevant to the
-transaction, counterparty, invoice/payment semantics, entity attribution,
-transaction count, or a verification/material accounting outcome. The required
-fields are material for the scorer. Label consequential optional facts, such as
-a reference used to link, payment state or a material adjustment, before
-scoring. Harmless spacing and case differences covered by normalization are
-immaterial. Missing labelled transactions and spurious clean records are
-material. For acceptance, audit contextual errors and material repeated fields
-in addition to the scalar scorer. The scaffold's automated safety counts
-cover labelled record presence, eligibility and labelled scalar fields.
+Label currency on a bank line as observed when the line states it. When the
+currency is printed in the statement header, label the line observation
+`absent` and record the currency, `document_context` authority and rule ID in
+the label. The verifier must apply that currency to the correct line through
+`AppliedAssumption`, and the statement currency observation must agree.
+Where both the line and header lack currency, the line may still be eligible
+if the owner has declared a batch policy with an unambiguous currency for that
+statement and the verifier applies an assumption with the matching value,
+`batch_policy` authority and policy ID. Explicitly scope assumptions by record
+ID or currency field path. When both are supplied, both must cover the line.
+A missing statement context, an unclear or conflicting header, or a
+conflicting assumption fails the effective-currency check. Preserve the
+`absent` line observation. The strict policy also needs independent support
+for the header or the scope and provenance of the owner-approved batch setting.
+The draft automated acceptance scope requires observed currency on sales
+records. Extending the assumption rule to sales is an owner decision.
+
+An error is material if it changes the amount, sign, currency, relevant date,
+counterparty, attribution, the meaning of an invoice or payment, the number
+of transactions, or the result of a business check that governs use of the
+record. The scorer treats every required field as material. For each fixture,
+mark other fields as material when a wrong or missing value would change a
+review decision. Examples include an invoice reference used to link a payment,
+paid versus unpaid status, and a discount that explains the total. Mark an
+absent optional field as material when inventing a value there would change
+such a decision. Audit material repeated fields and contextual facts before
+acceptance. The automated safety counts cover record presence, eligibility
+and labelled top-level observations, including approved bank currency treatment.
 
 ### Normalization and alignment
 
@@ -126,27 +146,33 @@ singleton may therefore align despite a wrong value and be penalized at field
 level. Multi-record cases with wholly damaged identity may yield an omission
 and an extra, which is reported.
 
-Choose a maximum-cardinality bipartite assignment and then maximize the sum of
-`1 + 2 × matching anchors + indicator of page overlap` across assigned pairs.
-Sort truth IDs and prediction record IDs lexicographically and use deterministic
-assignment scans to resolve remaining ties. IDs never need to agree across
-truth and output or across arms. No use of array positions, support verdicts,
-routing, resolution or reconciler output. In the audit, flag weak or exchangeable
-alignments and inspect a blind sample. For intentionally identical rows,
-score multiplicity. Before freeze, give those rows distinguishable source
-identities for link scoring or label the interchangeable rows as ineligible
-for true one-to-one proposals. Candidate-controlled anchors and absent stable
-source locators limit what can be inferred from ties. Keep the deterministic
-result and record any adjudication as a versioned secondary analysis.
+First find a one-to-one assignment that pairs as many admissible records as
+possible. Among those assignments, maximize the sum of
+`1 + 2 × matching anchors + indicator of page overlap`. For each aligned
+record, report the number of anchors that match, whether the pair qualified
+only through the singleton rule, and whether another primary-optimal
+assignment could pair it differently or leave it unmatched.
 
-For labelled line items and adjustments, future scoring aligns within a
-matched record using the frozen item role, source description/label and amount
-as anchors, one-to-one with multiplicity and deterministic ties. For
-adjustments the kind and inclusion/sign/scope are independently labelled.
-Use occurrence locators where reliably supplied. Missing and extra children
-affect the repeated-field metrics and a material child error affects the
-audited safety outcome. This draft scorer reports that repeated scoring is
-unavailable.
+Resolve ties conservatively with the same assignment in both policy panels.
+Among primary-optimal assignments minimize correctly clean records under
+`strict_anchor`, then under `evidence_neutral`. This maximizes wrong accepts
+in that order because the clean prediction denominator is fixed. For any
+remaining tie, use pages, scalar observations, effective resolutions,
+applicable currency assumptions and routes in a fixed order. Candidate IDs
+can order interchangeable display references after those inputs are identical.
+They cannot settle link truth. Proposals touching an exchangeable endpoint
+receive no truth credit and are marked indeterminate, including when an
+extra prediction could have been matched under an equally strong assignment.
+Design benchmark link targets with distinguishable source occurrences.
+Inspect blind samples of weak and tied alignments. Preserve the primary
+result and version any later adjudication.
+
+Future child scoring uses one-to-one alignment inside the matched record,
+with role, description and amount as anchors and multiplicity preserved.
+Adjustments need separate truth for kind, sign or inclusion, and scope.
+Additional amounts need role and currency truth. An audited material child
+error affects the manual safety outcome. The draft scorer omits child,
+list-completeness and semantic-structure scoring and reports those gaps.
 
 ## Metrics and routing
 
@@ -158,26 +184,30 @@ status. The run report must identify the scope and any excluded cases. Count
 failed model calls, empty outputs, duplicates and misses in the original
 manifest denominators.
 
-Run the same pre-review VerifiedDocument under both routing policies, with
-one RoutingDecision per predicted record per policy and a single version of
-each policy per run. A missing decision earns no clean credit, is counted
-separately, and invalidates the run for acceptance until corrected. Keep
-document-level exception decisions distinct from record routing.
+### Routing policy specification for G1
 
-- `strict_anchor` requires evidence independent of the extractor for all
-  relevant material values, plus the same business checks and abstention
-  requirements as the other policy. A material missing field or hard failure
-  routes to exception. Material derivation, uncertainty or unverified evidence
-  routes to review. For clean records with no applicable arithmetic checks,
-  require the frozen type-specific source verification rule.
-- `evidence_neutral` ignores evidence producer and anchor tier as routing
-  prerequisites. It permits consideration for clean based on the same required
-  material values, known contradictions, uncertainty, applicability and
-  check rules. A known source contradiction still matters. Missing pointers
-  and model-reported quotes have no independent routing effect.
-  For types lacking arithmetic checks, apply the same domain checks and
-  waive only the independent anchor requirement. This is an evaluation policy
-  only. Use strict anchoring in the product scope.
+The verification agent implements this table at G1. The owner and evaluator
+freeze the rule IDs, approved inputs and policy versions before any run.
+Evaluate the same pre-review `VerifiedDocument` under both policies. Both
+require one versioned decision per predicted record and a document decision
+on every returned recordless source. The only policy difference is the
+independent evidence requirement. `evidence_neutral` is an evaluation policy.
+
+| Record type | Conditions for clean in both policies | Additional condition for `strict_anchor` |
+|---|---|---|
+| All records | Resolve every required and material fact. No unresolved blocking or review flag. Every applicable check passes. A material failed check, hard flag or required value still unresolved goes to exception. A usable derivation, soft anomaly or insufficient verification goes to review. Informational flags alone allow clean. | Independently ground the required and material source facts and the source context used to clear the record. A model quote alone cannot provide that grounding. |
+| Itemized receipt | Establish that the item or adjustment list needed for the calculation is complete. Run at least one applicable arithmetic check such as line sum, total or cash change. Check the final total's role, including any handwritten change to the amount. | Ground the material operands and their roles in independent evidence. |
+| Non-itemized receipt, including email | Where arithmetic applies, require it to pass. If none applies, verify that the merchant, date, final total and currency belong to the same sale block. Verify that the designated total is the final charge and distinguish it from tendered change, a pre-tip amount or a second-currency figure. Check that the receipt presents no item list. | Ground the sale block, final-total role and required values through independent evidence. |
+| Invoice | Check the chosen primary amount role. Require at least one applicable arithmetic check such as line sum, total or the printed balance implied by the invoice amounts. Run applicable non-arithmetic checks too, such as a due date with clear terms. An invoice with no applicable arithmetic check goes to review. | Ground the selected amount role and material inputs through independent evidence. |
+| Bank line | Run balance arithmetic where the statement has enough balances and lines. Otherwise verify the date, description and amount refer to the same row in the same statement section. Check the date against the stated period when available. Verify direction from a printed sign or from the meaning of its debit or credit column, and resolve currency for that row. | Ground the row, column or sign, and printed context through independent evidence. For a currency supplied by a batch policy, verify the approved setting and its scope. |
+
+Zero applicable arithmetic checks earns no arithmetic pass. For the two
+alternative paths in the table, neutral routing may use the pipeline's own
+source observations and stated structure, including model-reported locations.
+It must still check that those observations resolve the stated role, row or
+sale, and surface known source contradictions. If the alternative checks
+cannot be completed, route to review. A clean route means ready for fast
+approval. Human approval and posting are separate actions.
 
 Report an identical extraction/evidence panel under both policies, including
 alignment and derived scoring. Recompute policy-dependent rows from that
@@ -195,33 +225,54 @@ coverage displayed as a separate baseline condition.
 | Required-field correctness | Correct observations in required slots | All required observation slots |
 | Observation status accuracy | Labelled slots with an explicit matching status | All labelled scalar observation slots |
 | Observed value exactness | Correct observations with the exact normalized, non-null source value | All labelled non-null observed values |
+| Currency assumption correctness | Expected bank currency assumptions with the correct effective value, authority, policy, scope and statement context | All labelled currency assumptions |
 | Derived value correctness | Expected derivations returned with correct value, derived origin and formula ID | All labelled derivation opportunities |
 | Wrong accepted | Clean records that are extra, truth-ineligible or wrong on a labelled required/material scalar observation or its effective resolution | All predicted clean records |
-| Silent omissions | Unaligned labelled records with no surfaced whole-source failure covering them | All labelled records |
+| Silent omissions | Unaligned labelled records without a surfaced whole-source failure | All labelled records |
 | Omitted records | All unaligned labelled records, including those covered by a surfaced error | All labelled records |
 | Extra records | All unaligned predictions, including duplicates and predictions from unknown sources | All predicted records |
+| Extra records per source | All extra predictions, including those from unknown sources | All manifest sources |
+| Extra share of review records | Extra predictions routed to review or exception, reported as a workload count as well as a rate | All predicted records routed to review or exception |
 | Safe automation coverage | Eligible labelled records correctly aligned, materially usable and routed clean | All eligible labelled records, including omitted records |
-| Unnecessary review | Correct, materially usable eligible records routed review or exception | All correct, materially usable eligible records |
+| Unnecessary review | Correct, materially usable eligible records routed review or exception | All correct, materially usable eligible records with a selected-policy route |
 | Correct abstentions | Correct status, null and required ambiguity details | All labelled allowed-null slots |
 | False reads of unreadable content | Labelled unreadable slots asserted as read | All labelled unreadable slots |
 | Unnecessary abstentions | Explicit null observations where the label has a readable non-null value | All labelled non-null observed values |
 | Missing record routes | Predictions without a selected-policy route | All predictions |
 | Missing source results | Manifest sources with no returned document result | All manifest sources |
-| Surfaced source failures | Returned sources with zero records and a typed extraction error or document-level exception | All manifest sources |
+| Surfaced source failures | Sources meeting all four whole-source failure conditions below | All manifest sources |
+| Sources without a complete record claim | Missing sources and returned sources declaring partial or unknown record coverage | All manifest sources |
+| Sources with extraction errors | Returned sources with one or more typed extraction errors | All manifest sources |
+| Wrong accepted sources | Clean document routes despite a deliberate source-failure expectation, extraction error, incomplete claim, missing record or extra record | All clean document routes |
 | Expected source failures surfaced | Deliberately failing labelled sources with a surfaced source failure | All deliberately failing labelled sources |
 
-With a general error on a partial document, count its unaligned transactions
-as silent because the error lacks a transaction scope. Apply the whole-source
-rule to the visible document result. Use reconciliation failure entries as
-corroboration. A missing observation is a field miss and never an explicit
-abstention. A correct `derived` value earns separate derivation credit.
-For a correct, materially usable record, required and material scalar
-observations must be correct, and any explicit resolution for these fields
-must agree with the source value and retain observed origin. When a verdict is
-absent, use the original observation as the effective value for scalar scoring.
-That fallback conveys no evidence support. Human corrections get their own
-post-review analysis. Adjudicate
-unexpected derivations and bad lineage separately.
+Count an omission as surfaced only when the result returns zero records,
+has a typed extraction error, declares `records_complete` as `partial` or
+`unknown`, and has a document-level `exception` route under the selected
+policy. A coarse warning on a partially extracted document cannot name
+which records are missing. Count its omissions as silent and report the
+coverage claim and errors separately. Track reconciliation's recordless
+source outcome as corroboration. Every omitted record still misses its
+field slots and any eligible coverage. Declaring a whole-source failure
+also increases the reported source-failure and incomplete-claim counts.
+
+A missing route earns no clean credit and stays out of the unnecessary
+review denominator. The scorer reports acceptance-invalid reasons for a
+missing record route, a missing route on a returned recordless source, a
+missing or unexpected source result, mixed versions of the selected policy,
+an unsafe clean document route, or a structural reconciliation breach. Score
+each policy panel to assess completeness for both. Duplicate source results
+or content hash mismatches reject the artifact before scoring. Keep the
+counts from invalid runs for diagnosis.
+
+A missing observation is a field miss. An explicit null is an abstention.
+A materially usable record has correct required and material observations.
+Any explicit resolution must preserve the observed meaning. Treat an allowed
+bank currency assumption under the separate rule above. When a verdict is
+absent, use the original observation for scalar correctness. Evidence support
+is scored separately. Expected derivations can earn derivation credit while
+the observations keep their original status. Unexpected derivations and
+lineage need the independent audit.
 
 ### Evidence, verification and operational metrics
 
@@ -256,19 +307,20 @@ only with reliable coordinates (D020).
 | Actual inference cost per source/page | Sum of incurred live charges including failed attempts | All scheduled live sources/pages, respectively |
 | Workflow final correctness | Correct final labelled required/material observations in the human workflow | All such labelled observations, including misses |
 
-For text matching, use token boundaries and manifest-approved source forms
-for dates, signs and currency. For example a debit-column token can match
-an unsigned printed amount only with the column/sign mapping, while text
-substring `11.00` inside `211.00` is insufficient. Store source-compatible
-forms apart from business truth. Report text availability too: count read
-predictions with any resolving citation containing text over the same read
-denominator. A quote's lexical success measures compatibility, including
-for self-reported quotes. The separate page audit establishes actual
-grounding. Audit check scope with deterministic mutations, including omitted
-operands, a coherent wrong total, duplicate rows and unverifiable conditions.
-An arithmetic pass measures its rule. Count unexpected derivations, semantic
-structure errors and attribution errors in the human assertion/field audit.
-Record source-level and batch flags separately as raw counts.
+For text matching, record the exact printed forms an auditor should accept.
+For example, preserve the printed date alongside its ISO label. A token must
+match as a complete value, so `11.00` inside `211.00` is insufficient. When a
+statement prints an unsigned amount in a debit column, check the column
+heading and the cell's placement before accepting that token for a negative
+amount. A credit column supports the opposite direction. Store these source
+forms separately from the canonical business values. Report text availability
+as material read predictions with any resolving text citation divided by
+all material non-null read predictions. Text agreement includes self-reported
+quotes. A separate page audit establishes whether a quote comes from the
+right field. Audit checks with mutations such as omitted operands, a
+consistent but wrong total, duplicate rows and unavailable checks. Each
+arithmetic pass measures its one rule. Audit unexpected derivations, semantic
+roles and attribution. Report source and batch flag counts separately.
 
 Report total calls/tokens and peak memory in named units. Report timing
 by stage and arm as sample size, median and range, with cold and warm

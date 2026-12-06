@@ -17,6 +17,10 @@ document date, an ambiguous or a missing date is named on the link
 ``document_role`` says whether the document is an obligation the bank line would
 pay (an unpaid or state-unknown invoice) or a record of the same payment.
 
+A row touched by a proposed or ambiguous link routes ``review`` at best and is
+never posting-eligible until a person confirms or rejects the link; otherwise both
+rows of one payment could be approved and posted.
+
 ``review`` and ``export`` reuse the record views and the projection below, so a
 worksheet row means the same thing before and after review.
 """
@@ -43,7 +47,12 @@ from intake_engine.schema import (
     VerifiedDocument,
 )
 
-POLICY_VERSION = "0.2.0"
+POLICY_VERSION = "0.3.0"
+PENDING_LINK_STATUSES = frozenset({"proposed", "ambiguous"})
+"""Link statuses that await a human decision."""
+PENDING_LINK_FLAGS = frozenset({"PROPOSED_LINK", "AMBIGUOUS_LINK"})
+"""Entry flags set exactly when a pending link touches the entry. Such an entry
+routes ``review`` at best and is never posting-eligible."""
 PROPOSED_LEAD = "Only supported candidate for both records. Awaiting human confirmation."
 """First sentence of a proposed link's explanation; the date and attribution notes follow."""
 
@@ -882,14 +891,16 @@ def _source_flags(view: RecordView, duplicated: frozenset[str]) -> set[str]:
     if extraction.content_sha256 in duplicated:
         flags.add("DUPLICATE_SOURCE_BYTES")
     if view.corrections:
-        flags.add("CORRECTED_NOT_REVERIFIED")
+        flags.add("HUMAN_CORRECTED")
     return flags
 
 
 def _route(view: RecordView, policy_id: str) -> tuple[str, set[str]]:
     """The policy's decision for a record, never better than its document's decision.
 
-    Checks are not rerun here, so a record a human changed cannot stay ``clean``.
+    A corrected extracted record carries the decision of its re-verified document
+    (review re-verifies on every correction). A human-added record has no evidence
+    and no verification, so it routes ``review`` at best.
     """
     flags: set[str] = set()
     if view.added:
@@ -907,7 +918,7 @@ def _route(view: RecordView, policy_id: str) -> tuple[str, set[str]]:
             own = "exception"
             flags.add("ROUTING_MISSING")
         route = _worst([own, document or own])
-    if view.corrections:
+    if view.added:
         route = _worst([route, "review"])
     return route, flags
 
@@ -1082,6 +1093,10 @@ def project_entries(
             flags.add("PROPOSED_LINK")
         if "ambiguous" in statuses:
             flags.add("AMBIGUOUS_LINK")
+        if statuses & PENDING_LINK_STATUSES:
+            # Until a person decides the link, the row may be one of two rows for one
+            # payment: never better than review, never posting-eligible.
+            routes.append("review")
         if any(
             link.relation == "payment_of" and link.status in ("proposed", "ambiguous")
             for link in touching

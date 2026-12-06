@@ -210,7 +210,8 @@ def test_true_pair_is_proposed_with_features_and_both_rows_kept():
     for entry in result.entries:
         assert entry.link_ids == [link.link_id]
         assert "PROPOSED_LINK" in entry.flags
-        assert entry.route == "clean"
+        # Both records route clean, but a row with an undecided link is review at best.
+        assert entry.route == "review"
     assert [f.code for f in result.flags] == ["POSSIBLE_DOUBLE_ENTRY"]
 
 

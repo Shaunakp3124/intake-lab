@@ -7,13 +7,17 @@ reads a clock or makes an event ID. An event that cannot be applied is kept in
 Rules:
 
 * A correction raises the record's revision, withdraws any confirmed link that
-  touches the record, blanks values derived from the corrected field, and
-  recomputes unconfirmed links and the worksheet.
+  touches the record, re-verifies the corrected document (``verify.reverify``:
+  checks, derivations, flags and both routings are recomputed from the
+  effective values), and then recomputes unconfirmed links and the worksheet.
 * An approval survives only while the row it approved is unchanged. A
   ``rejected`` or ``needs_info`` mark survives while the row holds the same
   record revisions.
+* An entry touched by a proposed or ambiguous link cannot be approved: the
+  approval is rejected as ``invalid`` until a person confirms or rejects the
+  link. Otherwise both rows of one payment could be approved and posted.
 * Only a human ``confirm`` joins two records into one row.
-* Checks and routing are not rerun. A corrected record is never ``clean``.
+* A record a human added has no evidence and is not verified; it routes ``review``.
 
 Pass the same ``config`` that was given to ``reconcile``.
 """
@@ -23,6 +27,8 @@ from collections.abc import Sequence
 from pydantic import ValidationError
 
 from intake_engine.reconcile import (
+    PENDING_LINK_FLAGS,
+    PENDING_LINK_STATUSES,
     PROPOSED_LEAD,
     ReconcileConfig,
     RecordView,
@@ -52,8 +58,8 @@ from intake_engine.schema import (
     ReviewEvent,
     ReviewState,
     VerifiedDocument,
-    iter_observations,
 )
+from intake_engine.verify import reverify
 
 _CHILD_MODELS = {
     "line_items": LineItem,
@@ -231,7 +237,11 @@ def _commit(
 def _with_review_state(entry: ReviewEntry, review_state: str) -> ReviewEntry:
     values = {name: getattr(entry, name) for name in ReviewEntry.model_fields}
     values["review_state"] = review_state
-    values["posting_eligible"] = review_state == "approved" and entry.route != "exception"
+    values["posting_eligible"] = (
+        review_state == "approved"
+        and entry.route != "exception"
+        and PENDING_LINK_FLAGS.isdisjoint(entry.flags)
+    )
     return ReviewEntry(**values)
 
 
@@ -369,42 +379,22 @@ def _same_value(kind: type[Observation], left: str | None, right: str | None) ->
 def _corrected_document(
     document: VerifiedDocument, event: CorrectionEvent, value: str | None
 ) -> VerifiedDocument:
-    """The document with the human value as the field's resolution.
+    """The document with the human value as the field's resolution, re-verified.
 
-    Values derived from the field become unresolved rather than stale. Adding a
-    new line or adjustment does that to every derived value of the record. The
-    extraction itself is untouched.
+    The extraction itself is untouched; the original observation stays visible.
+    ``reverify`` recomputes checks, derived values, flags and routings from the
+    effective values, so nothing derived from the old value is left stale.
     """
-    path = event.field
     verdicts = dict(document.field_verdicts)
-    observed = {p for p, _ in iter_observations(document.extraction)}
-    new_child = path not in observed and path not in verdicts
-    verdicts[path] = FieldVerdict(
+    verdicts[event.field] = FieldVerdict(
         support="not_applicable",
         resolution=Resolution(
             value=value, origin="human_corrected", correction_event_id=event.event_id
         ),
     )
-    blank = FieldVerdict(
-        support="not_applicable", resolution=Resolution(value=None, origin="unresolved")
-    )
-    prefix = f"records/{event.record.record_id}/"
-    changed = {path}
-    grew = True
-    while grew:
-        grew = False
-        for other, verdict in list(verdicts.items()):
-            if other in changed or verdict.resolution.origin != "derived":
-                continue
-            if changed & set(verdict.resolution.input_fields) or (
-                new_child and other.startswith(prefix)
-            ):
-                verdicts[other] = blank
-                changed.add(other)
-                grew = True
     values = {name: getattr(document, name) for name in VerifiedDocument.model_fields}
     values["field_verdicts"] = verdicts
-    return VerifiedDocument(**values)
+    return reverify(VerifiedDocument(**values))
 
 
 def apply_correction(
@@ -501,6 +491,19 @@ def apply_approval(state: ReviewState, event: ApprovalEvent) -> ReviewState:
     )
     if problem:
         return _reject(state, event, *problem)
+    pending = sorted(
+        link.link_id
+        for link in old.links
+        if link.link_id in entry.link_ids and link.status in PENDING_LINK_STATUSES
+    )
+    if event.action == "approve" and pending:
+        return _reject(
+            state,
+            event,
+            "invalid",
+            f"the entry touches unconfirmed link(s) {', '.join(pending)}; a person must "
+            "confirm or reject them before the entry can be approved",
+        )
     updated = _with_review_state(entry, _ACTION_STATE[event.action])
     values = {name: getattr(old, name) for name in ReconciliationResult.model_fields}
     values["entries"] = [updated if e is entry else e for e in old.entries]

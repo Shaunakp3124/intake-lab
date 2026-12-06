@@ -275,3 +275,49 @@ def test_same_extraction_has_different_policy_coverage(eligible_bank):
         strict["metrics"]["required_field_correctness"]
         == neutral["metrics"]["required_field_correctness"]
     )
+
+
+def test_rejected_candidate_does_not_hide_missed_proposal(labels, documents):
+    proposal = examples.reconciliation_proposed()
+    rejected = proposal.links[0].model_copy(update={"status": "rejected"})
+    result = proposal.model_copy(update={"links": [rejected, proposal.links[1]]})
+    report = score(labels, documents, result)["reconciliation"]
+    assert report["link_status_counts"]["rejected"] == 1
+    assert report["missed_proposed_links"]["numerator"] == 1
+
+
+def test_alignment_can_find_both_pairs_when_greedy_identity_match_cannot(eligible_bank):
+    labels, bank = eligible_bank
+    fixture = labels.fixtures[0]
+    labelled = {record.record_id: record for record in fixture.records}
+    coffee = labelled["coffee-debit"]
+    fee = labelled["platform-fee"]
+    first, _, last = bank.extraction.records
+    # The first prediction can match either label: same description/date/amount as
+    # the coffee debit, and the platform fee's distinct reference. The other
+    # prediction only qualifies for the coffee debit. Both pairs are possible.
+    reference = s.TextObservation(value="fee-ref", status="read")
+    first = first.model_copy(update={"reference": reference})
+    last = last.model_copy(
+        update={
+            "description": first.description,
+            "posting_date": first.posting_date,
+        }
+    )
+    fee = fee.model_copy(
+        update={"fields": {**fee.fields, "reference": FieldLabel(status="read", value="fee-ref")}}
+    )
+    labels = labels.model_copy(
+        update={
+            "fixtures": (
+                fixture.model_copy(
+                    update={"records": (coffee, fee)},
+                ),
+            )
+        }
+    )
+    report = score(labels, [replace_records(bank, [first, last])])
+    metric(report, "omitted_records", 0, 2)
+    assert [
+        row["prediction_ref"].rsplit("/", 1)[1] for row in report["documents"][0]["records"]
+    ] == ["b3", "b1"]

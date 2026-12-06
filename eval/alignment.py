@@ -4,7 +4,7 @@ from collections import Counter
 
 from intake_engine.schema import SourceRecord
 
-from .labels import RECORD_FIELDS, RecordLabel, RecordType, canonical_value
+from .labels import RECORD_FIELDS, RecordLabel, RecordType, ValueKind, canonical_value
 
 ANCHORS: dict[RecordType, tuple[str, ...]] = {
     "receipt": ("merchant", "document_ref", "document_date", "total"),
@@ -13,7 +13,7 @@ ANCHORS: dict[RecordType, tuple[str, ...]] = {
 }
 
 
-def value_matches(label_value: str, actual: str, kind: str) -> bool:
+def value_matches(label_value: str, actual: str, kind: ValueKind) -> bool:
     try:
         return canonical_value(kind, label_value) == canonical_value(kind, actual)
     except ValueError:

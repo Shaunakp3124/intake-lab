@@ -296,8 +296,10 @@ A proposal with an unaligned endpoint, different relation, wrong endpoint
 or duplicate credit is false. Count ambiguous and rejected links as separate
 status totals. Report from the prereview proposal snapshot. A post-decision
 snapshot can retain current proposal precision and score current confirmations,
-but proposal recall is unavailable if confirmed/rejected statuses are present
-and the initial snapshot is missing.
+but proposal recall is unavailable when the supplied snapshot contains a
+confirmed link. Rejected candidates can appear before review and remain
+separate diagnostics. If human rejections may have replaced prior proposals,
+use the archived prereview snapshot for recall.
 
 | Metric | Numerator | Denominator |
 |---|---|---|

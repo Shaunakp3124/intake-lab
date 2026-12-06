@@ -60,6 +60,7 @@ def score_reconciliation(
         "policy_id": result.policy_id,
         "policy_version": result.policy_version,
         "link_status_counts": statuses,
+        "confirmation_authority_unavailable": "Requires the accepted review event trail.",
         "unexpected_input_records": sorted(supplied_refs - expected_refs),
         "missing_input_records": sorted(expected_refs - supplied_refs),
         **_worksheet_audit(result.entries, result.links, expected_refs),
@@ -91,9 +92,9 @@ def score_reconciliation(
             "false_confirmed_link_ids": false_ids["confirmed"],
         }
     )
-    if statuses["confirmed"] or statuses["rejected"]:
+    if statuses["confirmed"]:
         report["proposal_recall_unavailable"] = (
-            "A confirmed or rejected link is present and proposal history is unavailable. "
+            "A confirmed link is present and proposal history is unavailable. "
             "Use the prereview proposal snapshot."
         )
     else:

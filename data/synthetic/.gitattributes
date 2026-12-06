@@ -1,0 +1,5 @@
+# Manifest hashes cover the exact delivered bytes, including RFC 822 line endings.
+*.pdf binary
+*.png binary
+*.eml -text whitespace=cr-at-eol
+*.json text eol=lf

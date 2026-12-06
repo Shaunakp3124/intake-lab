@@ -166,3 +166,19 @@ New findings from the re-check:
 **Fix round (G0-06d).** Codex closed RC-1 to RC-6 in six commits with 16 new tests; merged at `a9d2cd2`, 183 tests in total. The coordinator read the diff and reran its own reproduction script: the eligible label with an absent material field now validates; lowercase currency and value-equal candidates now raise; the refuse-everything scenario reports `false_source_failures 3/3` beside `silent_omissions 0/5`. Duplicate link endpoints now yield one false and one indeterminate proposal, and any indeterminate proposal makes the run acceptance-invalid. By owner directive there is no further review round; the three rules the fix introduced (false-source-failure limit, clean routing of a valid recordless source, batch-wide charge for worksheet breaches) are coordinator defaults D049–D051.
 
 **L013. The review loop needed a stopping rule from outside it.** Each round found real defects, and each fix opened a neighbouring question. Two contract rounds and three evaluator rounds ran before one document was processed. The owner set the rule: one review, one correction, a definition of "blocking", and a backlog for the rest (AGENTS.md §7).
+
+## 2026-12-05 — What the case-study documents require (coordinator's reading, D062)
+
+Stated as general requirements; no document content is recorded here.
+
+| ID | Requirement the documents exercise | Where it lands |
+|---|---|---|
+| C1 | Plain-text inputs, including a forwarded email saved as `.txt` with quoted headers and a signature block that is not part of the receipt | Ingest; adapters must treat wrapper text as context |
+| C2 | A numeric date that reads two ways | Ambiguity stays unresolved unless a batch date-order policy is supplied; routes to review |
+| C3 | A blurred photograph where the total and payment lines are illegible but items, subtotal and tax are readable | `unreadable` total plus the one bounded derivation, routed to review |
+| C4 | A cash receipt with tendered and change | Change check; no bank line should be proposed |
+| C5 | A bank excerpt with no currency, no balances, five different date formats without years, and descriptions wrapped onto a second line | Year from the statement period; currency only through a batch policy; row-integrity path when balance arithmetic is unavailable |
+| C6 | An invoice whose amount column is headed with the same words as its total | Amount-role check |
+| C7 | A payment that posts more than a week after the document date, and one that posts before the printed document date | Reconciliation window must be a scored feature, not a hard 7-day cut; a date conflict is flagged, not silently linked |
+| C8 | A deposit and a bank fee with no supporting document | Unmatched bank lines stay as their own rows |
+| C9 | Payer is a client's employee; the invoice is billed to the bookkeeper | Attribution is preserved and flagged, never inferred |

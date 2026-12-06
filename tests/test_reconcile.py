@@ -412,6 +412,21 @@ def test_invoice_reference_supports_a_pair_without_merchant_text():
     assert result.links[0].features["reference"] == "match"
 
 
+def test_unprinted_currency_is_a_warning_on_the_link_not_a_reason_to_hide_it():
+    """Regression: a batch whose receipts and bank lines print no currency showed no
+    relationship at all, so a possible double count was invisible."""
+    result = run(sale(currency=None), bank(bank_record()))
+    assert [link.status for link in result.links] == ["proposed"]
+    link = result.links[0]
+    assert link.features["currency"] == "unresolved"
+    assert "CURRENCY_UNRESOLVED_FOR_LINK" in link.features["warnings"].split()
+    assert "currency is not printed" in link.explanation
+    assert len(result.entries) == 2
+    for name in ("src-sale", "src-bank"):
+        assert "POSSIBLE_DOUBLE_COUNT" in entry_for(result, name).flags
+    assert "CURRENCY_UNRESOLVED" in entry_for(result, "src-sale").flags
+
+
 @pytest.mark.parametrize(
     ("fields", "line", "flag"),
     [
@@ -422,7 +437,6 @@ def test_invoice_reference_supports_a_pair_without_merchant_text():
         ({"method": "split"}, {}, "SPLIT_PAYMENT"),
         ({"total": "-12.40"}, {"amount": "12.40"}, "REFUND_OR_CREDIT"),
         ({"total": None}, {}, "AMOUNT_UNRESOLVED"),
-        ({"currency": None}, {}, "CURRENCY_UNRESOLVED"),
         ({"method": "cash"}, {}, "CASH_NO_BANK_MATCH_EXPECTED"),
         (
             {"method": None, "tendered": "20.00", "change": "7.60"},

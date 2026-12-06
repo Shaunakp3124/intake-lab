@@ -351,6 +351,12 @@ def _paid_in_cash(view: RecordView) -> bool:
     return view.amount("tendered") is not None and view.amount("change") is not None
 
 
+# A currency that is not printed does not stop a candidate from being shown. Real
+# receipts and bank excerpts often print none, and hiding the relationship would
+# hide a possible double count. The link carries a warning instead.
+_LINK_WARNING_ONLY = frozenset({"CURRENCY_UNRESOLVED"})
+
+
 def _sales_scope(view: RecordView) -> _Scope:
     total, paid = view.amount("total"), view.amount("amount_paid")
     due = view.amount("amount_due")
@@ -386,7 +392,7 @@ def _sales_scope(view: RecordView) -> _Scope:
     if "charged_in_other_currency" in other_roles:
         flags.add("CURRENCY_AMBIGUOUS")
 
-    linkable = not flags and not cash
+    linkable = not flags - _LINK_WARNING_ONLY and not cash
     amounts: dict[Decimal, str] = {}
     if cash:
         flags.add("CASH_NO_BANK_MATCH_EXPECTED")
@@ -410,7 +416,7 @@ def _bank_scope(view: RecordView) -> _Scope:
         flags.add("CURRENCY_UNRESOLVED")
     debit = amount.copy_negate() if amount is not None and amount < 0 else None
     amounts = {} if debit is None else {debit: "amount"}
-    return _Scope(tuple(sorted(flags)), not flags, amounts, debit, "amount")
+    return _Scope(tuple(sorted(flags)), not flags - _LINK_WARNING_ONLY, amounts, debit, "amount")
 
 
 def _scope(view: RecordView) -> _Scope:
@@ -660,6 +666,9 @@ def _evaluate(
     elif attribution == "owner_unknown":
         warnings.append("ATTRIBUTION_UNRESOLVED")
 
+    if not (sale_currency and bank_currency):
+        warnings.append("CURRENCY_UNRESOLVED_FOR_LINK")
+
     exact = dates.document_day is not None and dates.readings
     features = {
         "amount": "exact",
@@ -705,7 +714,15 @@ def _evaluate(
         problems.append("account owner and billed party differ")
     date_problem = [] if dates.check == "in_window" else [f"date: {dates.check}"]
     reason = "; ".join(problems + date_problem) or "same amount, supported, inside the date window"
-    notes = " ".join(n for n in (dates.sentence(config), attribution_note, role_note) if n)
+    currency_note = (
+        ""
+        if sale_currency and bank_currency
+        else "A currency is not printed on at least one of the two records, "
+        "so the amounts match only as numbers."
+    )
+    notes = " ".join(
+        n for n in (dates.sentence(config), currency_note, attribution_note, role_note) if n
+    )
     if linkable:
         for code in warnings:
             mark(code)

@@ -2,9 +2,34 @@
 
 Maintained by the coordinator. Updated at the end of every coordinator session. Facts only: what was run, what exists, what is blocked. Proposals live in `TASKS.md` and `DECISIONS.md`.
 
+## Resume here (rewritten at every checkpoint)
+
+**Mandate:** owner's autonomous execution mandate, D052–D058 in `DECISIONS.md`. Operating rules: AGENTS.md §7. Final deliverable: working local prototype, experiment evidence, `OVERNIGHT_REPORT.md`.
+
+**State at 2026-12-05, commit `1c23889` + this file:** G0 approved and tagged (`g0`, `contract-v0.1`, `protocol-v0.1`). G1 wave 1 running: six workers, each in its own worktree, each writing only the paths listed.
+
+| Task | Worker | Writes | State |
+|---|---|---|---|
+| G1-01 smoke dataset | Codex `gpt-6.2-sol` | `eval/synthetic/`, `data/synthetic/smoke-v1/`, `tests/eval/` | running |
+| G1-02 ingest, store, model client | Claude Sonnet 5.5 | `intake_engine/{store,ingest,llm}.py` + tests | running |
+| G1-03 OCR evidence | Claude Sonnet 5.5 | `intake_engine/evidence.py` + test | running |
+| G1-04 adapters A/B/C | Claude Opus 5.5 | `intake_engine/backends/` + test | running |
+| G1-05 verifier, router | Claude Opus 5.5 | `intake_engine/{verify,route}.py` + tests | running |
+| G1-06 reconcile, review, export | Claude Sonnet 5.5 | `intake_engine/{reconcile,review,export}.py` + tests | running |
+
+**Next steps, in order:**
+1. As each worker finishes: check its diff stays in its paths, merge `--no-ff`, run the full suite.
+2. Coordinator writes `intake_engine/pipeline.py` and `experiments/harness.py` (document × arm → extraction → verification → score under both policies), with replay.
+3. Paid pilot: 3 documents × 3 arms. Check key usage before and after (D059). Candidate models from the OpenRouter catalogue (support images, strict structured output, temperature and seed): `google/gemini-3.1-flash-lite` ($0.25/$1.50 per million tokens) and `google/gemini-3.8-flash` ($0.825/$4.125). Use the dated canonical slug.
+4. Full smoke run, score with `eval.score` (evidence-neutral for the comparison, D057), read the failures, write `experiments/reports/E01-E02-smoke.md`.
+5. One independent review of the merged runtime (Gemini), one correction round.
+6. Then: scorer extensions (line items, evidence grounding, checks) by Codex; benchmark expansion; targeted experiments only where failures justify them; architecture decision; API and reviewer UI; end-to-end test; docs; `OVERNIGHT_REPORT.md`.
+
+**Spend:** $0.00 of $10.00. Ledger will live at `runs/ledger.jsonl` (git-ignored run artefacts under `runs/`).
+
 ## Current gate
 
-**G0 — foundation. Work complete; stopped at the G0 checkpoint, waiting for the owner's approval to tag and open G1.** Contract v0.1.0-rc2 and evaluation protocol v0.1.0-rc2 exist as freeze candidates. Neither is frozen or tagged. There is no synthetic benchmark yet, no extraction adapter, no verifier, and no application inference has been run. No architecture has been selected. Spend: $0.00.
+**G1 — first working extraction and controlled comparison.** G0 was approved by the owner on 2026-12-05. Contract v0.1.0-rc2 and evaluation protocol v0.1.0-rc2 exist as freeze candidates. Neither is frozen or tagged. There is no synthetic benchmark yet, no extraction adapter, no verifier, and no application inference has been run. No architecture has been selected. Spend: $0.00.
 
 ## Session log
 

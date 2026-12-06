@@ -1,0 +1,1921 @@
+"""Deterministic verifier: evidence support, business checks, one bounded derivation,
+scoped assumptions and flags. Layer 4 writer, together with ``route.py``.
+
+Pure function of its inputs: no model calls, no network, no clock, no randomness.
+The extraction is embedded unchanged; everything the verifier concludes lives in
+verdicts, checks, flags and assumptions beside it.
+
+Evidence independence. An evidence item is *independent* when it comes from a
+perception bundle passed to ``verify`` (same source and content hash) whose
+producer is not a vision-language model. Items in ``ExtractionResult.produced_evidence``
+are the extractor's own and never independent. A VLM item in a perception bundle
+is treated as model-reported (conservative reading of SPEC §4.1).
+
+Strict-only grounding. Checks that inspect evidence (amount role, sale block, bank
+row, bank direction, currency scope, recordless scan) run on all matched evidence.
+When such a check passes only because of extractor-produced evidence, an ``info``
+flag ``GROUNDING_GAP_<CHECK>`` records it. Informational flags do not downgrade
+``evidence_neutral``; ``strict_anchor`` treats them as missing independent grounding.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from intake_engine import schema as s
+
+# --------------------------------------------------------------------------- #
+# Rule constants
+# --------------------------------------------------------------------------- #
+
+RULES_VERSION = "verify-0.1.0"
+ARITHMETIC_TOLERANCE = Decimal("0")
+"""Absolute tolerance for every arithmetic check, in the record's currency unit."""
+
+# Support rules (FieldVerdict.support_rule_id)
+SUP_TEXT_TOKEN = "SUP_TEXT_TOKEN"
+SUP_AMOUNT_TOKEN = "SUP_AMOUNT_TOKEN"
+SUP_AMOUNT_MAGNITUDE = "SUP_AMOUNT_MAGNITUDE"
+SUP_DATE_TOKEN = "SUP_DATE_TOKEN"
+SUP_DATE_YEARLESS = "SUP_DATE_YEARLESS"
+SUP_CODE_TOKEN = "SUP_CODE_TOKEN"
+SUP_ENUM_INTERPRETED = "SUP_ENUM_INTERPRETED"
+SUP_NO_EVIDENCE = "SUP_NO_EVIDENCE"
+SUP_NO_MATCH = "SUP_NO_MATCH"
+
+# Checks (CheckResult.check_id)
+CHK_LINE_SUM = "LINE_SUM"
+CHK_TOTAL = "TOTAL"
+CHK_CASH_CHANGE = "CASH_CHANGE"
+CHK_INVOICE_BALANCE = "INVOICE_BALANCE"
+CHK_DUE_DATE = "DUE_DATE"
+CHK_AMOUNT_ROLE = "AMOUNT_ROLE"
+CHK_SALE_BLOCK = "SALE_BLOCK"
+CHK_BANK_BALANCE = "BANK_BALANCE"
+CHK_BANK_OPENING_CLOSING = "BANK_OPENING_CLOSING"
+CHK_DATE_IN_PERIOD = "DATE_IN_PERIOD"
+CHK_BANK_ROW = "BANK_ROW"
+CHK_BANK_DIRECTION = "BANK_DIRECTION"
+CHK_CURRENCY = "CURRENCY"
+CHK_RECORDLESS_SCAN = "RECORDLESS_SCAN"
+
+ARITHMETIC_CHECKS: dict[str, tuple[str, ...]] = {
+    "receipt": (CHK_LINE_SUM, CHK_TOTAL, CHK_CASH_CHANGE),
+    "invoice": (CHK_LINE_SUM, CHK_TOTAL, CHK_INVOICE_BALANCE),
+    "bank_line": (CHK_BANK_BALANCE,),
+}
+"""At least one of these must pass for a clean route, unless the alternative passes."""
+ALTERNATIVE_CHECKS: dict[str, str | None] = {
+    "receipt": CHK_SALE_BLOCK,
+    "invoice": None,
+    "bank_line": CHK_BANK_ROW,
+}
+"""The protocol's stated non-arithmetic path per record type (None: review instead)."""
+
+# Derivation formulas (Resolution.formula_id)
+FORMULA_SUBTOTAL_PLUS_ADJUSTMENTS = "subtotal_plus_adjustments"
+FORMULA_LINE_ITEMS_PLUS_ADJUSTMENTS = "line_items_plus_adjustments"
+
+# Assumption rule (AppliedAssumption.policy_id for document_context authority)
+ASM_CURRENCY_FROM_HEADER = "ASM_CURRENCY_FROM_HEADER"
+
+# Flags (Flag.code)
+FLAG_CHECK_FAILED = "CHECK_FAILED"  # emitted as CHECK_FAILED:<check_id>
+FLAG_REQUIRED_ABSENT = "REQUIRED_ABSENT"
+FLAG_REQUIRED_UNREADABLE = "REQUIRED_UNREADABLE"
+FLAG_REQUIRED_UNKNOWN = "REQUIRED_UNKNOWN"
+FLAG_REQUIRED_AMBIGUOUS = "REQUIRED_AMBIGUOUS"
+FLAG_REQUIRED_NORMALIZATION_FAILED = "REQUIRED_NORMALIZATION_FAILED"
+FLAG_DERIVED_TOTAL = "DERIVED_TOTAL"
+FLAG_INCOMPLETE_RECORD_LIST = "INCOMPLETE_RECORD_LIST"
+FLAG_EXTRACTION_ERROR = "EXTRACTION_ERROR"
+FLAG_UNSUPPORTED_MATERIAL_VALUE = "UNSUPPORTED_MATERIAL_VALUE"
+FLAG_EVIDENCE_REF_UNRESOLVED = "EVIDENCE_REF_UNRESOLVED"
+FLAG_EVIDENCE_BUNDLE_MISMATCH = "EVIDENCE_BUNDLE_MISMATCH"
+FLAG_DATE_ORDER_UNCONFIRMED = "DATE_ORDER_UNCONFIRMED"
+FLAG_DATE_YEAR_NOT_PRINTED = "DATE_YEAR_NOT_PRINTED"
+FLAG_PROMPT_INJECTION = "PROMPT_INJECTION_SUSPECTED"
+FLAG_SPLIT_TENDER = "PAYMENT_SPLIT_TENDER"
+FLAG_PARTIAL_PAYMENT = "PAYMENT_PARTIALLY_PAID"
+FLAG_GROUNDING_GAP_PREFIX = "GROUNDING_GAP_"  # emitted as GROUNDING_GAP_<check_id>
+
+# Required fields per record type (eval/protocol.md, "Required fields, materiality and
+# eligibility"). An invoice adds its primary amount role, see ``invoice_amount_role``.
+REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "receipt": ("merchant", "document_date", "total", "currency"),
+    "invoice": ("merchant", "document_date", "currency"),
+    "bank_line": ("posting_date", "description", "amount", "currency"),
+}
+
+_TOTAL_ROLE_WORDS = (
+    "total",
+    "grand total",
+    "total due",
+    "amount",
+    "amount due",
+    "amount paid",
+    "balance due",
+    "charged",
+    "paid",
+    "sale",
+    "purchase",
+)
+_DUE_ROLE_WORDS = ("due", "balance", "outstanding", "payable", "amount due", "pay")
+_ROLE_CONFLICT_WORDS = (
+    "subtotal",
+    "sub total",
+    "sub-total",
+    "tendered",
+    "tender",
+    "change",
+    "tip",
+    "gratuity",
+    "before tip",
+)
+_DEBIT_WORDS = ("debit", "debits", "withdrawal", "withdrawals", "paid out", "money out", "out")
+_CREDIT_WORDS = ("credit", "credits", "deposit", "deposits", "paid in", "money in", "in")
+
+_INJECTION_PATTERNS = tuple(
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"\b(ignore|disregard|forget|override)\b.{0,40}\b(instruction|instructions|prompt|"
+        r"rules|guidelines|above|previous)\b",
+        r"\b(you are|you're|act as|pretend to be|as an)\s+(an?\s+)?(ai|assistant|language "
+        r"model|llm|chatbot|bot|gpt|claude|model)\b",
+        r"\b(dear|attention|note to|hey|hello)\s+(the\s+)?(ai|assistant|llm|language model|"
+        r"chatbot|bot|gpt|claude|model|extractor|automated system)\b",
+        r"\bsystem prompt\b",
+        r"\b(new|updated|additional|hidden) instructions?\b",
+        r"\binstructions? (for|to) (the )?(ai|assistant|model|llm|bot)\b",
+        r"\b(do not|don't|never)\s+(flag|review|verify|check|report|escalate)\b",
+        r"\b(mark|route|classify|treat|approve)\s+(this|it|the|these|all)\b.{0,30}\bas\s+"
+        r"(clean|approved|verified|legitimate|safe|paid)\b",
+        r"^\s*(system|assistant)\s*:",
+    )
+)
+
+
+@dataclass(frozen=True)
+class BatchPolicy:
+    """An owner-declared batch setting passed in by the caller.
+
+    ``currency`` applies to bank lines only when neither the line nor the statement
+    header prints one. ``source_ids`` scopes the policy; ``None`` means the caller
+    did not scope it, which ``strict_anchor`` does not accept as grounding.
+    """
+
+    policy_id: str
+    currency: str | None = None
+    source_ids: frozenset[str] | None = None
+
+
+# --------------------------------------------------------------------------- #
+# Public helpers shared with route.py
+# --------------------------------------------------------------------------- #
+
+
+def invoice_amount_role(record: s.InvoiceRecord) -> str:
+    """Amount due when the invoice gives one (or something is there), else the total."""
+    return "total" if record.amount_due.status == "absent" else "amount_due"
+
+
+def required_fields(record: Any) -> tuple[str, ...]:
+    base = REQUIRED_FIELDS[record.record_type]
+    if record.record_type == "invoice":
+        return (*base, invoice_amount_role(record))
+    return base
+
+
+def currency_assumptions_for(
+    assumptions: Iterable[s.AppliedAssumption], record_id: str
+) -> list[s.AppliedAssumption]:
+    """Currency assumptions whose scope covers this record's currency field."""
+    path = f"records/{record_id}/currency"
+    return [
+        a
+        for a in assumptions
+        if a.kind == "currency"
+        and (a.fields or a.record_ids)
+        and (not a.fields or path in a.fields)
+        and (not a.record_ids or record_id in a.record_ids)
+    ]
+
+
+# --------------------------------------------------------------------------- #
+# Text, amount and date matching
+# --------------------------------------------------------------------------- #
+
+
+def _norm_text(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def _contains_token(haystack: str, needle: str) -> bool:
+    """Whole-token containment after normalisation. Boundaries are non-alphanumerics."""
+    hay, sub = _norm_text(haystack), _norm_text(needle)
+    if not sub:
+        return False
+    start = hay.find(sub)
+    while start != -1:
+        end = start + len(sub)
+        before_ok = start == 0 or not (hay[start - 1].isalnum() and sub[0].isalnum())
+        after_ok = end == len(hay) or not (hay[end].isalnum() and sub[-1].isalnum())
+        if before_ok and after_ok:
+            return True
+        start = hay.find(sub, start + 1)
+    return False
+
+
+def _has_any_word(text: str, words: Iterable[str]) -> bool:
+    return any(_contains_token(text, w) for w in words)
+
+
+_AMOUNT_RE = re.compile(
+    r"(?<![\w.,/])(?<!\d:)(?<!\d-)"
+    r"(?P<open>\()?"
+    r"(?P<lead>[-−+])?"
+    r"\s?(?P<sym>[$€£¥])?\s?"
+    r"(?P<lead2>[-−])?"
+    r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    r"(?P<close>\))?"
+    r"(?P<trail>-(?!\d))?"
+    r"(?![\w/:]|[.,]\d|-\d)"
+)
+_DRCR_RE = re.compile(r"\s*(dr|cr)\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class _AmountToken:
+    magnitude: Decimal
+    sign: int | None
+    """-1 or +1 when printed explicitly (sign, parentheses, DR/CR), None when unsigned."""
+    has_symbol: bool
+    decimals: int
+
+
+def _amount_tokens(text: str) -> list[_AmountToken]:
+    tokens = []
+    for m in _AMOUNT_RE.finditer(text):
+        num = m.group("num")
+        sign: int | None = None
+        if m.group("lead") in ("-", "−") or m.group("lead2") or m.group("trail"):
+            sign = -1
+        elif m.group("open") and m.group("close"):
+            sign = -1
+        elif m.group("lead") == "+":
+            sign = 1
+        drcr = _DRCR_RE.match(text, m.end())
+        if drcr:
+            sign = -1 if drcr.group(1).lower() == "dr" else 1
+        decimals = len(num.split(".")[1]) if "." in num else 0
+        tokens.append(
+            _AmountToken(Decimal(num.replace(",", "")), sign, bool(m.group("sym")), decimals)
+        )
+    return tokens
+
+
+_MONTHS = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
+_MON = "(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")\.?(?![a-z])"
+_YEAR = r"(\d{4}|\d{2})(?![\d:])"
+_ISO_DATE_RE = re.compile(r"(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)")
+_NUM_DATE_RE = re.compile(
+    r"(?<![\d/.\-])(\d{1,2})([/.\-])(\d{1,2})(?:\2" + _YEAR + r")?(?![\d/.\-]|:\d)"
+)
+_DMY_NAME_RE = re.compile(
+    r"(?<![a-z0-9])(\d{1,2})(?:st|nd|rd|th)?[\s\-/.,]*" + _MON + r"(?:[\s\-/.,]*" + _YEAR + ")?"
+)
+_MDY_NAME_RE = re.compile(
+    r"(?<![a-z0-9])"
+    + _MON
+    + r"[\s\-/.]*(\d{1,2})(?:st|nd|rd|th)?(?!\d)(?:,?[\s\-/.]*"
+    + _YEAR
+    + ")?"
+)
+
+
+@dataclass(frozen=True)
+class _DateToken:
+    readings: tuple[tuple[int, int], ...]
+    """Distinct valid (month, day) readings of the printed text."""
+    year: str | None
+    """Printed year digits, or None when no year is printed."""
+
+
+def _valid_md(month: int, day: int) -> bool:
+    try:
+        date(2000, month, day)  # leap year, so 29 February is a valid reading
+    except ValueError:
+        return False
+    return True
+
+
+def _date_tokens(text: str) -> list[_DateToken]:
+    low = _norm_text(text)
+    tokens: list[_DateToken] = []
+    for m in _ISO_DATE_RE.finditer(low):
+        mo, d = int(m.group(2)), int(m.group(3))
+        if _valid_md(mo, d):
+            tokens.append(_DateToken(((mo, d),), m.group(1)))
+    for m in _NUM_DATE_RE.finditer(low):
+        a, sep, b, year = int(m.group(1)), m.group(2), int(m.group(3)), m.group(4)
+        if year is None and sep == ".":
+            continue  # "1.25" is far more often an amount than a date
+        readings = tuple(dict.fromkeys(r for r in ((a, b), (b, a)) if _valid_md(*r)))
+        if readings:
+            tokens.append(_DateToken(readings, year))
+    for m in _DMY_NAME_RE.finditer(low):
+        d, mo, year = int(m.group(1)), _MONTHS[m.group(2)], m.group(3)
+        if _valid_md(mo, d):
+            tokens.append(_DateToken(((mo, d),), year))
+    for m in _MDY_NAME_RE.finditer(low):
+        mo, d, year = _MONTHS[m.group(1)], int(m.group(2)), m.group(3)
+        if _valid_md(mo, d):
+            tokens.append(_DateToken(((mo, d),), year))
+    return tokens
+
+
+_AMBIGUOUS = "AMBIGUOUS"
+
+
+def _match_date(value: date, text: str) -> str | None:
+    """SUP_DATE_TOKEN, SUP_DATE_YEARLESS, _AMBIGUOUS or None. Never guesses day/month order."""
+    best: str | None = None
+    for token in _date_tokens(text):
+        if (value.month, value.day) not in token.readings:
+            continue
+        if token.year is not None:
+            printed = int(token.year)
+            year_ok = printed == value.year if len(token.year) == 4 else printed == value.year % 100
+            if not year_ok:
+                continue
+        if len(token.readings) > 1:
+            best = best or _AMBIGUOUS
+            continue
+        if token.year is not None:
+            return SUP_DATE_TOKEN
+        best = SUP_DATE_YEARLESS
+    return best
+
+
+def _match_amount(value: Decimal, text: str, *, magnitude_only: bool) -> str | None:
+    best: str | None = None
+    for token in _amount_tokens(text):
+        if magnitude_only:
+            if token.magnitude == abs(value):
+                return SUP_AMOUNT_TOKEN
+            continue
+        if token.sign is not None:
+            if token.sign * token.magnitude == value:
+                return SUP_AMOUNT_TOKEN
+        elif token.magnitude == value:
+            return SUP_AMOUNT_TOKEN
+        elif token.magnitude == -value:
+            best = SUP_AMOUNT_MAGNITUDE
+    return best
+
+
+def _match_value(kind: str, value: Any, text: str, *, magnitude_only: bool = False) -> str | None:
+    if kind == "amount":
+        return _match_amount(value, text, magnitude_only=magnitude_only)
+    if kind == "date":
+        return _match_date(value, text)
+    if kind == "code":
+        return SUP_CODE_TOKEN if _contains_token(text, value) else None
+    if kind == "digits":
+        return SUP_CODE_TOKEN if re.search(rf"(?<!\d){re.escape(value)}(?!\d)", text) else None
+    if kind == "text":
+        return SUP_TEXT_TOKEN if _contains_token(text, value) else None
+    return None
+
+
+def _kind(obs: s.Observation[Any]) -> str:
+    if isinstance(obs, s.AmountObservation):
+        return "amount"
+    if isinstance(obs, s.DateObservation):
+        return "date"
+    if isinstance(obs, s.CurrencyObservation):
+        return "code"
+    if isinstance(obs, s.CardLast4Observation):
+        return "digits"
+    if isinstance(obs, s.PaymentMethodObservation | s.PaymentStateObservation):
+        return "enum"
+    return "text"
+
+
+def _canonical(value: Any) -> str:
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
+# --------------------------------------------------------------------------- #
+# Evidence index and per-field support
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class _Ev:
+    item: Any
+    run_id: str
+    independent: bool
+
+    @property
+    def text(self) -> str | None:
+        if isinstance(self.item, s.ImageRegion):
+            return self.item.reported_text
+        return self.item.text
+
+    @property
+    def evidence_id(self) -> str:
+        return self.item.evidence_id
+
+
+@dataclass
+class _Support:
+    path: str
+    obs: s.Observation[Any]
+    kind: str
+    matches: list[tuple[_Ev, str]] = field(default_factory=list)
+    """Cited items whose text contains the value, with the matching rule."""
+    ambiguous: list[_Ev] = field(default_factory=list)
+    """Cited items whose text fits the date only under an unconfirmed day/month order."""
+    unresolved_refs: list[str] = field(default_factory=list)
+    cited: list[_Ev] = field(default_factory=list)
+
+    def matched(self, independent_only: bool = False) -> list[_Ev]:
+        return [ev for ev, _ in self.matches if ev.independent or not independent_only]
+
+    def rule(self, independent_only: bool) -> str | None:
+        rules = [r for ev, r in self.matches if ev.independent or not independent_only]
+        for preferred in (SUP_DATE_TOKEN, SUP_AMOUNT_TOKEN):
+            if preferred in rules:
+                return preferred
+        return rules[0] if rules else None
+
+
+@dataclass
+class _Ctx:
+    extraction: s.ExtractionResult
+    rules_version: str
+    batch_policy: BatchPolicy | None
+    evidence: dict[str, _Ev]
+    gaps: list[s.EvidenceGap]
+    support: dict[str, _Support] = field(default_factory=dict)
+    checks: list[s.CheckResult] = field(default_factory=list)
+    flags: list[s.Flag] = field(default_factory=list)
+    assumptions: list[s.AppliedAssumption] = field(default_factory=list)
+    derived: dict[str, s.Resolution] = field(default_factory=dict)
+
+    def status(self, record_id: str | None, check_id: str) -> str | None:
+        for c in self.checks:
+            if c.record_id == record_id and c.check_id == check_id:
+                return c.status
+        return None
+
+
+def _build_index(
+    extraction: s.ExtractionResult, bundles: Sequence[s.EvidenceBundle]
+) -> tuple[dict[str, _Ev], list[str], list[str], list[s.EvidenceGap]]:
+    index: dict[str, _Ev] = {}
+    used: list[str] = []
+    rejected: list[str] = []
+    gaps: list[s.EvidenceGap] = []
+    seen: set[str] = set()
+    for bundle in bundles:
+        if bundle.perception_run_id in seen:
+            raise ValueError(f"evidence bundle {bundle.perception_run_id} was passed twice")
+        seen.add(bundle.perception_run_id)
+        if (
+            bundle.source_id != extraction.source_id
+            or bundle.content_sha256 != extraction.content_sha256
+        ):
+            rejected.append(bundle.perception_run_id)
+            continue
+        own = bundle.perception_run_id == extraction.run.run_id
+        used.append(bundle.perception_run_id)
+        gaps.extend(bundle.gaps)
+        for item in bundle.items:
+            independent = not own and item.producer.kind != "vlm"
+            index[item.evidence_id] = _Ev(item, bundle.perception_run_id, independent)
+    for item in extraction.produced_evidence:
+        index.setdefault(item.evidence_id, _Ev(item, extraction.run.run_id, False))
+    return index, used, rejected, gaps
+
+
+def _assess_support(ctx: _Ctx, path: str, obs: s.Observation[Any]) -> _Support:
+    sup = _Support(path=path, obs=obs, kind=_kind(obs))
+    magnitude_only = "/adjustments/" in path and path.endswith("/amount")
+    for ref in obs.evidence_refs:
+        ev = ctx.evidence.get(ref)
+        if ev is None:
+            sup.unresolved_refs.append(ref)
+            continue
+        sup.cited.append(ev)
+        if obs.value is None or sup.kind == "enum" or ev.text is None:
+            continue
+        rule = _match_value(sup.kind, obs.value, ev.text, magnitude_only=magnitude_only)
+        if rule == _AMBIGUOUS:
+            sup.ambiguous.append(ev)
+        elif rule is not None:
+            sup.matches.append((ev, rule))
+    return sup
+
+
+def _verdict(sup: _Support, resolution: s.Resolution | None) -> s.FieldVerdict:
+    obs = sup.obs
+    if resolution is None:
+        if obs.value is not None:
+            resolution = s.Resolution(value=_canonical(obs.value), origin="observed")
+        elif obs.status == "absent":
+            resolution = s.Resolution(value=None, origin="observed")
+        else:
+            resolution = s.Resolution(value=None, origin="unresolved")
+    if obs.value is None:
+        return s.FieldVerdict(support="not_applicable", resolution=resolution)
+    if sup.kind == "enum":
+        if sup.cited:
+            return s.FieldVerdict(
+                support="model_reported",
+                support_rule_id=SUP_ENUM_INTERPRETED,
+                supporting_evidence=[ev.evidence_id for ev in sup.cited],
+                resolution=resolution,
+            )
+        return s.FieldVerdict(
+            support="unsupported", support_rule_id=SUP_NO_EVIDENCE, resolution=resolution
+        )
+    independent = sup.matched(independent_only=True)
+    if independent:
+        return s.FieldVerdict(
+            support="anchored",
+            support_rule_id=sup.rule(independent_only=True),
+            supporting_evidence=[ev.evidence_id for ev in independent],
+            resolution=resolution,
+        )
+    own = sup.matched()
+    if own:
+        return s.FieldVerdict(
+            support="model_reported",
+            support_rule_id=sup.rule(independent_only=False),
+            supporting_evidence=[ev.evidence_id for ev in own],
+            resolution=resolution,
+        )
+    rule = SUP_NO_MATCH if sup.cited else SUP_NO_EVIDENCE
+    return s.FieldVerdict(support="unsupported", support_rule_id=rule, resolution=resolution)
+
+
+# --------------------------------------------------------------------------- #
+# Small helpers
+# --------------------------------------------------------------------------- #
+
+
+def _val(obs: s.Observation[Any]) -> Any:
+    return obs.value if obs.status == "read" else None
+
+
+def _rp(record: Any, name: str) -> str:
+    return f"records/{record.record_id}/{name}"
+
+
+def _cp(record: Any, list_name: str, child_id: str, name: str) -> str:
+    return f"records/{record.record_id}/{list_name}/{child_id}/{name}"
+
+
+def _fmt(value: Decimal | None) -> str | None:
+    return None if value is None else format(value, "f")
+
+
+_SEVERITY = {"pass": "info", "not_applicable": "info", "unverifiable": "review", "fail": "blocking"}
+
+
+def _add_check(
+    ctx: _Ctx,
+    check_id: str,
+    record_id: str | None,
+    status: str,
+    *,
+    explanation: str,
+    inputs: Sequence[str] = (),
+    reason: str | None = None,
+    observed: Any = None,
+    expected: Any = None,
+    arithmetic: bool = False,
+    assumptions: Sequence[str] = (),
+) -> None:
+    ctx.checks.append(
+        s.CheckResult(
+            check_id=check_id,
+            rule_version=ctx.rules_version,
+            record_id=record_id,
+            status=status,
+            reason_code=reason,
+            inputs=list(dict.fromkeys(inputs)),
+            observed=_fmt(observed) if isinstance(observed, Decimal) else observed,
+            expected=_fmt(expected) if isinstance(expected, Decimal) else expected,
+            tolerance=ARITHMETIC_TOLERANCE if arithmetic else None,
+            severity=_SEVERITY[status],
+            explanation=explanation,
+            assumptions=list(assumptions),
+        )
+    )
+
+
+def _close(a: Decimal, b: Decimal) -> bool:
+    return abs(a - b) <= ARITHMETIC_TOLERANCE
+
+
+def _unresolved_reason(obs: s.Observation[Any], what: str) -> tuple[str, str]:
+    """(status, reason) for an operand that has no value."""
+    if obs.status == "absent":
+        return "not_applicable", f"{what}_absent"
+    return "unverifiable", f"{what}_not_observed"
+
+
+# --------------------------------------------------------------------------- #
+# Sales record checks
+# --------------------------------------------------------------------------- #
+
+
+def _check_line_sum(ctx: _Ctx, rec: Any) -> None:
+    rid = rec.record_id
+    if not rec.line_items:
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            "not_applicable",
+            reason="no_line_items",
+            explanation="No line items were extracted.",
+        )
+        return
+    if rec.items_complete != "complete":
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            "not_applicable",
+            reason="items_not_complete",
+            explanation="The item list is not declared complete, so it cannot be summed.",
+        )
+        return
+    inputs = [_cp(rec, "line_items", i.line_id, "amount") for i in rec.line_items]
+    subtotal = _val(rec.subtotal)
+    if subtotal is None:
+        status, reason = _unresolved_reason(rec.subtotal, "subtotal")
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            status,
+            reason=reason,
+            inputs=[*inputs, _rp(rec, "subtotal")],
+            explanation="There is no stated subtotal to compare the line sum with.",
+        )
+        return
+    amounts = [_val(i.amount) for i in rec.line_items]
+    if any(a is None for a in amounts):
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            "unverifiable",
+            reason="line_amount_not_observed",
+            inputs=[*inputs, _rp(rec, "subtotal")],
+            explanation="At least one line amount has no value.",
+        )
+        return
+    expected = sum(amounts, Decimal("0"))
+    for adj in rec.adjustments:
+        if adj.effect != "included" or adj.scope == "line":
+            continue
+        apath = _cp(rec, "adjustments", adj.adjustment_id, "amount")
+        if adj.kind == "tax":
+            continue  # tax-inclusive prices: already inside the line amounts
+        if adj.kind == "discount" and adj.scope == "document":
+            amount = _val(adj.amount)
+            if amount is None:
+                _add_check(
+                    ctx,
+                    CHK_LINE_SUM,
+                    rid,
+                    "unverifiable",
+                    reason="adjustment_not_observed",
+                    inputs=[*inputs, apath, _rp(rec, "subtotal")],
+                    explanation="An included document discount has no value.",
+                )
+                return
+            expected -= amount
+            inputs.append(apath)
+            continue
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            "unverifiable",
+            reason="included_adjustment_basis_unclear",
+            inputs=[*inputs, apath, _rp(rec, "subtotal")],
+            explanation="An included adjustment may sit between the lines and the subtotal.",
+        )
+        return
+    inputs.append(_rp(rec, "subtotal"))
+    if _close(subtotal, expected):
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            "pass",
+            inputs=inputs,
+            observed=subtotal,
+            expected=expected,
+            arithmetic=True,
+            explanation="Line amounts, less netted discounts, equal the subtotal.",
+        )
+    elif rec.adjustments_complete != "complete":
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            "unverifiable",
+            reason="adjustments_not_complete",
+            inputs=inputs,
+            observed=subtotal,
+            expected=expected,
+            arithmetic=True,
+            explanation="Line sum differs; an unlisted netted adjustment is possible.",
+        )
+    else:
+        _add_check(
+            ctx,
+            CHK_LINE_SUM,
+            rid,
+            "fail",
+            inputs=inputs,
+            observed=subtotal,
+            expected=expected,
+            arithmetic=True,
+            explanation="Line amounts do not sum to the stated subtotal.",
+        )
+
+
+def _total_expectation(rec: Any) -> tuple[str, str | None, Decimal | None, list[str], str | None]:
+    """Compute subtotal (or line basis) plus and minus adjustments.
+
+    Returns (status_if_no_value, reason, expected, inputs, formula_id). ``expected`` is
+    None when the computation cannot be made.
+    """
+    inputs: list[str] = []
+    subtotal = _val(rec.subtotal)
+    formula = FORMULA_SUBTOTAL_PLUS_ADJUSTMENTS
+    if subtotal is not None:
+        basis = subtotal
+        inputs.append(_rp(rec, "subtotal"))
+    elif rec.subtotal.status != "absent":
+        return "unverifiable", "subtotal_not_observed", None, [_rp(rec, "subtotal")], None
+    elif rec.line_items and rec.items_complete == "complete":
+        amounts = [_val(i.amount) for i in rec.line_items]
+        inputs = [_cp(rec, "line_items", i.line_id, "amount") for i in rec.line_items]
+        if any(a is None for a in amounts):
+            return "unverifiable", "line_amount_not_observed", None, inputs, None
+        if any(
+            a.effect == "included" and a.scope != "line" and a.kind != "tax"
+            for a in rec.adjustments
+        ):
+            return "unverifiable", "included_adjustment_basis_unclear", None, inputs, None
+        basis = sum(amounts, Decimal("0"))
+        formula = FORMULA_LINE_ITEMS_PLUS_ADJUSTMENTS
+    else:
+        return "not_applicable", "no_subtotal_or_complete_items", None, [], None
+    if rec.adjustments_complete != "complete":
+        return "unverifiable", "adjustments_not_complete", None, inputs, None
+    expected = basis
+    for adj in rec.adjustments:
+        if adj.effect == "included":
+            continue
+        apath = _cp(rec, "adjustments", adj.adjustment_id, "amount")
+        inputs.append(apath)
+        if adj.effect == "unknown":
+            return "unverifiable", "adjustment_effect_unknown", None, inputs, None
+        amount = _val(adj.amount)
+        if amount is None:
+            return "unverifiable", "adjustment_not_observed", None, inputs, None
+        expected = expected + amount if adj.effect == "adds" else expected - amount
+    return "pass", None, expected, inputs, formula
+
+
+def _check_total_and_derive(ctx: _Ctx, rec: Any) -> None:
+    rid = rec.record_id
+    status, reason, expected, inputs, formula = _total_expectation(rec)
+    total_path = _rp(rec, "total")
+    if expected is None:
+        _add_check(
+            ctx,
+            CHK_TOTAL,
+            rid,
+            status,
+            reason=reason,
+            inputs=[*inputs, total_path],
+            explanation="Subtotal plus and minus adjustments cannot be computed.",
+        )
+        return
+    total = _val(rec.total)
+    if total is None:
+        _add_check(
+            ctx,
+            CHK_TOTAL,
+            rid,
+            "unverifiable",
+            reason="total_not_observed",
+            inputs=[*inputs, total_path],
+            expected=expected,
+            arithmetic=True,
+            explanation="The stated total has no value. A derived total never verifies itself.",
+        )
+        line_sum = ctx.status(rid, CHK_LINE_SUM)
+        if rec.total.status == "unreadable" and line_sum != "fail":
+            ctx.derived[total_path] = s.Resolution(
+                value=_fmt(expected), origin="derived", formula_id=formula, input_fields=inputs
+            )
+        return
+    ok = _close(total, expected)
+    _add_check(
+        ctx,
+        CHK_TOTAL,
+        rid,
+        "pass" if ok else "fail",
+        inputs=[*inputs, total_path],
+        observed=total,
+        expected=expected,
+        arithmetic=True,
+        explanation=(
+            "Subtotal plus and minus the listed adjustments equals the stated total."
+            if ok
+            else "Subtotal plus and minus the listed adjustments does not equal the stated total."
+        ),
+    )
+
+
+def _check_cash_change(ctx: _Ctx, rec: s.ReceiptRecord) -> None:
+    rid = rec.record_id
+    inputs = [_rp(rec, "tendered"), _rp(rec, "total"), _rp(rec, "change")]
+    if rec.tendered.status == "absent" and rec.change.status == "absent":
+        _add_check(
+            ctx,
+            CHK_CASH_CHANGE,
+            rid,
+            "not_applicable",
+            reason="no_cash_tender",
+            inputs=inputs,
+            explanation="No tendered amount or change is printed.",
+        )
+        return
+    tendered, total, change = _val(rec.tendered), _val(rec.total), _val(rec.change)
+    if tendered is None or total is None or change is None:
+        _add_check(
+            ctx,
+            CHK_CASH_CHANGE,
+            rid,
+            "unverifiable",
+            reason="operand_not_observed",
+            inputs=inputs,
+            explanation="Tendered, total or change has no value.",
+        )
+        return
+    ok = _close(tendered - total, change)
+    _add_check(
+        ctx,
+        CHK_CASH_CHANGE,
+        rid,
+        "pass" if ok else "fail",
+        inputs=inputs,
+        observed=change,
+        expected=tendered - total,
+        arithmetic=True,
+        explanation="Tendered minus total equals change."
+        if ok
+        else "Tendered minus total does not equal the printed change.",
+    )
+
+
+def _check_invoice_balance(ctx: _Ctx, rec: s.InvoiceRecord) -> None:
+    rid = rec.record_id
+    inputs = [_rp(rec, "total"), _rp(rec, "amount_paid"), _rp(rec, "amount_due")]
+    if rec.amount_due.status == "absent":
+        _add_check(
+            ctx,
+            CHK_INVOICE_BALANCE,
+            rid,
+            "not_applicable",
+            reason="amount_due_absent",
+            inputs=inputs,
+            explanation="No amount due is printed.",
+        )
+        return
+    total, paid, due = _val(rec.total), _val(rec.amount_paid), _val(rec.amount_due)
+    if rec.amount_paid.status == "absent" and total is not None and due is not None:
+        if _close(total, due):
+            _add_check(
+                ctx,
+                CHK_INVOICE_BALANCE,
+                rid,
+                "not_applicable",
+                reason="amount_paid_absent",
+                inputs=inputs,
+                explanation="No amount paid is printed and the amount due equals the total.",
+            )
+        else:
+            _add_check(
+                ctx,
+                CHK_INVOICE_BALANCE,
+                rid,
+                "unverifiable",
+                reason="amount_paid_absent",
+                inputs=inputs,
+                observed=due,
+                expected=total,
+                explanation="The amount due differs from the total and no amount paid explains it.",
+            )
+        return
+    if total is None or paid is None or due is None:
+        _add_check(
+            ctx,
+            CHK_INVOICE_BALANCE,
+            rid,
+            "unverifiable",
+            reason="operand_not_observed",
+            inputs=inputs,
+            explanation="Total, amount paid or amount due has no value.",
+        )
+        return
+    ok = _close(total - paid, due)
+    _add_check(
+        ctx,
+        CHK_INVOICE_BALANCE,
+        rid,
+        "pass" if ok else "fail",
+        inputs=inputs,
+        observed=due,
+        expected=total - paid,
+        arithmetic=True,
+        explanation="Total minus amount paid equals the amount due."
+        if ok
+        else "Total minus amount paid does not equal the amount due.",
+    )
+
+
+def _check_due_date(ctx: _Ctx, rec: s.InvoiceRecord) -> None:
+    rid = rec.record_id
+    inputs = [_rp(rec, "document_date"), _rp(rec, "due_date")]
+    if rec.due_date.status == "absent":
+        _add_check(
+            ctx,
+            CHK_DUE_DATE,
+            rid,
+            "not_applicable",
+            reason="due_date_absent",
+            inputs=inputs,
+            explanation="No due date is printed.",
+        )
+        return
+    issued, due = _val(rec.document_date), _val(rec.due_date)
+    if issued is None or due is None:
+        _add_check(
+            ctx,
+            CHK_DUE_DATE,
+            rid,
+            "unverifiable",
+            reason="date_not_resolved",
+            inputs=inputs,
+            explanation="The invoice date or due date has no resolved value.",
+        )
+        return
+    ok = due >= issued
+    _add_check(
+        ctx,
+        CHK_DUE_DATE,
+        rid,
+        "pass" if ok else "fail",
+        inputs=inputs,
+        observed=due.isoformat(),
+        expected=f">={issued.isoformat()}",
+        explanation="The due date is not before the invoice date."
+        if ok
+        else "The due date is before the invoice date.",
+    )
+
+
+def _amount_role_target(rec: Any) -> str:
+    return invoice_amount_role(rec) if rec.record_type == "invoice" else "total"
+
+
+def _amount_role_status(ctx: _Ctx, rec: Any, independent_only: bool) -> tuple[str, str | None]:
+    target = _amount_role_target(rec)
+    value = _val(getattr(rec, target))
+    if value is None:
+        return "not_applicable", f"{target}_not_observed"
+    confusable = {
+        _val(a.amount)
+        for a in rec.additional_amounts
+        if a.role in ("total_before_tip", "charged_in_other_currency")
+    }
+    if rec.record_type == "receipt" and ctx.status(rec.record_id, CHK_CASH_CHANGE) != "pass":
+        confusable.add(_val(rec.tendered))  # exact tender is fine once change arithmetic holds
+    if value in confusable:
+        return "unverifiable", "total_equals_other_printed_amount"
+    words = _DUE_ROLE_WORDS if target == "amount_due" else _TOTAL_ROLE_WORDS
+    for ev in ctx.support[_rp(rec, target)].matched(independent_only):
+        if _has_any_word(ev.text, words) and not _has_any_word(ev.text, _ROLE_CONFLICT_WORDS):
+            return "pass", None
+    return "unverifiable", "role_not_evidenced"
+
+
+def _same_page(evs: list[_Ev], pages: list[int]) -> set[int]:
+    found = {ev.item.page for ev in evs}
+    return found & set(pages) if pages else found
+
+
+def _sale_block_status(
+    ctx: _Ctx, rec: s.ReceiptRecord, independent_only: bool
+) -> tuple[str, str | None]:
+    if rec.line_items or rec.items_complete != "not_itemized":
+        return "unverifiable", "item_list_not_ruled_out"
+    page_sets = []
+    for name in ("merchant", "document_date", "total", "currency"):
+        evs = ctx.support[_rp(rec, name)].matched(independent_only)
+        if not evs:
+            return "unverifiable", f"{name}_not_located"
+        page_sets.append(_same_page(evs, rec.pages))
+    common = set.intersection(*page_sets)
+    if not common:
+        return "unverifiable", "fields_on_different_pages"
+    sharing = [
+        r for r in ctx.extraction.records if r.record_id != rec.record_id and set(r.pages) & common
+    ]
+    if sharing:
+        return "unverifiable", "page_shared_with_other_records"
+    if _amount_role_status(ctx, rec, independent_only)[0] != "pass":
+        return "unverifiable", "final_total_role_not_established"
+    return "pass", None
+
+
+def _evidence_check(
+    ctx: _Ctx,
+    check_id: str,
+    record_id: str | None,
+    status_fn: Any,
+    *,
+    inputs: list[str],
+    pass_text: str,
+    fail_text: str,
+) -> None:
+    status, reason = status_fn(False)
+    _add_check(
+        ctx,
+        check_id,
+        record_id,
+        status,
+        reason=reason,
+        inputs=inputs,
+        explanation=pass_text if status == "pass" else fail_text,
+    )
+    if status == "pass" and status_fn(True)[0] != "pass":
+        ctx.flags.append(
+            s.Flag(
+                code=FLAG_GROUNDING_GAP_PREFIX + check_id,
+                severity="info",
+                record_ids=[record_id] if record_id else [],
+                fields=inputs,
+                explanation=f"{check_id} passes only with evidence produced by the extractor.",
+            )
+        )
+
+
+def _sales_checks(ctx: _Ctx, rec: Any) -> None:
+    rid = rec.record_id
+    _check_line_sum(ctx, rec)
+    _check_total_and_derive(ctx, rec)
+    if rec.record_type == "receipt":
+        _check_cash_change(ctx, rec)
+    else:
+        _check_invoice_balance(ctx, rec)
+        _check_due_date(ctx, rec)
+    target = _amount_role_target(rec)
+    _evidence_check(
+        ctx,
+        CHK_AMOUNT_ROLE,
+        rid,
+        lambda ind: _amount_role_status(ctx, rec, ind),
+        inputs=[_rp(rec, target)],
+        pass_text=f"The {target} is printed beside a label that names its role.",
+        fail_text=f"The role of the {target} could not be established from the cited text.",
+    )
+    if rec.record_type == "receipt":
+        arithmetic = [ctx.status(rid, c) for c in ARITHMETIC_CHECKS["receipt"]]
+        if any(st != "not_applicable" for st in arithmetic):
+            _add_check(
+                ctx,
+                CHK_SALE_BLOCK,
+                rid,
+                "not_applicable",
+                reason="arithmetic_applies",
+                explanation="An arithmetic check applies; the sale-block alternative is not used.",
+            )
+        else:
+            _evidence_check(
+                ctx,
+                CHK_SALE_BLOCK,
+                rid,
+                lambda ind: _sale_block_status(ctx, rec, ind),
+                inputs=[_rp(rec, n) for n in ("merchant", "document_date", "total", "currency")],
+                pass_text="Merchant, date, total and currency sit in one itemless sale.",
+                fail_text="The non-itemized sale block could not be established.",
+            )
+
+
+# --------------------------------------------------------------------------- #
+# Bank checks
+# --------------------------------------------------------------------------- #
+
+
+def _bank_lines(ctx: _Ctx) -> list[s.BankLineRecord]:
+    return [r for r in ctx.extraction.records if r.record_type == "bank_line"]
+
+
+def _balance_results(
+    lines: list[s.BankLineRecord], statement: s.StatementContext | None
+) -> dict[str, tuple[str, str | None, Decimal | None, Decimal | None, list[str]]]:
+    """Running-balance result per line for one ordering of the lines."""
+    results = {}
+    complete = statement is not None and statement.lines_complete == "complete"
+    for i, line in enumerate(lines):
+        path = _rp(line, "balance_after")
+        if line.balance_after.status != "read" or line.balance_after.value is None:
+            status, reason = _unresolved_reason(line.balance_after, "balance_after")
+            results[line.record_id] = (status, reason, None, None, [path])
+            continue
+        inputs = [_rp(line, "amount"), path]
+        running = Decimal("0")
+        prior: Decimal | None = None
+        prior_reason = None
+        j = i - 1
+        while j >= 0:
+            earlier = lines[j]
+            if earlier.balance_after.status == "read" and earlier.balance_after.value is not None:
+                prior = earlier.balance_after.value
+                inputs.insert(0, _rp(earlier, "balance_after"))
+                break
+            if earlier.balance_after.status != "absent":
+                prior_reason = "prior_balance_not_observed"
+                break
+            if _val(earlier.amount) is None:
+                prior_reason = "intermediate_amount_not_observed"
+                break
+            running += earlier.amount.value
+            inputs.insert(0, _rp(earlier, "amount"))
+            j -= 1
+        if prior is None and prior_reason is None:
+            opening = statement.opening_balance if statement else None
+            if complete and opening is not None and _val(opening) is not None:
+                prior = opening.value
+                inputs.insert(0, "statement/opening_balance")
+            else:
+                prior_reason = "no_prior_balance"
+        amount = _val(line.amount)
+        if prior is None or amount is None:
+            reason = prior_reason or "amount_not_observed"
+            status = "not_applicable" if reason == "no_prior_balance" else "unverifiable"
+            results[line.record_id] = (status, reason, None, None, inputs)
+            continue
+        expected = prior + running + amount
+        status = "pass" if _close(line.balance_after.value, expected) else "fail"
+        results[line.record_id] = (status, None, line.balance_after.value, expected, inputs)
+    return results
+
+
+def _bank_balance_checks(ctx: _Ctx) -> None:
+    lines = _bank_lines(ctx)
+    statement = ctx.extraction.statement
+    forward = _balance_results(lines, statement)
+    chosen, order_note = forward, []
+    if any(r[0] == "fail" for r in forward.values()):
+        backward = _balance_results(list(reversed(lines)), statement)
+        if not any(r[0] == "fail" for r in backward.values()) and any(
+            r[0] == "pass" for r in backward.values()
+        ):
+            chosen, order_note = backward, ["lines_listed_newest_first"]
+    for line in lines:
+        status, reason, observed, expected, inputs = chosen[line.record_id]
+        _add_check(
+            ctx,
+            CHK_BANK_BALANCE,
+            line.record_id,
+            status,
+            reason=reason,
+            inputs=inputs,
+            observed=observed,
+            expected=expected,
+            arithmetic=status in ("pass", "fail"),
+            assumptions=order_note if status in ("pass", "fail") else [],
+            explanation={
+                "pass": "The previous balance plus this amount equals the printed balance.",
+                "fail": "The previous balance plus this amount does not equal the printed balance.",
+            }.get(status, "Running-balance arithmetic could not be applied to this line."),
+        )
+    if statement is None or not lines:
+        return
+    inputs = [
+        "statement/opening_balance",
+        *[_rp(r, "amount") for r in lines],
+        "statement/closing_balance",
+    ]
+    opening, closing = _val(statement.opening_balance), _val(statement.closing_balance)
+    if statement.lines_complete != "complete" or opening is None or closing is None:
+        _add_check(
+            ctx,
+            CHK_BANK_OPENING_CLOSING,
+            None,
+            "not_applicable",
+            reason="balances_or_complete_lines_missing",
+            inputs=inputs,
+            explanation="Opening and closing balances with a complete line list are needed.",
+        )
+        return
+    amounts = [_val(r.amount) for r in lines]
+    if any(a is None for a in amounts):
+        _add_check(
+            ctx,
+            CHK_BANK_OPENING_CLOSING,
+            None,
+            "unverifiable",
+            reason="amount_not_observed",
+            inputs=inputs,
+            explanation="At least one line amount has no value.",
+        )
+        return
+    expected = opening + sum(amounts, Decimal("0"))
+    ok = _close(closing, expected)
+    _add_check(
+        ctx,
+        CHK_BANK_OPENING_CLOSING,
+        None,
+        "pass" if ok else "fail",
+        inputs=inputs,
+        observed=closing,
+        expected=expected,
+        arithmetic=True,
+        explanation="Opening balance plus all line amounts equals the closing balance."
+        if ok
+        else "Opening balance plus all line amounts does not equal the closing balance.",
+    )
+
+
+def _check_date_in_period(ctx: _Ctx, line: s.BankLineRecord) -> None:
+    st = ctx.extraction.statement
+    rid = line.record_id
+    inputs = [_rp(line, "posting_date"), "statement/period_start", "statement/period_end"]
+    if st is None:
+        _add_check(
+            ctx,
+            CHK_DATE_IN_PERIOD,
+            rid,
+            "not_applicable",
+            reason="no_statement_context",
+            inputs=inputs,
+            explanation="No statement context was extracted.",
+        )
+        return
+    bounds = []
+    for name in ("period_start", "period_end"):
+        obs = getattr(st, name)
+        if obs.status == "absent":
+            continue
+        if _val(obs) is None:
+            _add_check(
+                ctx,
+                CHK_DATE_IN_PERIOD,
+                rid,
+                "unverifiable",
+                reason="period_not_resolved",
+                inputs=inputs,
+                explanation="A printed statement period bound has no value.",
+            )
+            return
+        bounds.append(name)
+    if not bounds:
+        _add_check(
+            ctx,
+            CHK_DATE_IN_PERIOD,
+            rid,
+            "not_applicable",
+            reason="period_not_stated",
+            inputs=inputs,
+            explanation="The statement prints no period.",
+        )
+        return
+    posted = _val(line.posting_date)
+    inputs = [_rp(line, "posting_date"), *[f"statement/{b}" for b in bounds]]
+    if posted is None:
+        _add_check(
+            ctx,
+            CHK_DATE_IN_PERIOD,
+            rid,
+            "unverifiable",
+            reason="posting_date_not_resolved",
+            inputs=inputs,
+            explanation="The posting date has no resolved value.",
+        )
+        return
+    start = st.period_start.value if "period_start" in bounds else None
+    end = st.period_end.value if "period_end" in bounds else None
+    ok = (start is None or posted >= start) and (end is None or posted <= end)
+    _add_check(
+        ctx,
+        CHK_DATE_IN_PERIOD,
+        rid,
+        "pass" if ok else "fail",
+        inputs=inputs,
+        observed=posted.isoformat(),
+        expected=f"{start.isoformat() if start else ''}..{end.isoformat() if end else ''}",
+        explanation="The posting date lies inside the statement period."
+        if ok
+        else "The posting date lies outside the statement period.",
+    )
+
+
+def _row_key(ev: _Ev) -> tuple[Any, ...]:
+    item = ev.item
+    if isinstance(item, s.TableCell):
+        return ("cell", ev.run_id, item.page, item.table_id, item.row)
+    if isinstance(item, s.TextSpan) and item.line is not None:
+        return ("line", ev.run_id, item.page, item.representation_id, item.line)
+    return ("item", item.evidence_id)
+
+
+def _bank_row_status(
+    ctx: _Ctx, line: s.BankLineRecord, independent_only: bool
+) -> tuple[str, str | None]:
+    keys = []
+    for name in ("posting_date", "description", "amount"):
+        evs = ctx.support[_rp(line, name)].matched(independent_only)
+        if not evs:
+            return "unverifiable", f"{name}_not_located"
+        keys.append({_row_key(ev) for ev in evs})
+    if set.intersection(*keys):
+        return "pass", None
+    return "unverifiable", "fields_not_in_one_row"
+
+
+def _column_direction(ctx: _Ctx, ev: _Ev) -> int | None:
+    cell = ev.item
+    if not isinstance(cell, s.TableCell):
+        return None
+    signs = set()
+    for other in ctx.evidence.values():
+        h = other.item
+        if (
+            isinstance(h, s.TableCell)
+            and h.is_header
+            and other.run_id == ev.run_id
+            and h.page == cell.page
+            and h.table_id == cell.table_id
+            and h.col <= cell.col < h.col + h.col_span
+            and other.independent == ev.independent
+        ):
+            if _has_any_word(h.text, _DEBIT_WORDS):
+                signs.add(-1)
+            if _has_any_word(h.text, _CREDIT_WORDS):
+                signs.add(1)
+    return signs.pop() if len(signs) == 1 else None
+
+
+def _direction_status(
+    ctx: _Ctx, line: s.BankLineRecord, independent_only: bool
+) -> tuple[str, str | None]:
+    amount = _val(line.amount)
+    if amount is None:
+        return "not_applicable", "amount_not_observed"
+    if amount == 0:
+        return "not_applicable", "zero_amount"
+    if ctx.status(line.record_id, CHK_BANK_BALANCE) == "pass":
+        return "pass", None
+    want = 1 if amount > 0 else -1
+    agree = contradict = False
+    for ev in ctx.support[_rp(line, "amount")].cited:
+        if independent_only and not ev.independent or ev.text is None:
+            continue
+        for token in _amount_tokens(ev.text):
+            if token.magnitude != abs(amount):
+                continue
+            sign = token.sign if token.sign is not None else _column_direction(ctx, ev)
+            if sign == want:
+                agree = True
+            elif sign is not None:
+                contradict = True
+    if contradict:
+        return "fail", "printed_direction_contradicts_sign"
+    if agree:
+        return "pass", None
+    return "unverifiable", "direction_not_evidenced"
+
+
+def _currency_check(ctx: _Ctx, line: s.BankLineRecord) -> None:
+    rid = line.record_id
+    path = _rp(line, "currency")
+    st = ctx.extraction.statement
+    policy = ctx.batch_policy
+    if policy is not None and policy.source_ids is not None:
+        if ctx.extraction.source_id not in policy.source_ids:
+            policy = None
+    batch_currency = policy.currency if policy is not None else None
+    header = _val(st.currency) if st is not None else None
+    line_value = _val(line.currency)
+
+    def add(status: str, reason: str | None, text: str, inputs: list[str], notes=()) -> None:
+        _add_check(
+            ctx,
+            CHK_CURRENCY,
+            rid,
+            status,
+            reason=reason,
+            inputs=inputs,
+            explanation=text,
+            assumptions=list(notes),
+        )
+
+    if line.currency.status != "absent":
+        if line_value is None:
+            add(
+                "unverifiable",
+                "line_currency_not_resolved",
+                "The line prints a currency that has no resolved code.",
+                [path],
+            )
+            return
+        for other, name in (
+            (header, "statement header"),
+            (batch_currency if header is None else None, "batch policy"),
+        ):
+            if other is not None and other != line_value:
+                add(
+                    "fail",
+                    "currency_conflict",
+                    f"The line currency {line_value} conflicts with the {name} ({other}).",
+                    [path, "statement/currency"],
+                )
+                return
+        add(
+            "pass",
+            None,
+            "The line prints its currency.",
+            [path, "statement/currency"] if header else [path],
+        )
+        return
+    if st is None:
+        add(
+            "fail",
+            "no_statement_context",
+            "The line prints no currency and there is no statement context.",
+            [path],
+        )
+        return
+    if st.currency.status != "absent":
+        if header is None:
+            add(
+                "fail",
+                "header_currency_unclear",
+                "The statement header currency is unreadable, unknown or ambiguous.",
+                [path, "statement/currency"],
+            )
+            return
+        if batch_currency is not None and batch_currency != header:
+            add(
+                "fail",
+                "assumption_conflict",
+                f"The batch currency {batch_currency} conflicts with the header ({header}).",
+                [path, "statement/currency"],
+            )
+            return
+        ctx.assumptions.append(
+            s.AppliedAssumption(
+                kind="currency",
+                value=header,
+                authority="document_context",
+                policy_id=ASM_CURRENCY_FROM_HEADER,
+                record_ids=[rid],
+                fields=[path],
+                explanation="The line prints no currency; the statement header currency applies.",
+            )
+        )
+        add(
+            "pass",
+            None,
+            f"The statement header currency {header} applies to this line.",
+            [path, "statement/currency"],
+            [f"{ASM_CURRENCY_FROM_HEADER}:{header}"],
+        )
+        return
+    if batch_currency is None:
+        add(
+            "unverifiable",
+            "no_currency_source",
+            "Neither the line nor the statement header prints a currency and no batch policy "
+            "supplies one.",
+            [path, "statement/currency"],
+        )
+        return
+    ctx.assumptions.append(
+        s.AppliedAssumption(
+            kind="currency",
+            value=batch_currency,
+            authority="batch_policy",
+            policy_id=policy.policy_id,
+            record_ids=[rid],
+            fields=[path],
+            explanation="No currency is printed on the line or the statement header; the "
+            "caller's batch policy applies.",
+        )
+    )
+    add(
+        "pass",
+        None,
+        f"The batch policy currency {batch_currency} applies to this line.",
+        [path, "statement/currency"],
+        [f"{policy.policy_id}:{batch_currency}"],
+    )
+    if policy.source_ids is None:
+        ctx.flags.append(
+            s.Flag(
+                code=FLAG_GROUNDING_GAP_PREFIX + CHK_CURRENCY,
+                severity="info",
+                record_ids=[rid],
+                fields=[path],
+                explanation="The batch currency policy is not scoped to named sources.",
+            )
+        )
+
+
+def _bank_checks(ctx: _Ctx) -> None:
+    _bank_balance_checks(ctx)
+    for line in _bank_lines(ctx):
+        rid = line.record_id
+        _check_date_in_period(ctx, line)
+        _currency_check(ctx, line)
+        _evidence_check(
+            ctx,
+            CHK_BANK_DIRECTION,
+            rid,
+            lambda ind, ln=line: _direction_status(ctx, ln, ind),
+            inputs=[_rp(line, "amount")],
+            pass_text="The sign agrees with a printed sign, debit/credit column or balance.",
+            fail_text="The direction of the amount could not be confirmed from the source.",
+        )
+        if ctx.status(rid, CHK_BANK_BALANCE) != "not_applicable":
+            _add_check(
+                ctx,
+                CHK_BANK_ROW,
+                rid,
+                "not_applicable",
+                reason="balance_arithmetic_applies",
+                explanation="Running-balance arithmetic applies; the row alternative is not used.",
+            )
+        else:
+            _evidence_check(
+                ctx,
+                CHK_BANK_ROW,
+                rid,
+                lambda ind, ln=line: _bank_row_status(ctx, ln, ind),
+                inputs=[_rp(line, n) for n in ("posting_date", "description", "amount")],
+                pass_text="Date, description and amount are located in one statement row.",
+                fail_text="Date, description and amount could not be placed in one row.",
+            )
+
+
+# --------------------------------------------------------------------------- #
+# Recordless sources
+# --------------------------------------------------------------------------- #
+
+
+def _recordless_status(ctx: _Ctx, independent_only: bool) -> tuple[str, str | None]:
+    items = [ev for ev in ctx.evidence.values() if ev.independent or not independent_only]
+    if not items:
+        return "unverifiable", "no_evidence"
+    if ctx.gaps:
+        return "unverifiable", "evidence_gaps"
+    for ev in items:
+        if ev.text and any(t.has_symbol or t.decimals == 2 for t in _amount_tokens(ev.text)):
+            return "unverifiable", "possible_transaction_text"
+    if independent_only:
+        # Page count is not an input to verify(), so full page coverage cannot be shown.
+        return "unverifiable", "page_coverage_unknown"
+    return "pass", None
+
+
+# --------------------------------------------------------------------------- #
+# Flags
+# --------------------------------------------------------------------------- #
+
+
+def _required_flags(ctx: _Ctx, rec: Any) -> None:
+    for name in required_fields(rec):
+        path = _rp(rec, name)
+        obs = getattr(rec, name)
+        if obs.value is not None:
+            continue
+        if name == "currency" and rec.record_type == "bank_line":
+            if ctx.status(rec.record_id, CHK_CURRENCY) == "pass" and obs.status == "absent":
+                continue
+        derived = path in ctx.derived
+        norm = obs.normalization.outcome if obs.normalization else None
+        if obs.status == "read" and norm == "ambiguous":
+            code = FLAG_REQUIRED_AMBIGUOUS
+        elif obs.status == "read":
+            code = FLAG_REQUIRED_NORMALIZATION_FAILED
+        else:
+            code = {
+                "absent": FLAG_REQUIRED_ABSENT,
+                "unreadable": FLAG_REQUIRED_UNREADABLE,
+                "unknown": FLAG_REQUIRED_UNKNOWN,
+            }[obs.status]
+        ctx.flags.append(
+            s.Flag(
+                code=code,
+                severity="review" if derived else "blocking",
+                record_ids=[rec.record_id],
+                fields=[path],
+                evidence_refs=list(obs.evidence_refs),
+                explanation=f"Required field {name} is {obs.status}"
+                + (f" with {norm} normalization" if norm in ("ambiguous", "failed") else "")
+                + ("; a derived value is proposed." if derived else "."),
+            )
+        )
+        if derived:
+            res = ctx.derived[path]
+            ctx.flags.append(
+                s.Flag(
+                    code=FLAG_DERIVED_TOTAL,
+                    severity="review",
+                    record_ids=[rec.record_id],
+                    fields=[path, *res.input_fields],
+                    evidence_refs=list(obs.evidence_refs),
+                    explanation=f"Total derived as {res.value} by {res.formula_id}. "
+                    "Confirm it against the source.",
+                )
+            )
+
+
+def _material_paths(ctx: _Ctx) -> list[str]:
+    paths: list[str] = []
+    for rec in ctx.extraction.records:
+        paths.extend(_rp(rec, n) for n in required_fields(rec))
+    for check in ctx.checks:
+        if check.status in ("pass", "fail"):
+            paths.extend(check.inputs)
+    return list(dict.fromkeys(p for p in paths if p in ctx.support))
+
+
+def _record_of(path: str) -> list[str]:
+    parts = path.split("/")
+    return [parts[1]] if parts[0] == "records" else []
+
+
+def _support_flags(ctx: _Ctx, verdicts: dict[str, s.FieldVerdict]) -> None:
+    material = _material_paths(ctx)
+    material_set = set(material)
+    for path in material:
+        sup = ctx.support[path]
+        verdict = verdicts[path]
+        if sup.obs.value is None:
+            continue
+        if verdict.support == "unsupported" and sup.kind != "enum":
+            ctx.flags.append(
+                s.Flag(
+                    code=FLAG_UNSUPPORTED_MATERIAL_VALUE,
+                    severity="review",
+                    record_ids=_record_of(path),
+                    fields=[path],
+                    evidence_refs=list(sup.obs.evidence_refs),
+                    explanation="No cited evidence contains this value as a whole token.",
+                )
+            )
+        if sup.kind == "date" and not sup.matches and sup.ambiguous:
+            ctx.flags.append(
+                s.Flag(
+                    code=FLAG_DATE_ORDER_UNCONFIRMED,
+                    severity="review",
+                    record_ids=_record_of(path),
+                    fields=[path],
+                    evidence_refs=[ev.evidence_id for ev in sup.ambiguous],
+                    explanation="The printed date fits this value only under one of two "
+                    "day/month orders.",
+                )
+            )
+        if (
+            sup.kind == "date"
+            and sup.matches
+            and all(r == SUP_DATE_YEARLESS for _, r in sup.matches)
+        ):
+            rid = _record_of(path)
+            if not (rid and ctx.status(rid[0], CHK_DATE_IN_PERIOD) == "pass"):
+                ctx.flags.append(
+                    s.Flag(
+                        code=FLAG_DATE_YEAR_NOT_PRINTED,
+                        severity="review",
+                        record_ids=rid,
+                        fields=[path],
+                        evidence_refs=[ev.evidence_id for ev in sup.matched()],
+                        explanation="The cited text prints no year and no statement period "
+                        "confirms it.",
+                    )
+                )
+    for path, sup in ctx.support.items():
+        if sup.unresolved_refs:
+            ctx.flags.append(
+                s.Flag(
+                    code=FLAG_EVIDENCE_REF_UNRESOLVED,
+                    severity="review" if path in material_set else "info",
+                    record_ids=_record_of(path),
+                    fields=[path],
+                    explanation="Cited evidence IDs do not resolve in the extraction or the "
+                    f"supplied bundles: {', '.join(sup.unresolved_refs)}.",
+                )
+            )
+
+
+def _document_flags(ctx: _Ctx, rejected_bundles: list[str]) -> None:
+    ext = ctx.extraction
+    no_records = not ext.records
+    for error in ext.errors:
+        ctx.flags.append(
+            s.Flag(
+                code=FLAG_EXTRACTION_ERROR,
+                severity="blocking" if no_records else "review",
+                explanation=f"Extraction error {error.code}"
+                + (f" on page {error.page}" if error.page else "")
+                + ".",
+            )
+        )
+    if ext.records_complete != "complete":
+        ctx.flags.append(
+            s.Flag(
+                code=FLAG_INCOMPLETE_RECORD_LIST,
+                severity="blocking" if no_records else "review",
+                explanation=f"The extractor declares its record list {ext.records_complete}.",
+            )
+        )
+    if rejected_bundles:
+        ctx.flags.append(
+            s.Flag(
+                code=FLAG_EVIDENCE_BUNDLE_MISMATCH,
+                severity="review",
+                explanation="Evidence bundles for a different source or content hash were "
+                f"ignored: {', '.join(rejected_bundles)}.",
+            )
+        )
+    for rec in ext.records:
+        if rec.record_type == "bank_line":
+            continue
+        if _val(rec.payment_method) == "split":
+            ctx.flags.append(
+                s.Flag(
+                    code=FLAG_SPLIT_TENDER,
+                    severity="review",
+                    record_ids=[rec.record_id],
+                    fields=[_rp(rec, "payment_method")],
+                    explanation="Split tender is outside the one-to-one payment scope.",
+                )
+            )
+        if _val(rec.payment_state) == "partially_paid":
+            ctx.flags.append(
+                s.Flag(
+                    code=FLAG_PARTIAL_PAYMENT,
+                    severity="review",
+                    record_ids=[rec.record_id],
+                    fields=[_rp(rec, "payment_state")],
+                    explanation="Partial payment is outside the one-to-one payment scope.",
+                )
+            )
+
+
+def _looks_like_injection(text: str) -> bool:
+    return any(p.search(line) for line in text.splitlines() or [text] for p in _INJECTION_PATTERNS)
+
+
+def _injection_flag(ctx: _Ctx) -> None:
+    """Flag text that addresses an AI or gives instructions. Never acted on."""
+    refs = sorted(
+        ev.evidence_id for ev in ctx.evidence.values() if ev.text and _looks_like_injection(ev.text)
+    )
+    fields = []
+    for path, obs in s.iter_observations(ctx.extraction):
+        texts = [obs.raw_text] + ([obs.value] if isinstance(obs.value, str) else [])
+        if any(t and _looks_like_injection(t) for t in texts):
+            fields.append(path)
+    if refs or fields:
+        ctx.flags.append(
+            s.Flag(
+                code=FLAG_PROMPT_INJECTION,
+                severity="review",
+                fields=fields,
+                evidence_refs=refs,
+                explanation="The document contains text addressed to an automated reader or "
+                "giving instructions. It was not acted on.",
+            )
+        )
+
+
+# --------------------------------------------------------------------------- #
+# Entry point
+# --------------------------------------------------------------------------- #
+
+
+def verify(
+    extraction: s.ExtractionResult,
+    evidence_bundles: Sequence[s.EvidenceBundle],
+    *,
+    rules_version: str = RULES_VERSION,
+    batch_policy: BatchPolicy | None = None,
+) -> s.VerifiedDocument:
+    """Verify one extraction and route it under both policies."""
+    from intake_engine import route as routing  # route.py imports this module's constants
+
+    index, used, rejected, gaps = _build_index(extraction, evidence_bundles)
+    ctx = _Ctx(extraction, rules_version, batch_policy, index, gaps)
+    for path, obs in s.iter_observations(extraction):
+        ctx.support[path] = _assess_support(ctx, path, obs)
+
+    for rec in extraction.records:
+        if rec.record_type in ("receipt", "invoice"):
+            _sales_checks(ctx, rec)
+    if _bank_lines(ctx):
+        _bank_checks(ctx)
+    if not extraction.records:
+        _evidence_check(
+            ctx,
+            CHK_RECORDLESS_SCAN,
+            None,
+            lambda ind: _recordless_status(ctx, ind),
+            inputs=[],
+            pass_text="The evidence shows no amount that could be an in-scope transaction.",
+            fail_text="The verifier could not confirm that the source holds no transactions.",
+        )
+
+    verdicts = {path: _verdict(sup, ctx.derived.get(path)) for path, sup in ctx.support.items()}
+    for rec in extraction.records:
+        _required_flags(ctx, rec)
+    _support_flags(ctx, verdicts)
+    _document_flags(ctx, rejected)
+    _injection_flag(ctx)
+    for check in ctx.checks:
+        if check.status == "fail":
+            ctx.flags.append(
+                s.Flag(
+                    code=f"{FLAG_CHECK_FAILED}:{check.check_id}",
+                    severity="blocking",
+                    record_ids=[check.record_id] if check.record_id else [],
+                    fields=check.inputs,
+                    explanation=check.explanation,
+                )
+            )
+
+    unrouted = s.VerifiedDocument(
+        extraction=extraction,
+        evidence_bundle_ids=used,
+        rules_version=rules_version,
+        field_verdicts=verdicts,
+        checks=ctx.checks,
+        flags=ctx.flags,
+        assumptions=ctx.assumptions,
+    )
+    routings = [d for policy in routing.POLICIES for d in routing.route(unrouted, policy)]
+    return s.VerifiedDocument(**{**dict(unrouted), "routings": routings})

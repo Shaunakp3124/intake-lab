@@ -55,6 +55,8 @@ Specialize the packet for direct VLM, OCR-first, local/document parser, preproce
 
 ## 5. Contract and change management
 
+**Provisional status (owner directive, 2026-12-05, D046).** The contract and the evaluation protocol are versioned research infrastructure, not permanent specifications. Each stays fixed for the duration of one comparative experiment. Between experiments either may be revised when actual findings justify it. When scoring changes, the scorer gets a new version and every affected comparison is rerun. The rules below apply within an experiment.
+
 No changes to public interfaces without proposal + impact list + migration + owner approval. No edits to frozen labels/scoring thresholds in candidate branches. If a label is objectively wrong, evaluator documents the evidence, versions the correction and reruns all relevant candidates. Keep raw original labels. Dependency changes need reason, version/license check, installation test and approval if shared. Changes to fixed product boundaries or data policy are not ordinary implementation choices. Never silently improvise around a material ambiguity; propose options and safe default. Continue on unrelated tasks rather than blocking all progress. No sample names, amounts, dates or expected row counts in library code. Test cases may contain synthetic data. Keep API keys in local env; never echo them.
 
 ## 6. Mandatory end-of-task report
@@ -66,3 +68,18 @@ No changes to public interfaces without proposal + impact list + migration + own
 - Recommendation and alternative; what evidence would reverse it; any blockers or decisions needing owner approval.
 
 Before delivery, human reviews all material choices, executes a clean setup/replay, and can explain what each stage does, why it exists, what the results do not prove and how the chosen architecture serves the customer hypothesis.
+
+## 7. Operating policy: stopping conditions (owner directive, 2026-12-05, D047)
+
+Empirical progress takes priority over theoretical completeness. The purpose of the infrastructure is to find the best extraction architecture by running experiments.
+
+- **One review, one correction.** Each task gets one independent review and one targeted correction round by default. A further round needs a concrete, material reason, recorded in `DECISIONS.md`.
+- **No reviews of reviews.** Do not launch an agent only to check another agent's review. The coordinator inspects the change and reruns the tests and reproductions.
+- **Demonstrated versus hypothetical.** Reviewers label each finding as a demonstrated failure (with a reproduction) or a hypothetical concern.
+- **Blocking has a definition.** An issue blocks only if it materially prevents reliable initial experiments, corrupts financial data, invalidates benchmark comparisons, or introduces a genuine security risk. Hypothetical edge cases, generalization nobody needs yet, minor schema refinements and speculative future requirements do not block.
+- **One narrow fix for a blocker.** If a blocking defect remains after the correction round, make one narrowly scoped correction and test it. If that fails, report the blocker; do not start another open-ended delegation cycle.
+- **Backlog, not perfection.** Everything else is classified important or deferred and kept in the deferred-issues backlog in `TASKS.md`.
+- **Short documents.** Prefer a concise decision and an executable test to lengthy documentation.
+- **Parallelize** work that is genuinely independent.
+- **Run things.** Prefer actual execution and measured results to further planning. Report an inconclusive finding as inconclusive.
+- **Routine decisions belong to the coordinator.** Material contract changes, security concerns, spending and architecture selection still go to the owner, as do data-handling rules.

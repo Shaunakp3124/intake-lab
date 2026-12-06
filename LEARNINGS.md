@@ -126,3 +126,43 @@ Source: **R9** = Gemini (`gemini-4-hydrogen`), which built each case with the Py
 **L009. Reviewing by attack works on evaluation code too.** The scorer passed its own 16 tests and still had four ways to produce a flattering number. Each was found by constructing the gaming prediction, not by reading the code.
 
 **L010. Parallel work against a moving contract was cheap this time.** The evaluator built against the first draft while the contract changed twice. The merge needed two test edits. That held because the scorer imports only `intake_engine.schema` and the examples; it would not hold for an adapter.
+
+## 2026-12-05 — Re-check of the evaluator's revision (G0-06c) and the fix round (G0-06d)
+
+**Revision.** Codex revised the protocol and scorer against E-01 to E-09 (16-item brief). Merged at `1847a2e`; 40 evaluator tests, 167 in total. Codex flagged two of its own choices for the owner: a generic warning on a partial result leaves the missed rows counted as silent, and tied alignments are resolved against the candidate.
+
+**Re-check.** Gemini rebuilt each attack and ran it against the merged scorer. Its judgement: "Close, but fix two items before asking the owner to freeze."
+
+| Earlier finding | Verdict | What was observed |
+|---|---|---|
+| E-01 label schema drift | Partly closed | Label fields now derive from the contract; `split` accepted, `unknown` rejected, `payer` receipt-only. A lowercase currency code still validated in a label |
+| E-02 verifier evidence per arm | Closed (by reading) | Arm-matched default written as an owner decision |
+| E-03 `clean` undefined | Closed (by reading) | Routing table per record type. No rule exists in code yet; that is G1 |
+| E-04 reconciliation loopholes | Closed | System-confirmed link earns no credit and invalidates the run; three-record groups flagged; human-added record accepted |
+| E-05 absent fields, bank currency | Partly closed | Every slot must be labelled; scoped currency assumptions work. An eligible record could not carry an absent optional field marked material, contradicting the protocol text |
+| E-06 gaming | Partly closed | All four original exploits closed: bare exception route, partial result with a warning, ten duplicates, missing route. A new variant passes every gate (RC-2 below) |
+| E-07 ID swap | Closed | Identical output under swapped IDs; tie reported |
+| E-08 custody, quotas, spend | Closed (by reading) | |
+| E-09 margins, unavailable metrics | Closed (by reading) | |
+
+The reviewer also checked the alignment solver against brute force on 500 random cost matrices with no mismatch.
+
+New findings from the re-check:
+
+| ID | Finding | Handling |
+|---|---|---|
+| RC-1 | Protocol says to mark an absent optional field material when inventing a value would matter; the label schema rejects that on an eligible record and the scorer would call it unsafe | Sent to evaluator (G0-06d item 1) |
+| RC-2 | An arm that returns every *ineligible* document as a whole-source failure, and one eligible document clean, shows 0 wrong accepts, 0 silent omissions and 100% coverage while omitting 5 of 6 records. No gate bounds omitted records or false source failures | Sent to evaluator (item 2) with a proposed count-based gate. Owner decision |
+| RC-3 | Duplicating both endpoints of a link and proposing both pairs yields two "indeterminate" proposals and zero false ones, though at most one can be true | Sent to evaluator (item 3): charge the provable minimum; the target is not claimable while any proposal is indeterminate |
+| RC-4 | Labels accept ambiguity candidates that are distinct as strings but equal as values (`10.0`, `10.00`), which can then never score as correct | Sent to evaluator (item 4) |
+| RC-5 | By reading: a contradicting verdict on the statement currency is ignored; a clean route on an unexpected source is not counted as a wrong accepted source | Sent to evaluator (item 5) |
+| RC-6 | Protocol gaps: no routing rule for a valid source with no records; reconciliation breaches other than links are not attributed to documents; margin table ends at the proposed split sizes | Sent to evaluator (item 6) |
+| RC-7 | A second standard macOS account does not isolate the holdout from a development account that can elevate | Checked on this machine: the development account is in the `admin` group; `sudo -n true` fails with "a password is required". Isolation therefore rests on agents never receiving the administrator password. Added to the custody checklist (item 6) |
+
+**L011. A second adversarial pass after a revision is worth its cost.** The revision closed what was reported and the re-check still found a gate-passing exploit one step away from a closed one. Fixing the reported instance of a gaming pattern is not the same as bounding the pattern: the scorer now needs a count for every way a document can leave the automated path, not only the ways already tried.
+
+**L012. Safety counts alone reward refusal.** "Zero wrong accepts and zero silent omissions" can be met by loudly failing everything that is hard. Coverage on eligible records limits that only for eligible documents. Usefulness on documents that need review anyway has to be measured too.
+
+**Fix round (G0-06d).** Codex closed RC-1 to RC-6 in six commits with 16 new tests; merged at `a9d2cd2`, 183 tests in total. The coordinator read the diff and reran its own reproduction script: the eligible label with an absent material field now validates; lowercase currency and value-equal candidates now raise; the refuse-everything scenario reports `false_source_failures 3/3` beside `silent_omissions 0/5`. Duplicate link endpoints now yield one false and one indeterminate proposal, and any indeterminate proposal makes the run acceptance-invalid. By owner directive there is no further review round; the three rules the fix introduced (false-source-failure limit, clean routing of a valid recordless source, batch-wide charge for worksheet breaches) are coordinator defaults D049–D051.
+
+**L013. The review loop needed a stopping rule from outside it.** Each round found real defects, and each fix opened a neighbouring question. Two contract rounds and three evaluator rounds ran before one document was processed. The owner set the rule: one review, one correction, a definition of "blocking", and a backlog for the rest (AGENTS.md §7).

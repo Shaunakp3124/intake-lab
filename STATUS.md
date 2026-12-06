@@ -4,7 +4,7 @@ Maintained by the coordinator. Updated at the end of every coordinator session. 
 
 ## Current gate
 
-**G0 — foundation. Not started.** Waiting on owner approval of the G0 plan (see "Awaiting owner" below). No code, schema, fixtures, experiments or application inference exist. No architecture has been selected.
+**G0 — foundation. Work complete; stopped at the G0 checkpoint, waiting for the owner's approval to tag and open G1.** Contract v0.1.0-rc2 and evaluation protocol v0.1.0-rc2 exist as freeze candidates. Neither is frozen or tagged. There is no synthetic benchmark yet, no extraction adapter, no verifier, and no application inference has been run. No architecture has been selected. Spend: $0.00.
 
 ## Session log
 
@@ -20,14 +20,55 @@ Maintained by the coordinator. Updated at the end of every coordinator session. 
 | Critical review of SPEC.md and AGENTS.md | ChatGPT (Codex driver) / `gpt-6.2-sol`, reasoning high | worktree | `t3/spec-agents-critical-review` | Completed. 6 blocking, 4 important, 1 minor finding. No files written. |
 | Experiment-methodology proposals, OCR vs VLM | Antigravity / `gemini-4-hydrogen`, thought level high | worktree | `t3/ocr-vs-vlm-experiment-methodology` | Completed. 6 ranked proposals plus a draft E01-vs-E02 protocol. No files written. |
 
+### 2026-12-05 — G0 foundation up to the freeze checkpoint (coordinator: Claude Fable 5.2 in T3 Code)
+
+What exists on `main` (local only, no remote):
+
+| Area | Files | Author |
+|---|---|---|
+| Environment | `pyproject.toml`, `requirements.lock` (16 hashed packages), `scripts/bootstrap.sh`, `.env.example` (names only) | Coordinator |
+| Contract v0.1.0-rc2 | `intake_engine/schema.py`, `intake_engine/extract.py` (adapter interface draft), `intake_engine/cli.py`, `contracts/v0.1/schema/` (6 JSON Schemas), `contracts/v0.1/examples/` (12 payloads) | Coordinator |
+| Contract tests | `tests/test_contract.py`, `tests/contract_examples.py` | Coordinator |
+| Evaluation | `eval/protocol.md`, `eval/labels.py`, `eval/alignment.py`, `eval/metrics.py`, `eval/reconciliation.py`, `eval/score.py` | Evaluator (Codex) |
+| Evaluation tests | `tests/eval/test_score.py`, `tests/eval/fixtures/` (5 hand-written label files) | Evaluator (Codex); two tests adapted by the coordinator at merge |
+| Registry | `experiments/registry.yaml` (E00–E09, arms A/B/C, cap $10.00, spent $0.00, paid inference disabled) | Coordinator |
+
+Test results observed at `a9d2cd2`:
+
+| Command | Where | Result |
+|---|---|---|
+| `.venv/bin/python -m pytest` | main checkout | 183 passed |
+| `.venv/bin/python -m pytest tests/test_contract.py` | main checkout | 127 passed |
+| `.venv/bin/python -m pytest tests/eval` | main checkout | 56 passed |
+| `./scripts/bootstrap.sh` then `.venv/bin/python -m pytest` | clean clone of `main` | bootstrap exit 0; 183 passed |
+| `.venv/bin/ruff check .` and `.venv/bin/ruff format --check .` | main checkout | clean |
+| `.venv/bin/python scripts/export_contracts.py` then `git status --short` | main checkout | no change: checked-in schemas and examples match the code |
+| `intake validate extraction_result contracts/v0.1/examples/extraction_result.bank_three_lines.json` | clean clone | OK, exit 0 |
+
+These tests exercise the contract and the scorer on hand-written synthetic payloads. They say nothing about extraction accuracy; no extractor exists.
+
+Delegated runs:
+
+| Task | Provider / model | Branch | Outcome |
+|---|---|---|---|
+| G0-05 contract review | Antigravity / `gemini-4-hydrogen` | read-only worktree | Completed. "Not safe to freeze"; 12 findings. Contract revised to rc1 |
+| G0-04 evaluator | ChatGPT (Codex driver) / `gpt-6.2-sol` | `t3/g0-04-eval-protocol-scorer` | **Failed.** Provider returned `400 Bad Request` before any file was written |
+| G0-04 evaluator, restarted | same | `t3/g0-04-eval-protocol-scorer-1` | Completed. Protocol, label schema, scorer, 16 tests. Merged `24b2a29` |
+| G0-06a evaluator review | Antigravity / `gemini-4-hydrogen` | read-only worktree | Completed. "Not safe to freeze as-is"; 9 findings |
+| G0-06b evaluator revision | ChatGPT (Codex driver) / `gpt-6.2-sol` | `t3/g0-06b-eval-protocol-revision` | Completed. 16-item brief; 40 tests. Merged `1847a2e` |
+| G0-06c re-check of the revision | Antigravity / `gemini-4-hydrogen` | read-only worktree | Completed. 6 of 9 earlier findings closed, 3 partly closed; 3 new important and 3 minor findings (RC-1 to RC-7 in `LEARNINGS.md`). "Close, but fix two items before asking the owner to freeze" |
+| G0-06d fix round | ChatGPT (Codex driver) / `gpt-6.2-sol` | `t3/g0-06d-eval-fix-round` | Completed. Six items, six commits, 16 new tests. Merged `a9d2cd2`. Coordinator read the diff and reran its own reproduction script: the label defects now raise, and the refuse-everything scenario reports 3 of 3 false source failures. No further review round (D047) |
+
+Every merged branch was checked to touch only its allowed paths. `SPEC.md`, `AGENTS.md`, `START_HERE.md`, `CLAUDE.md` and `experiments/EXPERIMENT_TEMPLATE.md` are unchanged since the first commit.
+
 ## Environment (verified 2026-12-05)
 
 | Item | Finding |
 |---|---|
-| Repo | Local checkout `intake-lab`, branch `main`, one commit `5328984`, **no Git remote configured** |
+| Repo | Local checkout `intake-lab`, branch `main`, **no Git remote configured**. Nothing pushed |
 | Machine | Apple M4, 10 cores, 24 GB RAM, about 124 GB free disk, macOS (Darwin 24.6) |
-| Python | System `python3` is 3.9.6 (Command Line Tools) with pydantic 2.11.7, pytest 8.4.1, numpy 1.26.4, pandas 2.2.0, Pillow 11.3.0, httpx 0.27.0 in the user site. Homebrew `python3.12` is 3.12.15 with `venv` but no third-party packages. |
-| Not installed | `uv`, `ruff`, `mypy`, Tesseract, RapidOCR, PyMuPDF, pdfplumber, pypdf, RapidFuzz, Docling, torch, Ollama, any model-provider SDK (openai, anthropic, google-genai) |
+| Python | Project uses Homebrew `python3.12` (3.12.15) in `.venv`, installed from `requirements.lock` with hash checking: pydantic 2.14.4, pytest 8.4.2, ruff 0.17.6, jsonschema 4.26.0. System `python3` (3.9.6) is not used. |
+| Not installed | Any OCR engine (Tesseract, RapidOCR), PDF libraries beyond Poppler, RapidFuzz, Docling, torch, Ollama, any model-provider SDK. The generator's proposed dependencies (ReportLab, Pillow, pypdfium2) are not installed and await approval (D042) |
 | Installed helpers | Homebrew, Poppler (`pdftoppm` 25.06.0), Docker 29.3.1 (daemon running), Node/npm, `gh` |
 | Secrets | No model-provider API keys in the shell environment. No `.env` file. |
 | T3 delegation | Native `delegate_task` works, including cross-provider children and `isolation: "worktree"`. Worktrees land in `~/.t3/worktrees/intake-lab/<id>` on auto-named `t3/<slug>` branches at the parent commit. |
@@ -36,13 +77,16 @@ Maintained by the coordinator. Updated at the end of every coordinator session. 
 
 ## Known limitations
 
-1. **No read isolation.** Every delegated agent runs as the same macOS user with full file access. Worktrees separate edits, not reads. A sealed holdout cannot live anywhere this user account can read. See D011.
-2. **"Read-only" is by instruction.** Delegated children inherit full-access mode. Compliance was checked after the fact with `git status`, which cannot show reads or network calls.
-3. **Uncommitted coordinator edits are invisible to worktree children.** A child's worktree starts from the parent commit. Shared files must be committed before delegation.
-4. **Application inference is not provisioned.** The connected subscriptions drive coding agents. Running E00 or any other extraction trial needs a model API key and an approved budget, or a local model. Neither exists yet.
+1. **No read isolation.** Every delegated agent runs as the same macOS user with full file access. Worktrees separate edits, not reads. A sealed holdout cannot live anywhere this account can read (D011, D041).
+2. **"Read-only" is by instruction.** Delegated children inherit full-access mode. Compliance is checked afterwards with `git status` and the branch diff, which cannot show reads or network calls.
+3. **Uncommitted coordinator edits are invisible to worktree children.** Shared files are committed before delegation.
+4. **Application inference is not provisioned.** No API key exists. No paid call has been made.
 5. **No private remote.** SPEC §11 lists "private repo" as a G0 exit condition. Nothing has been pushed, by instruction.
-6. **No data.** There are no fixtures, labels or manifests, synthetic or otherwise.
+6. **No benchmark data.** The only fixtures are five hand-written label files and twelve example payloads with invented hashes and no page images. The generator is designed in `eval/protocol.md` and not built.
+7. **Much of the protocol is not automated.** The scorer covers top-level fields, record presence, routing and worksheet structure. Its report lists 20 metric groups as unavailable, including line items, evidence grounding, check correctness and the failure taxonomy (D044).
+8. **The adapter interface is a draft.** `intake_engine/extract.py` has never been implemented against.
+9. **The G0-06d fixes were verified by the coordinator, not by a second adversarial pass**, by owner directive (D047).
 
 ## Awaiting owner
 
-Approval or amendment of proposed decisions D007–D015 in `DECISIONS.md`, and answers to the owner questions at the end of `TASKS.md`. G0 work starts only after that.
+Approval of the G0 checkpoint and answers to the owner questions in the checkpoint report (marked "Owner question" in `DECISIONS.md`). Then the G1 plan in `TASKS.md` §8 starts. Operating policy: AGENTS.md §7 (D047).

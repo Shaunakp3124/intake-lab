@@ -69,3 +69,80 @@ Human approval: project owner, 2026-12-05, in the coordinator thread. D007–D01
 | D008 | Identity is split five ways: content hash, source ID, run ID, record ID, record revision. Record IDs are not assumed stable across runs | Proposed |
 | D010 | Label schema fields (`origin`, `transformation`, `parent_fixture_id`); three-layer failure taxonomy | Proposed |
 | D011 | Holdout uses template families the development pool never sees | Proposed |
+
+## 2026-12-05 — Owner directive: operating policy and provisional contracts
+
+Human approval: project owner, 2026-12-05, in the coordinator thread.
+
+| ID | Decision | Status |
+|---|---|---|
+| D046 | The G0 contract and evaluation protocol are provisional, versioned research infrastructure. Each is fixed within one comparative experiment and may be revised between experiments when findings justify it. A scoring change means a new scorer version and a rerun of affected comparisons | Accepted |
+| D047 | Stopping conditions (AGENTS.md §7): one independent review and one targeted correction round per task by default; no reviews of reviews; findings labelled demonstrated or hypothetical; an issue blocks only if it prevents reliable initial experiments, corrupts financial data, invalidates benchmark comparisons or creates a genuine security risk; everything else goes to a deferred backlog; routine decisions are the coordinator's | Accepted |
+| D048 | Next milestone: an actual document through a working extraction pipeline. Order after G0: small synthetic smoke set; direct VLM baseline; OCR-first path; image-plus-OCR path; first comparison with the existing scorer; inspection of actual failures. Expand the benchmark afterwards. No paid inference without authorization | Accepted |
+
+## 2026-12-05 — Contract and protocol defaults at the G0 checkpoint
+
+Under D047 routine decisions are the coordinator's. Rows marked **Default** are adopted provisionally and stay fixed within an experiment (D046); the owner can overrule any of them. Rows marked **Owner question** are in the checkpoint report. Nothing is tagged until the owner approves the checkpoint. Sources: `intake_engine/schema.py` (contract v0.1.0-rc2), `eval/protocol.md` (protocol v0.1.0-rc2 draft, section "Decisions for the owner"), and the review logs in `LEARNINGS.md`.
+
+### Contract v0.1.0-rc2 — provisions that go beyond D008 as the owner approved it
+
+| ID | Proposal | Alternative or consequence | Status |
+|---|---|---|---|
+| D023 | Freeze `intake_engine/schema.py` at rc2 as contract v0.1.0. Six top-level payloads: source document, evidence bundle, extraction result, verified document, reconciliation result, review state | Any later change follows AGENTS.md §5 and needs owner approval | Owner question 1 |
+| D024 | The verified document embeds the extraction result unchanged and adds verdicts keyed by field path. The verifier never rewrites what the extractor said | A corrected copy of the record would lose what the extractor actually returned | Default |
+| D025 | Each field is an observation with status `read`, `unreadable`, `absent` or `unknown`. Text that is readable but ambiguous keeps its raw text and candidate values and carries no chosen value | Forcing a value hides the ambiguity from review | Default |
+| D026 | Every extraction result must state whether its record list is `complete`, `partial` or `unknown` | Without it a partial result looks the same as a complete one | Default |
+| D027 | Assumptions the verifier applies (currency, date order, account scope) are typed, name their authority (`batch_policy`, `document_context`, `owner_instruction`) and list the records and fields they cover | Free-text assumptions cannot be scored or audited | Default |
+| D028 | The worksheet is rejected by the contract itself when a record is missing from it, appears twice, or shares a row with another record without a confirmed link. A confirmed link is rejected unless the latest applied event for it is a human confirmation | Enforces D009 in the data, not only in the scorer | Default |
+| D029 | A reviewer can add a record the system missed. Corrections, approvals and link decisions name the record revision they expect; a stale one is rejected and kept in the log | Extends D008's revision history | Default |
+| D030 | Account identifiers are stored masked: a value with five or more consecutive digits is rejected; card numbers keep the last four digits only | Security provision; full account numbers never enter the pipeline's records | Default |
+| D031 | `email_receipt` stays in the document-type list, as in SPEC §4.2. The reviewer proposed removing it because an email receipt is a receipt delivered by email | Removing it changes SPEC §4.2 and the benchmark strata | Default: keep it. Deferred |
+| D032 | Accepted limits of v0.1: split tender is recorded as `split` without per-method amounts; one statement covers one account; a reviewer cannot correct the document type; coordinates are not mapped between an image and its derived variants | Each becomes a contract change request if experiments show it matters | Default |
+| D033 | Four evaluator requests are not adopted in v0.1: source occurrence locators for same-value rows; revision-pinned derivation inputs; per-attempt telemetry in the document contract; routing completeness per policy in the contract. The evaluator accepted each with a stated workaround (`eval/protocol.md`, "Contract gaps") | Revisit the first if alignment ties appear in real runs | Default |
+
+### Evaluation protocol v0.1.0-rc2 — the evaluator's eleven decisions, plus one
+
+| ID | Proposal | Alternative or consequence | Status |
+|---|---|---|---|
+| D034 | **Verifier evidence per arm.** In the primary comparison the verifier sees only evidence produced inside that arm's pipeline. Arm A therefore has zero review-free coverage under `strict_anchor` by rule, and every report says "by rule" [L005] | Give arm A a separately produced OCR bundle at verification time, preregistered as a separate later condition | Default |
+| D035 | **Routing rules for G1.** Freeze the per-record-type conditions for `clean` in the protocol's routing table. The two policies differ only in the independent-evidence requirement | A different check needs a new rule version before any run | Default |
+| D036 | **Currency and attribution.** A bank line with no printed currency is eligible when the statement header or an owner-declared batch policy supplies one and the verifier applies it as a scoped typed assumption. Sales records need observed currency. Unknown account ownership blocks posting, not source approval | Extending assumed currency to sales, or requiring known ownership for approval, changes eligibility and quotas | Default |
+| D037 | **Omissions.** A missed record counts as surfaced only when the source returns zero records, a typed error, a `partial` or `unknown` completeness claim and a document-level `exception` route. Records missing from a partially extracted source count as silent, even with a warning | Credit for a partial failure would need a notice that names what is missing, and a revised scorer | Default |
+| D038 | **D016 acceptance rule.** Require zero wrong-accepted records and sources, zero silent omissions, zero rows suppressed without confirmation and zero system-created confirmations. Also target zero false `proposed` links, with proposal recall reported beside it [L008] | Gate only on the D009 invariants and report false proposals and recall as diagnostics | Default |
+| D039 | **Margins and coverage.** Safety outcomes have zero tolerance in every split. Coverage discordance between two arms: 0 documents when 1–9 documents are eligible, 1 when 10 or more, 2 for a holdout of 16–18. Both arms need at least 50% safe automation coverage and at least 10 eligible records across 5 documents | Different counts must be frozen before results exist | Default |
+| D040 | **Benchmark (expansion target).** Per the owner's 2026-12-05 directive the first experiments use a small development-only smoke set; this design is what the benchmark grows into. 60 primary documents: 12 clean receipts, 10 degraded receipt photographs, 10 invoices, 8 bank statements, 6 email receipts, 14 ambiguous or adversarial. Split 30 development, 12 calibration, 18 sealed holdout, with minimum quotas for eligible and ineligible records, multi-page documents, no-record documents, invalid sources and link batches with a decoy. The owner hand-checks every critical case and two ordinary documents per modality and split | A different size or audit capacity needs a new quota table | Default |
+| D041 | **Holdout custody.** A second standard macOS account on this machine holds the holdout seed, private template pack, labels and source files, and runs the frozen candidate and scorer at G5. Only aggregate counts return | A separate owner machine if account isolation fails; otherwise encrypt, defer G5 and report the holdout run as pending | Owner question 3 |
+| D042 | **Generator dependencies.** Python standard library, ReportLab (native PDFs), Pillow (raster edits), pypdfium2 (rasterisation), pinned with fonts after a licence check | A different toolchain means rechecking rendering and reproducibility | Default |
+| D043 | **Paid trial plan (no spend until separately approved).** Owner-provisioned key with a provider-side hard limit. Allocation of the $10 cap: $4 development including a 2–3 document cost pilot, $2 calibration, $2 repeats, $2 reserve. No silent provider fallback, no hidden retries, no unattended loops | Reallocation or a different repeat count updates the run plan before any call | Owner question 2 |
+| D044 | **Metric scope.** The scorer automates top-level field, record, routing and worksheet-structure metrics. Line items, adjustments, evidence grounding, check correctness, failure taxonomy and workflow metrics are named audits with defined denominators, listed as unavailable in every report until built | Narrow the acceptance claim if an audit cannot be done | Default |
+| D045 | **Alignment ties.** When two predicted records could match the same labels equally well, the scorer picks the assignment least favourable to the candidate. A proposed link touching such a record earns no credit and is reported as indeterminate until adjudicated | Occurrence locators in the contract (see D033) would remove most ties | Default |
+
+### Rules introduced by the G0-06d fix round
+
+| ID | Default | Alternative | Status |
+|---|---|---|---|
+| D049 | **False source failures.** A whole-source failure on a document that was not built to fail is counted per arm, including timeouts. Limit per split: 0 when fewer than 10 such documents, 1 for 10 or more, 2 for a holdout of 16–18; the same counts bound paired discordance [RC-2, L012] | Report the count without a limit | Default |
+| D050 | **Valid source with no records.** May be routed clean only after the verifier has checked the whole document for transactions; `strict_anchor` also needs independent evidence for every page | Always send to review | Default |
+| D051 | **Worksheet breaches.** A structural accounting or suppression breach is charged to every document in the batch | Charge only the implicated documents when traceable | Default |
+
+### Carried forward
+
+The five provisions under "Not yet owner-confirmed" above are adopted as defaults under D047. D011's "template families the development pool never sees" is implemented by D040 and D041.
+
+### Owner actions these proposals imply
+
+| Action | Needed before |
+|---|---|
+| Create the second macOS account and confirm the development account cannot read its private directory (D041). This account is an administrator; `sudo` needs a password agents do not have, so agents must never be given it | Holdout generation (deferred, see owner question 3) |
+| Look over the labels of the smoke set, about 10 documents (D040) | First scored run |
+| Provision an OpenRouter key with a hard limit and approve the first paid call (D017, D043) | E00/E01 live runs in G1 |
+| Decide on a private remote. SPEC §11 lists "private repo" as a G0 exit condition; the standing instruction is not to create a remote yet | G0 exit (task G0-11) |
+
+### Owner questions at the G0 checkpoint
+
+| # | Question | Coordinator's recommendation |
+|---|---|---|
+| 1 | Approve contract v0.1 and protocol v0.1 as provisional (D023, D046), tag them and open G1? | Yes |
+| 2 | Paid inference (D017, D043): provision a hard-limited OpenRouter key and authorize a first pilot once the adapters pass replay tests? Any model preference? | Yes; pilot capped at $1 of the $10; coordinator proposes the model from the live catalogue for approval before the first call |
+| 3 | Sealed holdout (D041): build it now or after the smoke comparison? | After. Until then every result is labelled development-only |
+| 4 | Private remote: allow a private GitHub repository now, or stay local-only and waive that G0 exit condition? | Allow a private remote, or keep a local backup; all work is on one disk |

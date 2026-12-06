@@ -1,6 +1,6 @@
 # TASKS.md — roster, operating rules and task board
 
-Maintained by the coordinator. **Everything in this file is a proposal until the owner approves D007–D015 in `DECISIONS.md`.** Status values: `proposed`, `ready`, `running`, `in review`, `done`, `blocked`.
+Maintained by the coordinator. The roster and rules in sections 1–4 were approved by the owner on 2026-12-05 (D007, with the amendment that every competing adapter gets an independent cross-provider review). Section 5 is superseded by `intake_engine/schema.py`. Status values: `proposed`, `ready`, `running`, `in review`, `done`, `blocked`.
 
 ## 1. Roster
 
@@ -56,6 +56,8 @@ Concurrency cap: three delegated workers at once.
 
 ## 5. Proposed canonical data contract (v0.1 draft shape)
 
+**Kept as the original proposal. The current text is contract v0.1.0-rc2 in `intake_engine/schema.py`, with exported JSON Schema and examples in `contracts/v0.1/`.**
+
 Five layers, each written by exactly one party. Detail is for task G0-03; reasons are in `LEARNINGS.md` F01–F07.
 
 | Layer | Written by | Contents |
@@ -76,28 +78,59 @@ Cross-cutting rules:
 
 ## 6. G0 sequence
 
-| ID | Task | Owner | Depends on | Output | Status |
-|---|---|---|---|---|---|
-| G0-00 | Owner approves or amends D007–D015 and answers Q1–Q6 | Owner | — | Decisions recorded | **blocked on owner** |
-| G0-01 | Commit shared memory files; checkpoint | R0 | G0-00 | Base commit for all worktrees | proposed |
-| G0-02 | Python 3.12 virtualenv, `pyproject.toml`, lockfile, `.env.example`, `ruff` and `pytest` config. Small compatibility test of pinned versions. | R0 | G0-01, D014 | `pytest` runs on an empty package | proposed |
-| G0-03 | Contract v0.1 draft: `intake_engine/schema.py`, exported JSON Schema, synthetic payloads per layer, contract tests | R0 | G0-02, D008, D009 | Schema smoke test passes | proposed |
-| G0-04 | Evaluation protocol v0.1: `eval/protocol.md`, label schema, metric denominators, failure taxonomy, split rules, scorer skeleton with penalty tests | R1 (worktree) | G0-03 draft, D010, D012 | Scorer tests pass on synthetic predictions | proposed |
-| G0-05 | Adversarial review of contract v0.1: can it express a fixed list of hard synthetic cases without losing information? | R9 (read-only) | G0-03 draft | Findings report | proposed |
-| G0-06 | Revise contract and protocol from G0-04 and G0-05; cross-check that every metric is computable from the contract | R0 with R1 | G0-04, G0-05 | Freeze proposal | proposed |
-| G0-07 | Owner approves contract v0.1 and protocol v0.1; tag | Owner, R0 | G0-06 | Tag `contract-v0.1` | proposed |
-| G0-08 | Dev-pool synthetic fixture generator design and a first handful of fixtures; manifest example | R1 (worktree) | G0-07, D011 | `eval/synthetic/` plus manifest | proposed |
-| G0-09 | Holdout custody set up by the owner | Owner | D011 | Holdout exists somewhere agents cannot read | proposed |
-| G0-10 | CLI scaffold (`intake validate`, `intake schema`), experiment registry, G1 work packets | R0 | G0-07 | Runnable CLI smoke test | proposed |
-| G0-11 | G0 exit review against SPEC §11; tag `g0` | R0, owner | all above | Gate report | proposed |
+State at the contract and protocol freeze checkpoint, 2026-12-05. Branch names are T3's auto-generated ones.
 
-G0-04 and G0-05 run in parallel (two workers). G0-08 and G0-10 run in parallel. Nothing in G0 calls a model for application inference.
+| ID | Task | Owner | Output | Status |
+|---|---|---|---|---|
+| G0-00 | Owner decisions on D007–D015 and Q1–Q6 | Owner | D007–D022 in `DECISIONS.md` | done |
+| G0-01 | Commit shared memory files | R0 | `34a8d4b` | done |
+| G0-02 | Python 3.12 virtualenv, `pyproject.toml`, hashed lockfile, `scripts/bootstrap.sh`, `ruff` and `pytest` config | R0 | `0061f56`. Bootstrap and full test run repeated in a clean clone | done |
+| G0-03 | Contract draft: `intake_engine/schema.py`, exported JSON Schema, 12 synthetic example payloads, contract tests | R0 | Draft `0061f56`, rc1 `05a045c`, rc2 `9ad07cf`. 127 contract tests | done; awaiting freeze (G0-07) |
+| G0-04 | Evaluation protocol, label schema, scorer and scorer tests | R1, branch `t3/g0-04-eval-protocol-scorer-1` | Merged `24b2a29`. First run failed with a provider error and was restarted | done |
+| G0-05 | Adversarial review of the contract draft | R9, read-only | 12 findings (R9-01 to R9-12), "not safe to freeze". Most fixed in rc1; the exceptions and reasons are in `LEARNINGS.md` | done |
+| G0-06a | Independent review of the protocol and scorer | R9, read-only | 9 findings (E-01 to E-09), "not safe to freeze as-is" | done |
+| G0-06b | Revision of the protocol and scorer against G0-06a | R1, branch `t3/g0-06b-eval-protocol-revision` | Merged `1847a2e`. 40 evaluator tests | done |
+| G0-06c | Independent re-check of the G0-06b revision | R9, read-only | 6 of 9 earlier findings closed, 3 partly; RC-1 to RC-7 new | done |
+| G0-06d | One targeted correction round for RC-1 to RC-7 | R1, branch `t3/g0-06d-eval-fix-round` | Merged `a9d2cd2`. 56 evaluator tests, 183 in total. Coordinator reran its reproductions | done |
+| G0-07 | Owner approves the checkpoint; coordinator tags `contract-v0.1`, `protocol-v0.1` and `g0` | Owner, R0 | Provisional freeze (D046) | **waiting for owner — this checkpoint** |
+| G0-08 to G0-11 | Replaced by the G1 plan in section 8 (owner directive D048). The 60-document generator, the sealed holdout and the private remote move to the backlog or to owner questions | — | — | superseded |
+
+Nothing in G0 has called a model for application inference. Spend to date: $0.00.
 
 ## 7. Questions only the owner can answer
 
-- **Q1. Data clearance.** Are any real case documents cleared for cloud model APIs, or is every cloud test synthetic-only? The default assumed here is synthetic-only.
-- **Q2. Risk and usefulness thresholds.** What is the smallest review-free coverage worth having, and how many material silent errors on the acceptance suite are tolerable (the spec's example gate is zero)? How large a difference between two candidates is "practically similar"?
-- **Q3. Application inference.** Which provider and which budget cap for E00–E02: OpenRouter, a direct provider API key, or local models only?
-- **Q4. Link scenarios.** Which payment and link cases must the prototype support, and which may it send to review (split payments, refunds, partial payments)?
-- **Q5. Benchmark size and your time.** Roughly 50–60 synthetic documents is the proposed target (30–40 dev/calibration, 15–20 holdout). Label review is your time. Is that realistic?
-- **Q6. Evidence in the reviewer UI.** Is page plus quoted snippet acceptable, or is a highlighted region on the page required?
+Q1–Q6 from the kickoff were answered on 2026-12-05 (D016–D021). The current owner questions are in the G0 checkpoint report and marked "Owner question" in `DECISIONS.md`.
+
+## 8. G1 plan: first document through a working pipeline (D048)
+
+Starts when the owner approves the G0 checkpoint. One review and one correction round per task (AGENTS.md §7). No paid call until the owner authorizes it.
+
+| ID | Task | Owner | Depends on | Done when |
+|---|---|---|---|---|
+| G1-01 | Smoke dataset: about 10 synthetic documents (receipts, an invoice, a bank statement excerpt, one degraded photo, one ambiguous case) rendered to PDF and PNG with generated labels. Development only | R1 (Codex), worktree | checkpoint approval | Labels load in `eval.labels`; coordinator opens every rendered page |
+| G1-02 | Ingest and model client: page rendering to `SourceDocument`, representation store, OpenRouter client with spend ledger, hard stop at the cap, record and replay cache, no hidden retries | R0 | checkpoint approval | Tests pass against a fake transport; a replay run makes zero network calls |
+| G1-03 | OCR evidence producer: one local OCR engine producing an `EvidenceBundle` of text spans with boxes | R0 | G1-02 | Bundle validates; spans visible on a rendered overlay |
+| G1-04 | Three adapters from one prompt intent: A images, B OCR text and spans, C both | R2/R3 (Claude Sonnet 5.5), worktree; reviewed by another provider | G1-02, G1-03 | Each returns a valid `ExtractionResult` from a recorded or fake response |
+| G1-05 | Run harness: document × arm → raw response, `ExtractionResult`, pass-through `VerifiedDocument`, score report | R0 | G1-04 | `intake run --replay` reproduces a stored run |
+| G1-06 | **Paid pilot (needs owner authorization and key):** 3 documents × 3 arms, then the full smoke set | R0 | G1-01, G1-05, owner | Actual cost recorded; outputs scored |
+| G1-07 | Read the failures; write the first experiment report; propose what to change | R0, R1 scores | G1-06 | Report with counts and example failures |
+
+G1-01, G1-02 and G1-03 are independent and run in parallel. The verifier and reconciler (R5/R6) start after G1-07 shows what the extractors actually return.
+
+## 9. Deferred-issues backlog
+
+Not blocking G1 under the definition in AGENTS.md §7. Revisit when an experiment shows the issue matters.
+
+| Item | Class | Trigger to revisit |
+|---|---|---|
+| Routing-dependent metrics (wrong accepted, safe coverage) need a verifier; none exists | Important | After G1-07; R5 builds `verify.py` and `route.py` |
+| Scorer does not score line items, adjustments, evidence grounding, check correctness or failure layers (20 metric groups reported as unavailable) | Important | When first results show which of them decide between arms |
+| Sealed holdout and its custody (D041) | Important | Before any claim beyond development results |
+| Full 60-document benchmark and quotas (D040) | Important | After the smoke comparison |
+| No private remote; all work is on one disk | Important | Owner question |
+| Adapter interface in `extract.py` has never been implemented against | Important | G1-04 will exercise it; change it then if needed |
+| Tied alignments and indeterminate link proposals need human adjudication | Deferred | If ties appear in real runs; then consider occurrence locators (D033) |
+| Split tender amounts per method; statements covering several accounts; correcting the document type; coordinate mapping for derived images (D032) | Deferred | A real document needs one |
+| `email_receipt` as a separate document type (D031) | Deferred | Benchmark expansion |
+| Per-attempt telemetry and routing completeness in the contract (D033) | Deferred | Harness run log covers them |
+| Margin table for splits larger than 30/12/18; p95 latency; E09 review study | Deferred | Benchmark expansion or memo |

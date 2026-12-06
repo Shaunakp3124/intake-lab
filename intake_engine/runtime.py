@@ -48,7 +48,8 @@ class ModelRequest:
     json_schema: dict | None = None
     """JSON Schema the response must satisfy (strict structured output) or None."""
     schema_name: str = "extraction"
-    temperature: float = 0.0
+    temperature: float | None = 0.0
+    """None means the parameter is not sent (some models do not accept one)."""
     max_output_tokens: int = 4000
     seed: int | None = None
     timeout_s: float = 120.0

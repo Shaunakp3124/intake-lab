@@ -24,3 +24,6 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+# Spend ledger working files
+experiments/ledger.jsonl.lock
+experiments/ledger.jsonl.pending

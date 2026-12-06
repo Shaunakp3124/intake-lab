@@ -53,7 +53,7 @@ _REFUSAL_FINISH = {"content_filter", "refusal", "refused", "safety"}
 
 @dataclass(frozen=True)
 class GenerationSettings:
-    temperature: float = 0.0
+    temperature: float | None = 0.0
     max_output_tokens: int = 4000
     seed: int | None = None
     timeout_s: float = 120.0

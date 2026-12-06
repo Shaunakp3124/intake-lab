@@ -357,11 +357,12 @@ def build_request_body(
             {"role": "system", "content": request.system},
             {"role": "user", "content": content},
         ],
-        "temperature": request.temperature,
         # ``max_tokens`` rather than ``max_completion_tokens``: far more endpoints declare
         # it, and ``require_parameters`` excludes those that do not declare what is sent.
         "max_tokens": request.max_output_tokens,
     }
+    if request.temperature is not None:
+        body["temperature"] = request.temperature
     if request.seed is not None:
         body["seed"] = request.seed
     if request.json_schema is not None:

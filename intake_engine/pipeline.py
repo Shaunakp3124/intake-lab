@@ -1,0 +1,211 @@
+"""One document through the whole path: ingest, perceive, extract, verify.
+
+Owned by the coordinator. An "arm" names an input configuration:
+
+    A  page images only                         (direct multimodal)
+    B  OCR text and spans only                  (OCR, then the same model)
+    C  page images plus the same OCR spans      (hybrid)
+    N  native text where the file has it, OCR otherwise, no images
+    H  page images plus native-or-OCR spans
+
+Every arm uses the same instructions, schema, model and settings. Only the
+inputs differ. Nothing here retries a model call.
+"""
+
+import hashlib
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+from intake_engine import schema as s
+from intake_engine.backends import (
+    DirectAdapter,
+    GenerationSettings,
+    HybridAdapter,
+    OcrSemanticAdapter,
+)
+from intake_engine.evidence import NativeTextProducer, TesseractProducer
+from intake_engine.extract import RunContext
+from intake_engine.ingest import IngestError, ingest_bytes
+from intake_engine.runtime import ModelClient
+from intake_engine.store import LocalStore
+
+PIPELINE_VERSION = "0.1.0"
+
+EvidenceMode = Literal["none", "ocr", "native_first"]
+
+
+@dataclass(frozen=True)
+class ArmSpec:
+    adapter: type
+    evidence: EvidenceMode
+
+
+ARMS: dict[str, ArmSpec] = {
+    "A": ArmSpec(DirectAdapter, "none"),
+    "B": ArmSpec(OcrSemanticAdapter, "ocr"),
+    "C": ArmSpec(HybridAdapter, "ocr"),
+    "N": ArmSpec(OcrSemanticAdapter, "native_first"),
+    "H": ArmSpec(HybridAdapter, "native_first"),
+}
+
+
+@dataclass(frozen=True)
+class PipelineConfig:
+    arm: str
+    model: str
+    settings: GenerationSettings = field(default_factory=GenerationSettings)
+    mode: Literal["live", "replay"] = "live"
+    batch_policy: object | None = None
+    """Owner-declared batch settings passed to the verifier (for example a currency)."""
+    verifier_evidence: Literal["arm", "independent_ocr"] = "arm"
+    """``arm``: the verifier sees only what this arm's pipeline produced (D034).
+    ``independent_ocr``: it is also given an OCR bundle the extractor never saw."""
+
+
+@dataclass
+class ProcessedDocument:
+    source_id: str
+    filename: str
+    arm: str
+    source: s.SourceDocument | None
+    bundles: list[s.EvidenceBundle]
+    extraction: s.ExtractionResult
+    verified: s.VerifiedDocument
+    timings_ms: dict[str, int]
+
+
+def _has_images(source: s.SourceDocument) -> bool:
+    return any(rep.kind == "image" for rep in source.representations)
+
+
+def _has_text(source: s.SourceDocument) -> bool:
+    return any(rep.kind == "text" for rep in source.representations)
+
+
+def perceive(
+    source: s.SourceDocument,
+    store: LocalStore,
+    mode: EvidenceMode,
+    *,
+    created_at: datetime,
+) -> list[s.EvidenceBundle]:
+    """Produce the evidence bundle an arm is given. Short run IDs keep prompts cheap."""
+    if mode == "none":
+        return []
+    use_native = _has_text(source) and (mode == "native_first" or not _has_images(source))
+    if use_native:
+        producer = NativeTextProducer(read_original=lambda src: store.get_bytes(src.original_ref))
+        return [producer.perceive(source, store, perception_run_id="txt", created_at=created_at)]
+    return [
+        TesseractProducer().perceive(source, store, perception_run_id="ocr", created_at=created_at)
+    ]
+
+
+def _ingest_failure(
+    data: bytes,
+    source_id: str,
+    run_id: str,
+    arm: str,
+    mode: str,
+    started_at: datetime,
+    error: IngestError,
+) -> s.ExtractionResult:
+    code = "unsupported_type" if error.code in ("unsupported_type",) else "invalid_input"
+    return s.ExtractionResult(
+        source_id=source_id,
+        content_sha256=hashlib.sha256(data).hexdigest(),
+        run=s.RunMeta(
+            run_id=run_id,
+            extractor_id="pipeline.ingest",
+            extractor_version=PIPELINE_VERSION,
+            arm=arm,
+            mode=mode,
+            replay_of=f"ingest-{run_id}" if mode == "replay" else None,
+            started_at=started_at,
+            duration_ms=0,
+        ),
+        document_type="unknown",
+        records=[],
+        records_complete="unknown",
+        errors=[s.ExtractionError(code=code, message=f"{error.code}: {error}")],
+    )
+
+
+def _verify(
+    extraction: s.ExtractionResult, bundles: list[s.EvidenceBundle], batch_policy: object | None
+) -> s.VerifiedDocument:
+    """Run the deterministic verifier and router."""
+    try:
+        from intake_engine.verify import RULES_VERSION, verify
+    except ImportError:  # verifier not merged yet: pass the extraction through unverified
+        return s.VerifiedDocument(
+            extraction=extraction,
+            evidence_bundle_ids=[b.perception_run_id for b in bundles],
+            rules_version="unverified",
+        )
+    return verify(extraction, bundles, rules_version=RULES_VERSION, batch_policy=batch_policy)
+
+
+def process_bytes(
+    data: bytes,
+    *,
+    filename: str,
+    source_id: str,
+    run_id: str,
+    now: datetime,
+    store: LocalStore,
+    client: ModelClient,
+    config: PipelineConfig,
+) -> ProcessedDocument:
+    spec = ARMS[config.arm]
+    timings: dict[str, int] = {}
+
+    def clock(name: str, start: float) -> None:
+        timings[name] = int((time.perf_counter() - start) * 1000)
+
+    start = time.perf_counter()
+    try:
+        source = ingest_bytes(data, store, filename=filename, source_id=source_id, received_at=now)
+    except IngestError as error:
+        clock("ingest", start)
+        extraction = _ingest_failure(data, source_id, run_id, config.arm, config.mode, now, error)
+        verified = _verify(extraction, [], None)
+        return ProcessedDocument(
+            source_id, filename, config.arm, None, [], extraction, verified, timings
+        )
+    clock("ingest", start)
+
+    start = time.perf_counter()
+    bundles = perceive(source, store, spec.evidence, created_at=now)
+    clock("perceive", start)
+
+    start = time.perf_counter()
+    adapter = spec.adapter(client, config.model, config.settings)
+    context = RunContext(run_id=run_id, started_at=now, mode=config.mode, arm=config.arm)
+    extraction = adapter.extract(source, bundles, store, context)
+    clock("extract", start)
+
+    start = time.perf_counter()
+    verifier_bundles: Sequence[s.EvidenceBundle] = bundles
+    if config.verifier_evidence == "independent_ocr" and not bundles:
+        verifier_bundles = perceive(source, store, "ocr", created_at=now)
+    verified = _verify(extraction, list(verifier_bundles), config.batch_policy)
+    clock("verify", start)
+    return ProcessedDocument(
+        source_id,
+        filename,
+        config.arm,
+        source,
+        list(verifier_bundles),
+        extraction,
+        verified,
+        timings,
+    )
+
+
+def process_file(path: Path, **kwargs) -> ProcessedDocument:
+    return process_bytes(Path(path).read_bytes(), filename=Path(path).name, **kwargs)

@@ -5,14 +5,14 @@ Stated plainly so that nothing here is discovered by a reviewer first.
 ## Evidence
 
 - **Small sample.** Six case documents and eleven synthetic files. No held-out data. The prompt and rules were adjusted after reading failures on the same documents. Accuracy on new documents is unmeasured.
-- **Few repeats.** Three scored runs of the selected configuration on the case documents (required fields 40, 40 and 39 of 40), plus one unscored run through the application. The models accept no temperature setting; results vary between runs.
+- **Few repeats.** Six scored runs of the selected configuration on the case documents (required fields 39 to 40 of 40; four of the six under the final prompt), plus one unscored run through the application. The models accept no temperature setting; results vary between runs.
 - **Open label questions.** Six questions about label conventions are waiting for the owner (`private/case-v1/LABEL_REVIEW.md`). One of them (whether the invoice prints a total as well as an amount due) decides whether one run counts a wrongly accepted record.
 - **One provider, one model family** evaluated in depth. Two Gemini models and Claude Haiku 5.5 refuse the strict schema; one model has no zero-retention endpoint. None of these was evaluated.
 - **Review effort was not measured.** The product claim is reduced effort to a trustworthy record; only extraction correctness, routing and link surfacing were measured.
 
 ## Extraction
 
-- A blurred date that a person can read was reported unreadable in one of three runs of the default model, and in every run of the mid-cost model. It goes to review; the reviewer types it.
+- A blurred date that a person can read was reported unreadable in one of six runs of the default model, and in every run of the mid-cost model. It goes to review; the reviewer types it.
 - With the low-cost model, a blurred amount was misread as legible in three of three runs, once consistently enough for the line-sum check to pass. Do not use the low-cost setting for photographs without review.
 - One model call per document, no automatic retry. A timeout or provider error leaves the document in the batch with a typed error and no records.
 - Email headers of `.eml` files are not sent to the model; the body is. Email attachments are not unpacked.

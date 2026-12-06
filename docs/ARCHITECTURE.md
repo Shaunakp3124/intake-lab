@@ -41,7 +41,7 @@ Measured on the six case documents, required fields correct out of 40:
 
 A, H and R cannot be told apart on this sample: repeats of one configuration differ by one to two fields. R was chosen among them for cost, for exact text evidence on digital files, and for keeping OCR independent. That last reason is a design argument, not a measured gain.
 
-Model strength mattered more than arrangement. Routed arm, required fields out of 40: Mistral Small 10 to 27 (earlier prompt, other arms), GPT-6 Luna 35 to 37, GPT-6.1 Terra 37 to 38, GPT-6.2 Sol 40 and 40. Sol is the default at about $0.10 for the six-document batch.
+Model strength mattered more than arrangement. Routed arm, required fields out of 40: Mistral Small 10 to 27 (earlier prompt, other arms), GPT-6 Luna 35 to 37, GPT-6.1 Terra 37 to 38, GPT-6.2 Sol 39 to 40 in six runs. Sol is the default at about $0.10 for the six-document batch.
 
 ## The data contract
 

@@ -30,7 +30,7 @@ A date such as 03/04/2026 has two readings. The system keeps both and lets the r
 A wrong automatic link hides a real transaction; a missed link leaves two rows that a person can merge. The second error is cheaper. So every record keeps its own row, a link is an annotation with its evidence and warnings, and only a person's confirmation counts a pair once. Date distance is scored and flagged rather than used as a cut-off, because in the case batch every true relationship breaks a one-week window (a payment before the invoice date, a charge posting ten days later).
 
 **8. Why this model?**
-Three models from one family were compared on the same inputs. Required fields correct out of 40: Luna 35 to 37, Terra 37 to 38, Sol 40 and 40. Sol costs about ten cents for the six-document batch. Review time, not inference, is the cost that matters at this scale, so the more accurate model is the default and the cheaper ones are settings. Weak points: one provider, few repeats, and several other models were excluded because they refused the strict schema or had no zero-retention endpoint.
+Three models from one family were compared on the same inputs. Required fields correct out of 40: Luna 35 to 37 (three runs), Terra 37 to 38 (four runs), Sol 39 to 40 (six runs). Sol costs about ten cents for the six-document batch. Review time, not inference, is the cost that matters at this scale, so the more accurate model is the default and the cheaper ones are settings. Weak points: one provider, few repeats, and several other models were excluded because they refused the strict schema or had no zero-retention endpoint.
 
 **9. Why a strict JSON schema?**
 The response either parses into the contract or the call fails loudly. No repair step, no partial guesses. Cost: it limited model choice before quality was measured.
@@ -60,7 +60,7 @@ Because approving both rows of one payment counts it twice. The cost is visible 
 
 ## Things not to claim
 
-- That accuracy is "100%" or "40 of 40" in general. It is 40 of 40 required fields on six documents, twice, against labels with open convention questions.
+- That accuracy is "100%" or "40 of 40" in general. It is 39 or 40 of 40 required fields on six documents, in six runs, against labels with open convention questions.
 - That the system reconciles automatically. It proposes; a person confirms.
 - That customers or bookkeepers were interviewed, or that there is commercial evidence. There is none in this repository.
 - That there is a holdout or a benchmark.

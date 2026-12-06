@@ -1,50 +1,34 @@
-// Reconcile & export: proposed matches, cash worksheet, downloads.
+// Reconcile & export: proposed matches as financial decisions, then worksheet.
 
 import * as api from "./api.js";
-import { ctx, requireReviewer } from "./app.js";
+import { ctx, go, goBackToReview, requireReviewer, toast } from "./app.js";
 import { badge, code, emptyNote, fmtValue, h, section } from "./dom.js";
-import { describeFlag, featureLabel, fieldLabel, linkStatus } from "./glossary.js";
+import { describeFlag, fieldLabel, linkStatus } from "./glossary.js";
+import {
+  matchCautions,
+  matchEvidence,
+  merchantHeadline,
+  roleLabel,
+  warningCodesFromFeatures,
+} from "./messages.js";
 import { approvalButtons, recordTitle, reviewBadge, routeBadge, sendEvent } from "./documents.js";
-import { batchStats, openLinks } from "./state.js";
+import { batchStats, linkById, linkConfirmBlocked, openLinks, rowsForLink } from "./state.js";
 
 const LINK_TONE = { proposed: "info", ambiguous: "warn", confirmed: "ok", rejected: "muted" };
-const KNOWN_LINK_KEYS = new Set([
-  "link_id",
-  "relation",
-  "a",
-  "b",
-  "status",
-  "score",
-  "features",
-  "competing",
-  "policy_id",
-  "policy_version",
-  "explanation",
-  "a_summary",
-  "b_summary",
-  "competing_summaries",
-  "expected_revisions",
-  "decisions",
-]);
-const ORIGIN_NOTE = {
-  derived: "derived — not a confirmed payment",
-  human_corrected: "corrected",
-  assumed: "declared",
-  declared: "declared by reviewer",
-  document_context: "from document header",
-  unresolved: "unresolved",
-};
-
-function originNote(origin) {
-  const note = ORIGIN_NOTE[origin];
-  return note ? h("span", { class: "origin-note" }, ` (${note})`) : null;
-}
 
 function documentLink(summary) {
   if (!summary) return "—";
   return h(
     "a",
-    { href: `#/b/${encodeURIComponent(ctx.batchId)}/review/${encodeURIComponent(summary.source_id)}` },
+    {
+      href: `#/b/${encodeURIComponent(ctx.batchId)}/review/${encodeURIComponent(summary.source_id)}`,
+      onclick: (event) => {
+        event.preventDefault();
+        ctx.selection.sourceId = summary.source_id;
+        ctx.selection.recordKey = summary.key || null;
+        go(ctx.batchId, "review", summary.source_id);
+      },
+    },
     summary.filename || summary.source_id,
   );
 }
@@ -53,6 +37,8 @@ export function renderWorksheet(main) {
   const s = ctx.state;
   const stats = batchStats(s);
   const open = openLinks(s);
+  const focusId = ctx.selection.focusLinkId;
+  const focus = focusId ? linkById(s, focusId) : null;
 
   main.append(
     h(
@@ -69,16 +55,71 @@ export function renderWorksheet(main) {
             "p",
             { class: "muted", style: { margin: 0 } },
             open.length
-              ? `${open.length} proposed match${open.length === 1 ? "" : "es"} may double-count the same money until you decide.`
-              : "Confirm the worksheet, then export structured records for your books.",
+              ? `${open.length} payment match${open.length === 1 ? "" : "es"} ${open.length === 1 ? "needs" : "need"} a decision before linked rows can be approved.`
+              : "No open matches. Review the worksheet and export when ready.",
           ),
         ),
       ),
       renderExportBar(stats, open.length),
-      open.length ? renderOpenLinks(open) : null,
+      ctx.selection.returnTo ? renderReturnBanner() : null,
+      focus
+        ? h(
+            "section",
+            { class: "section" },
+            h(
+              "h3",
+              { class: "section-title" },
+              focus.status === "proposed" || focus.status === "ambiguous" ? "Match to decide" : "Decision saved",
+            ),
+            renderDecisionCard(focus, true),
+          )
+        : null,
+      open.length
+        ? h(
+            "section",
+            { class: "section" },
+            h("h3", { class: "section-title" }, focus ? "Other open matches" : "Matches to decide"),
+            h(
+              "div",
+              { class: "link-stack" },
+              open
+                .filter((l) => !focus || l.link_id !== focus.link_id)
+                .map((link) => renderDecisionCard(link, false)),
+            ),
+          )
+        : null,
+      !open.length ? h("div", { class: "empty-state" }, h("strong", {}, "All matches decided"), h("span", {}, "You can approve eligible worksheet rows and export.")) : null,
       renderTable(s),
-      s.links.some((l) => l.status === "confirmed" || l.status === "rejected") ? renderSettledLinks(s) : null,
+      renderSettledLinks(s),
       renderExtras(s),
+    ),
+  );
+
+  if (focusId) {
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`link-${focusId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.classList.add("link-focus");
+      }
+    });
+  }
+}
+
+function renderReturnBanner() {
+  const ret = ctx.selection.returnTo;
+  return h(
+    "div",
+    { class: "return-banner" },
+    h("span", {}, "Finish this match, then continue reviewing the record you started from."),
+    h(
+      "button",
+      {
+        class: "btn btn-small",
+        type: "button",
+        onclick: () => goBackToReview(),
+      },
+      ret?.sourceId ? "Back to record" : "Back to review",
     ),
   );
 }
@@ -87,31 +128,360 @@ function renderExportBar(stats, openCount) {
   const unresolved = stats.unreviewed;
   return h(
     "div",
-    { class: "export-bar" },
+    { class: ["export-bar", openCount && "export-bar-secondary"] },
     h(
       "p",
       {},
       openCount
-        ? `Exports include every row. ${openCount} open match${openCount === 1 ? "" : "es"} still block posting eligibility on linked rows.`
+        ? `Exports always include every row. ${openCount} open match${openCount === 1 ? "" : "es"} still ${openCount === 1 ? "blocks" : "block"} approval on linked rows.`
         : unresolved
           ? `Exports include every row. ${unresolved} worksheet row${unresolved === 1 ? "" : "s"} still unreviewed.`
-          : "Exports include the full batch state (JSON) and the cash review worksheet (CSV).",
+          : "Exports include full batch JSON and the cash review CSV.",
     ),
     h(
       "div",
       { class: "btn-row" },
-      h("a", { class: "btn btn-primary", href: api.batchUrl(ctx.batchId, "/export.csv"), download: "" }, "Export CSV"),
+      h("a", { class: ["btn", !openCount && "btn-primary"], href: api.batchUrl(ctx.batchId, "/export.csv"), download: "" }, "Export CSV"),
       h("a", { class: "btn", href: api.batchUrl(ctx.batchId, "/export.json"), download: "" }, "Export JSON"),
     ),
   );
 }
 
-function renderOpenLinks(links) {
+function renderDecisionCard(link, featured) {
+  const a = link.a_summary || {};
+  const b = link.b_summary || {};
+  const evidence = matchEvidence(link);
+  const cautions = matchCautions(link);
+  const merchant = merchantHeadline(link);
+  const status = linkStatus(link.status);
+  const confirmBlock = linkConfirmBlocked(ctx.state, link);
+  const open = link.status === "proposed" || link.status === "ambiguous";
+
+  const decide = (decision) => async () => {
+    if (decision === "confirm" && confirmBlock) {
+      toast(confirmBlock.reason + " " + confirmBlock.action, "warn");
+      return;
+    }
+    const actor = requireReviewer();
+    if (!actor) return;
+    await sendEvent({
+      type: "link_decision",
+      actor,
+      link_id: link.link_id,
+      decision,
+      expected_revisions: link.expected_revisions,
+    });
+  };
+
   return h(
-    "section",
-    { class: "section" },
-    h("h3", { class: "section-title" }, "Matches to decide"),
-    h("div", { class: "link-stack" }, links.map((link) => renderLink(link, true))),
+    "article",
+    {
+      class: ["decision-card", `link-${link.status}`, featured && "decision-featured"],
+      id: `link-${link.link_id}`,
+      tabindex: "-1",
+    },
+    h(
+      "header",
+      { class: "decision-head" },
+      h("div", {}, badge(status.label, LINK_TONE[link.status]), link.status === "ambiguous" ? badge("Multiple candidates", "warn") : null),
+      h("h2", { class: "decision-merchant" }, merchant),
+      h(
+        "p",
+        { class: "decision-question" },
+        open
+          ? "Do these records represent the same payment?"
+          : link.status === "confirmed"
+            ? "Confirmed as the same payment."
+            : "Kept as unrelated records.",
+      ),
+    ),
+    h(
+      "div",
+      { class: "decision-sides" },
+      summaryCard(a, link.features, "left"),
+      h("div", { class: "decision-vs", "aria-hidden": "true" }, "or"),
+      summaryCard(b, link.features, "right"),
+    ),
+    h(
+      "div",
+      { class: "decision-columns" },
+      h(
+        "div",
+        { class: "decision-col" },
+        h("h3", {}, "Why this was proposed"),
+        evidence.length
+          ? h("ul", { class: "decision-list" }, evidence.map((t) => h("li", {}, t)))
+          : h("p", { class: "muted small" }, "Amount and supporting details lined up."),
+      ),
+      h(
+        "div",
+        { class: ["decision-col", cautions.length && "decision-col-caution"] },
+        h("h3", {}, "Review carefully"),
+        cautions.length
+          ? h("ul", { class: "decision-list" }, cautions.map((t) => h("li", {}, t)))
+          : h("p", { class: "muted small" }, "No special cautions beyond a normal human check."),
+      ),
+    ),
+    confirmBlock && open ? renderConfirmBlocker(link, confirmBlock) : null,
+    open
+      ? h(
+          "div",
+          { class: "decision-consequences" },
+          h(
+            "p",
+            {},
+            h("strong", {}, "Confirm match:"),
+            " Treat them as one payment. Linked rows can then be approved without double-counting.",
+          ),
+          h(
+            "p",
+            {},
+            h("strong", {}, "Keep separate:"),
+            a.record_type === "invoice" || link.features?.document_role === "obligation"
+              ? " Do not treat the bank line as payment of this invoice. The invoice obligation and the bank outflow stay unrelated — this does not create two cash payments."
+              : " Do not link them. Each record stays on its own; this does not invent additional cash movements.",
+          ),
+        )
+      : null,
+    h(
+      "div",
+      { class: "decision-actions" },
+      open
+        ? h(
+            "button",
+            {
+              class: "btn btn-primary",
+              type: "button",
+              disabled: Boolean(confirmBlock),
+              title: confirmBlock ? `${confirmBlock.reason} ${confirmBlock.action}` : "",
+              onclick: decide("confirm"),
+            },
+            "Confirm match",
+          )
+        : null,
+      open
+        ? h("button", { class: "btn", type: "button", onclick: decide("reject") }, "Keep separate")
+        : null,
+      open
+        ? h(
+            "button",
+            {
+              class: "btn btn-ghost",
+              type: "button",
+              onclick: () => {
+                ctx.selection.focusLinkId = null;
+                go(ctx.batchId, "reconcile");
+              },
+            },
+            "Leave unresolved",
+          )
+        : null,
+      open && ctx.selection.returnTo
+        ? h("button", { class: "btn btn-secondary", type: "button", onclick: () => goBackToReview() }, "Back to record")
+        : null,
+    ),
+    confirmBlock && open
+      ? h("p", { class: "action-unavailable muted small" }, confirmBlock.reason, " ", confirmBlock.action)
+      : null,
+    !open ? renderSettledNextSteps(link) : null,
+    h(
+      "details",
+      { class: "disclosure technical-disclosure" },
+      h("summary", {}, "Technical details"),
+      h(
+        "div",
+        { class: "disclosure-body" },
+        link.explanation ? h("p", { class: "small muted" }, link.explanation) : null,
+        featureTable(link),
+        link.competing?.length ? competingBlock(link) : null,
+        link.decisions?.length
+          ? h(
+              "ul",
+              { class: "plain-list small" },
+              link.decisions.map((d) =>
+                h("li", {}, `${d.decision} by ${d.actor} on ${new Date(d.at).toLocaleString()}`),
+              ),
+            )
+          : null,
+        h("p", { class: "muted small" }, "Policy ", code(`${link.policy_id} ${link.policy_version}`), " · ", code(link.link_id)),
+      ),
+    ),
+  );
+}
+
+function renderConfirmBlocker(link, block) {
+  const rejectedRows = block.rows || [];
+  return h(
+    "div",
+    { class: "blocker-card decision-blocker", role: "region", "aria-label": "Confirm match unavailable" },
+    h("div", { class: "blocker-kicker" }, "Confirm match unavailable"),
+    h("div", { class: "blocker-title" }, block.reason),
+    h("p", { class: "blocker-body" }, block.action),
+    h(
+      "div",
+      { class: "btn-row", style: { marginTop: "0.5rem" } },
+      rejectedRows.map((row) => {
+        const member = row.members?.[0];
+        return h(
+          "button",
+          {
+            class: "btn btn-small btn-secondary",
+            type: "button",
+            onclick: async () => {
+              const actor = requireReviewer();
+              if (!actor) return;
+              await sendEvent({
+                type: "approval",
+                actor,
+                entry_id: row.entry_id,
+                action: "withdraw",
+                expected_revisions: row.revisions,
+              });
+            },
+          },
+          member ? `Reopen ${member.counterparty || member.filename || "record"}` : "Reopen rejected record",
+        );
+      }),
+      rejectedRows[0]?.members?.[0]?.source_id
+        ? h(
+            "button",
+            {
+              class: "btn btn-small",
+              type: "button",
+              onclick: () => {
+                const m = rejectedRows[0].members[0];
+                ctx.selection = {
+                  ...ctx.selection,
+                  sourceId: m.source_id,
+                  recordKey: m.key || null,
+                  fieldPath: null,
+                  focusLinkId: link.link_id,
+                  returnTo: ctx.selection.returnTo || {
+                    sourceId: ctx.selection.sourceId,
+                    recordKey: ctx.selection.recordKey,
+                  },
+                };
+                go(ctx.batchId, "review", m.source_id);
+              },
+            },
+            "Open rejected record",
+          )
+        : null,
+    ),
+  );
+}
+
+function renderSettledNextSteps(link) {
+  const rows = rowsForLink(ctx.state, link).filter((r) => r.review_state !== "approved" && r.review_state !== "rejected");
+  return h(
+    "div",
+    { class: "next-steps" },
+    h(
+      "p",
+      {},
+      link.status === "confirmed"
+        ? "Match confirmed — linked rows can be approved without double-counting."
+        : "Kept separate — each record stays on its own for approval.",
+    ),
+    h(
+      "div",
+      { class: "btn-row" },
+      ctx.selection.returnTo
+        ? h("button", { class: "btn btn-primary", type: "button", onclick: () => goBackToReview() }, "Back to record")
+        : null,
+      rows[0]?.members?.[0]?.source_id
+        ? h(
+            "button",
+            {
+              class: "btn",
+              type: "button",
+              onclick: () => {
+                const m = rows[0].members[0];
+                ctx.selection.sourceId = m.source_id;
+                ctx.selection.recordKey = m.key || null;
+                go(ctx.batchId, "review", m.source_id);
+              },
+            },
+            "Review linked records",
+          )
+        : h("button", { class: "btn", type: "button", onclick: () => go(ctx.batchId, "review") }, "Go to review"),
+    ),
+  );
+}
+
+function summaryCard(summary, features, side) {
+  if (!summary) {
+    return h("div", { class: "compare-card" }, emptyNote("Record not found."));
+  }
+  const role = roleLabel(summary, features);
+  const amountLabel =
+    summary.amount_field === "amount_due"
+      ? "Amount due"
+      : summary.amount_field === "amount_paid"
+        ? "Amount paid"
+        : summary.record_type === "bank_line"
+          ? "Bank amount"
+          : fieldLabel(summary.amount_field || "amount");
+  return h(
+    "div",
+    { class: ["compare-card", `compare-${side}`, summary.record_type === "invoice" && "compare-obligation", summary.record_type === "bank_line" && "compare-bank"] },
+    h("div", { class: "compare-role" }, role),
+    h("div", { class: "compare-amount" }, fmtValue(summary.amount), summary.currency ? h("span", { class: "compare-ccy" }, summary.currency) : null),
+    h("div", { class: "compare-merchant" }, fmtValue(summary.counterparty)),
+    h(
+      "dl",
+      { class: "compare-meta" },
+      h("dt", {}, fieldLabel(summary.date_field || "date")),
+      h("dd", {}, fmtValue(summary.date)),
+      h("dt", {}, amountLabel),
+      h("dd", {}, fmtValue(summary.amount)),
+      originNote(summary.amount_origin) ? h("dt", {}, "") : null,
+      originNote(summary.amount_origin) ? h("dd", { class: "muted small" }, originNote(summary.amount_origin)) : null,
+    ),
+    h("div", { class: "compare-file" }, documentLink(summary), h("span", { class: "muted small" }, ` · ${recordTitle(summary)}`)),
+  );
+}
+
+function originNote(origin) {
+  if (origin === "derived") return "Derived — not a confirmed cash payment";
+  if (origin === "assumed" || origin === "declared") return "Declared by reviewer";
+  if (origin === "human_corrected") return "Corrected";
+  return null;
+}
+
+function featureTable(link) {
+  const f = link.features || {};
+  const rows = Object.entries(f).filter(([k]) => k !== "warnings");
+  const warns = warningCodesFromFeatures(f);
+  const dl = h("dl", { class: "kv features" });
+  for (const [k, v] of rows) {
+    dl.append(h("dt", {}, k.replaceAll("_", " ")), h("dd", {}, fmtValue(v)));
+  }
+  if (warns.length) {
+    dl.append(h("dt", {}, "warning codes"), h("dd", {}, warns.join(", ")));
+  }
+  return dl;
+}
+
+function competingBlock(link) {
+  return h(
+    "div",
+    {},
+    h("h5", {}, "Other candidates"),
+    h(
+      "ul",
+      { class: "plain-list" },
+      link.competing.map((c, i) => {
+        const summary = link.competing_summaries?.[i];
+        return h(
+          "li",
+          {},
+          summary ? documentLink(summary) : c.record?.record_id,
+          summary ? ` · ${fmtValue(summary.date)} · ${fmtValue(summary.amount)}` : "",
+          c.reason ? h("div", { class: "muted small" }, c.reason) : null,
+        );
+      }),
+    ),
   );
 }
 
@@ -122,7 +492,20 @@ function renderSettledLinks(s) {
     "details",
     { class: "disclosure", style: { marginTop: "1rem" } },
     h("summary", {}, `Settled matches (${settled.length})`),
-    h("div", { class: "disclosure-body link-stack" }, settled.map((link) => renderLink(link, false))),
+    h(
+      "div",
+      { class: "disclosure-body link-stack" },
+      settled.map((link) =>
+        h(
+          "div",
+          { class: "settled-row" },
+          badge(linkStatus(link.status).label, LINK_TONE[link.status]),
+          " ",
+          h("strong", {}, merchantHeadline(link)),
+          h("span", { class: "muted small" }, ` · ${(link.a_summary && link.a_summary.amount) || "—"} / ${(link.b_summary && link.b_summary.amount) || "—"}`),
+        ),
+      ),
+    ),
   );
 }
 
@@ -141,7 +524,6 @@ function renderExtras(s) {
               documentLink({ source_id: r.source_id, filename: r.filename }),
               " — ",
               r.outcome === "failed" ? "processing failed" : "no records found",
-              r.reason ? h("span", { class: "muted small" }, ` (${r.reason})`) : null,
             ),
           ),
         )
@@ -157,7 +539,20 @@ function renderExtras(s) {
               badge(f.severity, f.severity === "blocking" ? "danger" : f.severity === "review" ? "warn" : "neutral"),
               " ",
               describeFlag(f.code) || f.code,
-              h("div", { class: "muted small" }, f.explanation),
+              f.explanation
+                ? h(
+                    "div",
+                    { class: "muted small" },
+                    String(f.explanation)
+                      .replace(/\bLink\s+lk-[a-f0-9]+\s*\([^)]*\)\s*:\s*.+$/gim, "Open match pending a decision.")
+                      .replace(/\bOpen match pending a decision\.?\s+and\s+\S+/gi, "Open match pending a decision.")
+                      .replace(/\bSource\s+b-[a-z0-9-]+\b/gi, "A source file")
+                      .replace(/\bb-[a-z0-9-]+\/[a-z0-9-]+\/r\d+\b/gi, "a linked record")
+                      .replace(/\blk-[a-f0-9]+\b/gi, "this match")
+                      .replace(/\s{2,}/g, " ")
+                      .trim(),
+                  )
+                : null,
             ),
           ),
         )
@@ -172,15 +567,14 @@ function renderTable(s) {
     const members = row.members.filter(Boolean);
     const first = members[0] || {};
     const links = row.link_ids.map((id) => linksById[id]).filter(Boolean);
+    const open = links.filter((l) => l.status === "proposed" || l.status === "ambiguous");
     return h(
       "tr",
       { class: [row.possible_double_counting && "row-double", row.review_state === "approved" && "row-approved"] },
       h(
         "td",
         {},
-        row.possible_double_counting
-          ? h("div", { style: { marginBottom: "0.25rem" } }, badge("Possible double counting", "warn"))
-          : null,
+        open.length ? h("div", { style: { marginBottom: "0.25rem" } }, badge("Match to decide", "warn")) : null,
         members.map((m) =>
           h("div", { class: "member" }, documentLink(m), h("span", { class: "muted small" }, ` · ${recordTitle(m)}`)),
         ),
@@ -201,42 +595,27 @@ function renderTable(s) {
       h(
         "td",
         {},
-        links.length
-          ? links.map((l) =>
-              h(
-                "div",
-                {},
-                badge(linkStatus(l.status).label, LINK_TONE[l.status]),
-                " ",
-                h(
-                  "button",
-                  {
-                    type: "button",
-                    class: "btn-link small",
-                    onclick: () => {
-                      const target = document.getElementById(`link-${l.link_id}`);
-                      if (target) {
-                        target.scrollIntoView({ behavior: "smooth", block: "start" });
-                        target.focus({ preventScroll: true });
-                      }
-                    },
-                  },
-                  "view",
-                ),
-              ),
+        open.length
+          ? h(
+              "button",
+              {
+                type: "button",
+                class: "btn btn-small btn-secondary",
+                onclick: () => {
+                  ctx.selection.focusLinkId = open[0].link_id;
+                  go(ctx.batchId, "reconcile", open[0].link_id);
+                },
+              },
+              "Review match",
             )
           : h("span", { class: "muted small" }, "—"),
       ),
-      h("td", {}, approvalButtons(row)),
+      h("td", {}, approvalButtons(row, members[0] ? { key: members[0].key, record_id: members[0].record_id, ref: members[0].ref } : null)),
     );
   });
   return section(
     "Cash review worksheet",
-    h(
-      "p",
-      { class: "muted small" },
-      "One row per record, or per confirmed same-money group. Proposed links never hide a row.",
-    ),
+    h("p", { class: "muted small" }, "One row per record, or per confirmed same-money group. Proposed matches never hide a row."),
     h(
       "div",
       { class: "table-scroll" },
@@ -249,7 +628,7 @@ function renderTable(s) {
           h(
             "tr",
             {},
-            ["Records", "Date", "Description", "Amount", "Kind", "Route", "Review", "Links", ""].map((t) =>
+            ["Records", "Date", "Description", "Amount", "Kind", "Route", "Review", "Match", ""].map((t) =>
               h("th", { scope: "col" }, t),
             ),
           ),
@@ -258,146 +637,4 @@ function renderTable(s) {
       ),
     ),
   );
-}
-
-function summaryBlock(title, summary) {
-  if (!summary) return h("div", { class: "side" }, h("h5", {}, title), emptyNote("Record not found."));
-  const dl = h("dl", { class: "kv kv-tight" });
-  const put = (k, ...v) => dl.append(h("dt", {}, k), h("dd", {}, ...v));
-  put("File", documentLink(summary));
-  put("Record", recordTitle(summary));
-  put(fieldLabel(summary.date_field), fmtValue(summary.date), originNote(summary.date_origin));
-  put(fieldLabel(summary.amount_field), fmtValue(summary.amount), originNote(summary.amount_origin));
-  put("Counterparty", fmtValue(summary.counterparty), originNote(summary.counterparty_origin));
-  put("Currency", fmtValue(summary.currency), originNote(summary.currency_origin));
-  return h("div", { class: "side" }, h("h5", {}, title), dl);
-}
-
-function renderLink(link, emphasize) {
-  const status = linkStatus(link.status);
-  const features = Object.entries(link.features || {});
-  const warnings = features.filter(([k]) => /warn/i.test(k));
-  const plain = features.filter(([k]) => !/warn/i.test(k));
-  const extra = Object.entries(link).filter(([k]) => !KNOWN_LINK_KEYS.has(k));
-  const decide = (decision) => async () => {
-    const actor = requireReviewer();
-    if (!actor) return;
-    await sendEvent({ type: "link_decision", actor, link_id: link.link_id, decision, expected_revisions: link.expected_revisions });
-  };
-
-  const a = link.a_summary || {};
-  const b = link.b_summary || {};
-  const sameAmount = a.amount != null && b.amount != null && String(a.amount).replace(/^-/, "") === String(b.amount).replace(/^-/, "");
-
-  const card = h(
-    "article",
-    { class: ["link", `link-${link.status}`], id: `link-${link.link_id}`, tabindex: "-1" },
-    h(
-      "header",
-      { class: "link-head" },
-      badge(status.label, LINK_TONE[link.status], status.text),
-      h("strong", {}, plainRelation(link.relation)),
-      sameAmount ? badge("Matching amount", "ok") : null,
-      h("span", { class: "spacer" }),
-      h(
-        "div",
-        { class: "btn-row" },
-        link.status !== "confirmed" ? h("button", { class: "btn btn-small btn-primary", type: "button", onclick: decide("confirm") }, "Confirm") : null,
-        link.status !== "rejected" ? h("button", { class: "btn btn-small", type: "button", onclick: decide("reject") }, "Reject") : null,
-      ),
-    ),
-    h(
-      "p",
-      { class: "explanation" },
-      emphasize
-        ? "These two records may describe the same payment. Confirming counts them once; rejecting keeps both as separate money."
-        : status.text,
-    ),
-    link.explanation ? h("p", { class: "small muted" }, link.explanation) : null,
-    h("div", { class: "sides" }, summaryBlock("Document", link.a_summary), summaryBlock("Bank", link.b_summary)),
-  );
-
-  const warnItems = [
-    ...warnings.filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length)),
-    ...extra.filter(([k, v]) => /warn/i.test(k) && v != null && v !== "" && !(Array.isArray(v) && !v.length)),
-  ];
-  if (warnItems.length) {
-    card.append(
-      h(
-        "div",
-        { class: "warn-box" },
-        h("strong", {}, "Warnings"),
-        h(
-          "ul",
-          { class: "plain-list" },
-          warnItems.map(([k, v]) => h("li", {}, featureLabel(k), ": ", renderValue(v))),
-        ),
-      ),
-    );
-  }
-
-  if (plain.length) {
-    card.append(
-      h(
-        "details",
-        { class: "disclosure" },
-        h("summary", {}, "Matching details"),
-        h("div", { class: "disclosure-body" }, featureList(plain)),
-      ),
-    );
-  }
-
-  if (link.competing && link.competing.length) {
-    card.append(
-      h("h5", {}, "Other candidates"),
-      h(
-        "ul",
-        { class: "plain-list" },
-        link.competing.map((c, i) => {
-          const summary = link.competing_summaries[i];
-          return h(
-            "li",
-            {},
-            summary ? documentLink(summary) : c.record.record_id,
-            summary ? ` · ${recordTitle(summary)} · ${fmtValue(summary.date)} · ${fmtValue(summary.amount)}` : "",
-            c.reason ? h("div", { class: "muted small" }, c.reason) : null,
-          );
-        }),
-      ),
-    );
-  }
-
-  if (link.decisions.length) {
-    card.append(
-      h("h5", {}, "Decisions"),
-      h(
-        "ul",
-        { class: "plain-list small" },
-        link.decisions.map((d) =>
-          h("li", {}, `${d.decision} by ${d.actor} on ${new Date(d.at).toLocaleString()}`, d.reason ? ` — ${d.reason}` : ""),
-        ),
-      ),
-    );
-  }
-  return card;
-}
-
-function plainRelation(relation) {
-  return String(relation || "match").replaceAll("_", " ");
-}
-
-function featureList(entries) {
-  const dl = h("dl", { class: "kv features" });
-  for (const [k, v] of entries) dl.append(h("dt", {}, featureLabel(k)), h("dd", {}, renderValue(v)));
-  return dl;
-}
-
-function renderValue(value) {
-  if (Array.isArray(value)) {
-    return value.length
-      ? h("ul", { class: "plain-list" }, value.map((v) => h("li", {}, typeof v === "object" ? JSON.stringify(v) : String(v))))
-      : "—";
-  }
-  if (value && typeof value === "object") return code(JSON.stringify(value));
-  return fmtValue(value);
 }

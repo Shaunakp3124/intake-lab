@@ -1,7 +1,7 @@
 // Review stage: prioritized queue, source preview, focused financial summary.
 
 import * as api from "./api.js";
-import { ctx, errorText, go, reloadState, requireReviewer, statusBadge, toast } from "./app.js";
+import { ctx, errorText, go, goToMatch, reloadState, requireReviewer, statusBadge, toast } from "./app.js";
 import { add, badge, clear, code, emptyNote, fmtValue, h } from "./dom.js";
 import {
   checkStatus,
@@ -14,13 +14,18 @@ import {
   routeInfo,
   supportInfo,
 } from "./glossary.js";
+import { eventOutcomeMessage, matchCautions, matchEvidence, roleLabel, shortMatchBlurb } from "./messages.js";
 import {
   allFields,
+  approvalBlocked,
   counterparty,
   fieldDisplayName,
   formatMoney,
   heroFields,
   materialQuestions,
+  openLinksForRecord,
+  openLinksForRow,
+  otherSummary,
   primaryAmount,
   primaryDate,
   primaryPolicy,
@@ -142,48 +147,24 @@ function renderQueueRail(queue, selected) {
     h(
       "div",
       { class: "queue-rail-head" },
-      h("h2", {}, "Queue"),
-      h("span", { class: "muted small", title: "Use J / K to move" }, `${queue.length} open`),
+      h("h2", {}, "To do"),
+      h("span", { class: "muted small", title: "Use J / K to move" }, `${queue.length}`),
     ),
   );
 
   if (!queue.length) {
-    // Still show documents so reviewers can browse clean records.
-    for (const doc of ctx.state.documents) {
-      for (const record of doc.records) {
-        rail.append(queueButton({
-          kind: "record",
-          key: record.key,
-          sourceId: doc.source_id,
-          filename: doc.filename,
-          title: counterparty(record) || recordLabel(record),
-          subtitle: doc.filename,
-          route: routeFor(record),
-          record,
-          doc,
-          amount: primaryAmount(record),
-        }, selected));
-      }
-      if (!doc.records.length) {
-        rail.append(queueButton({
-          kind: "document",
-          key: `doc:${doc.source_id}`,
-          sourceId: doc.source_id,
-          filename: doc.filename,
-          title: doc.filename,
-          subtitle: doc.status === "failed" ? "Failed" : "No records",
-          route: doc.status === "failed" ? "exception" : "clean",
-          record: null,
-          doc,
-        }, selected));
-      }
-    }
-    return rail;
+    rail.append(
+      h(
+        "div",
+        { class: "empty-state", style: { padding: "1rem 0.5rem" } },
+        h("strong", {}, "Nothing left in the queue"),
+        h("span", { class: "small" }, "Open records below if you want to browse everything."),
+      ),
+    );
+  } else {
+    for (const item of queue) rail.append(queueButton(item, selected));
   }
 
-  for (const item of queue) rail.append(queueButton(item, selected));
-
-  // Soft section: remaining clean docs for browsing
   const queuedKeys = new Set(queue.filter((q) => q.record).map((q) => q.record.key));
   const rest = [];
   for (const doc of ctx.state.documents) {
@@ -195,8 +176,8 @@ function renderQueueRail(queue, selected) {
           sourceId: doc.source_id,
           filename: doc.filename,
           title: counterparty(record) || recordLabel(record),
-          subtitle: `${doc.filename} · clean`,
-          route: "clean",
+          subtitle: record.entry_review_state === "approved" ? "Approved" : doc.filename,
+          route: routeFor(record),
           record,
           doc,
           amount: primaryAmount(record),
@@ -205,16 +186,16 @@ function renderQueueRail(queue, selected) {
     }
   }
   if (rest.length) {
-    const clean = h("details", { class: "disclosure", style: { marginTop: "0.65rem", border: "0", background: "transparent" } });
-    clean.append(
-      h("summary", {}, `Clean · ${rest.length}`),
+    const browse = h("details", { class: "disclosure", style: { marginTop: "0.65rem", border: "0", background: "transparent" } });
+    browse.append(
+      h("summary", {}, `All records · ${rest.length}`),
       h(
         "div",
         { class: "disclosure-body", style: { padding: "0.35rem 0 0", borderTop: "0", display: "flex", flexDirection: "column", gap: "0.35rem" } },
-        rest.slice(0, 40).map((item) => queueButton(item, selected)),
+        rest.map((item) => queueButton(item, selected)),
       ),
     );
-    rail.append(clean);
+    rail.append(browse);
   }
   return rail;
 }
@@ -504,6 +485,8 @@ function renderFocusPanel(selected) {
   const dateField = primaryDate(record);
   const questions = materialQuestions(record);
   const merchant = counterparty(record) || recordLabel(record);
+  const openMatches = openLinksForRecord(ctx.state, record);
+  const blocked = approvalBlocked(ctx.state, row);
 
   panel.append(
     h(
@@ -514,7 +497,7 @@ function renderFocusPanel(selected) {
         { class: "record-hero-top" },
         routeBadge(routeFor(record)),
         reviewBadge(record.entry_review_state),
-        row?.possible_double_counting ? badge("Possible double count", "warn", "An open link joins this row to another.") : null,
+        openMatches.length ? badge("Match to decide", "warn") : null,
         record.revision ? badge(`Corrected · rev ${record.revision}`, "human") : null,
       ),
       h("h2", { class: "record-merchant" }, merchant),
@@ -526,14 +509,17 @@ function renderFocusPanel(selected) {
       h(
         "div",
         { class: "record-meta-line" },
-        h("span", {}, recordLabel(record)),
         dateField?.current?.value != null ? h("span", {}, dateField.current.value) : null,
         fieldBy(record, "payment_method")?.current?.value ? h("span", {}, fieldBy(record, "payment_method").current.value) : null,
         h("span", { class: "muted" }, doc.filename),
       ),
-      row ? h("div", { class: "record-actions" }, approvalButtons(row)) : null,
+      row ? h("div", { class: "record-actions" }, approvalButtons(row, record)) : null,
     ),
   );
+
+  if (openMatches.length) {
+    for (const link of openMatches) panel.append(renderMatchBlocker(record, link));
+  }
 
   if (amountField?.kind === "derived") panel.append(renderDerivation(record, amountField));
   else {
@@ -542,9 +528,9 @@ function renderFocusPanel(selected) {
     }
   }
 
-  if (questions.length) {
+  if (questions.length && !openMatches.length) {
     panel.append(
-      h("h5", {}, "Outstanding questions"),
+      h("h5", {}, "What needs attention"),
       h(
         "ul",
         { class: "question-list" },
@@ -554,6 +540,24 @@ function renderFocusPanel(selected) {
             { class: ["question", q.severity === "blocking" && "blocking"] },
             h("div", { class: "question-title" }, q.text),
             q.explanation ? h("div", { class: "muted small" }, plainExplanation(q.explanation)) : null,
+          ),
+        ),
+      ),
+    );
+  } else if (questions.length) {
+    panel.append(
+      disclosure(
+        `Other questions · ${questions.length}`,
+        h(
+          "ul",
+          { class: "question-list" },
+          questions.map((q) =>
+            h(
+              "li",
+              { class: ["question", q.severity === "blocking" && "blocking"] },
+              h("div", { class: "question-title" }, q.text),
+              q.explanation ? h("div", { class: "muted small" }, plainExplanation(q.explanation)) : null,
+            ),
           ),
         ),
       ),
@@ -569,16 +573,100 @@ function renderFocusPanel(selected) {
 
   panel.append(
     disclosure("All fields", fieldTable(doc, record, record.fields), ...record.children.map((child) => h("div", {}, h("div", { class: "child-title" }, childTitle(child)), fieldTable(doc, record, child.fields)))),
-    disclosure("Checks", renderChecks(record.checks, record)),
-    disclosure("Why this route", renderRouting(record.routings)),
-    disclosure("Flags", renderFlags(record.flags), entryFlags(record)),
+    disclosure("Verification details", renderChecks(record.checks, record), renderRouting(record.routings), renderFlags(record.flags), entryFlags(record)),
   );
   if (record.assumptions.length) panel.append(disclosure("Assumptions", renderAssumptions(record.assumptions)));
   if (doc.document_checks.length || doc.document_flags.length) {
     panel.append(disclosure("Document checks & flags", renderChecks(doc.document_checks), renderFlags(doc.document_flags)));
   }
+  if (row?.review_state === "rejected" && openMatches.length) {
+    panel.append(
+      h(
+        "div",
+        { class: "blocker-card", role: "note" },
+        h("div", { class: "blocker-kicker" }, "Match decisions blocked"),
+        h("div", { class: "blocker-title" }, "This record is rejected"),
+        h(
+          "p",
+          { class: "blocker-body" },
+          "Confirm match stays unavailable while this record is rejected. Reopen it first if you want to confirm the payment relationship.",
+        ),
+      ),
+    );
+  } else if (blocked) {
+    panel.append(
+      h("p", { class: "muted small" }, "Approval stays unavailable until the open match is confirmed or kept separate."),
+    );
+  }
   panel.append(renderTechnical(doc));
   return panel;
+}
+
+function renderMatchBlocker(record, link) {
+  const other = otherSummary(link, record);
+  const evidence = matchEvidence(link).slice(0, 3);
+  const cautions = matchCautions(link).slice(0, 3);
+  return h(
+    "div",
+    { class: "blocker-card", role: "region", "aria-label": "Approval blocked by open match" },
+    h("div", { class: "blocker-kicker" }, "Approval blocked"),
+    h("div", { class: "blocker-title" }, "Possible payment match"),
+    h("p", { class: "blocker-body" }, shortMatchBlurb(link), " Confirm or keep separate before approving, so the same money isn’t counted twice."),
+    h(
+      "div",
+      { class: "blocker-other" },
+      h("div", { class: "blocker-other-label" }, roleLabel(other, link.features)),
+      h("strong", {}, other.counterparty || other.filename || "Related record"),
+      h(
+        "div",
+        { class: "blocker-other-meta" },
+        other.amount != null ? h("span", {}, formatMoney(other.amount, other.currency)) : null,
+        other.date ? h("span", {}, other.date) : null,
+        other.filename
+          ? h(
+              "a",
+              {
+                href: `#/b/${encodeURIComponent(ctx.batchId)}/review/${encodeURIComponent(other.source_id)}`,
+                onclick: (event) => {
+                  event.preventDefault();
+                  ctx.selection = {
+                    ...ctx.selection,
+                    sourceId: other.source_id,
+                    recordKey: other.key || null,
+                    fieldPath: null,
+                  };
+                  go(ctx.batchId, "review", other.source_id);
+                },
+              },
+              other.filename,
+            )
+          : null,
+      ),
+    ),
+    evidence.length
+      ? h("ul", { class: "blocker-list evidence" }, evidence.map((t) => h("li", {}, t)))
+      : null,
+    cautions.length
+      ? h("ul", { class: "blocker-list caution" }, cautions.map((t) => h("li", {}, t)))
+      : null,
+    h(
+      "div",
+      { class: "btn-row", style: { marginTop: "0.75rem" } },
+      h(
+        "button",
+        {
+          class: "btn btn-primary",
+          type: "button",
+          onclick: () =>
+            goToMatch(link.link_id, {
+              sourceId: ctx.selection.sourceId,
+              recordKey: record.key,
+            }),
+        },
+        "Review potential match",
+      ),
+    ),
+  );
 }
 
 function fieldBy(record, name) {
@@ -680,8 +768,20 @@ export function reviewBadge(state) {
   return badge(labels[state] || state || "—", tones[state] || "neutral");
 }
 
-export function approvalButtons(row) {
+export function approvalButtons(row, record = null) {
+  const blocked = approvalBlocked(ctx.state, row);
   const act = (action) => async () => {
+    if (action === "approve" && blocked) {
+      toast("Decide the open payment match before approving.", "warn");
+      const link = blocked.links[0];
+      if (link) {
+        goToMatch(link.link_id, {
+          sourceId: ctx.selection.sourceId,
+          recordKey: record?.key || ctx.selection.recordKey,
+        });
+      }
+      return;
+    }
     const actor = requireReviewer();
     if (!actor) return;
     await sendEvent({ type: "approval", actor, entry_id: row.entry_id, action, expected_revisions: row.revisions });
@@ -689,11 +789,79 @@ export function approvalButtons(row) {
   const box = h("div", { class: "btn-row" });
   if (row.review_state === "approved") {
     box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("withdraw") }, "Withdraw approval"));
+    return box;
+  }
+
+  if (blocked) {
+    const link = blocked.links[0];
+    box.append(
+      h(
+        "button",
+        {
+          class: "btn btn-small btn-primary",
+          type: "button",
+          onclick: () =>
+            goToMatch(link.link_id, {
+              sourceId: ctx.selection.sourceId,
+              recordKey: record?.key || ctx.selection.recordKey,
+            }),
+        },
+        "Review potential match",
+      ),
+      h(
+        "button",
+        {
+          class: "btn btn-small",
+          type: "button",
+          disabled: true,
+          title: "Unavailable until the open payment match is confirmed or kept separate.",
+        },
+        "Approve",
+      ),
+    );
   } else {
     box.append(h("button", { class: "btn btn-small btn-primary", type: "button", onclick: act("approve") }, "Approve"));
-    if (row.review_state !== "needs_info") box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("needs_info") }, "Needs info"));
-    if (row.review_state !== "rejected") box.append(h("button", { class: "btn btn-small btn-ghost", type: "button", onclick: act("reject") }, "Reject"));
-    else box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("withdraw") }, "Reopen"));
+  }
+
+  if (row.review_state !== "needs_info") {
+    box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("needs_info") }, "Needs info"));
+  }
+  if (row.review_state !== "rejected") {
+    box.append(
+      h(
+        "button",
+        {
+          class: "btn btn-small btn-ghost",
+          type: "button",
+          title: blocked
+            ? "Rejecting now will also block confirming the open payment match until you reopen this record."
+            : "Mark this record as not usable for posting.",
+          onclick: async () => {
+            if (blocked) {
+              const ok = window.confirm(
+                "This record has an open payment match. Rejecting it will block Confirm match until you reopen the record.\n\nReject anyway?",
+              );
+              if (!ok) return;
+            }
+            await act("reject")();
+          },
+        },
+        "Reject",
+      ),
+    );
+  } else {
+    box.append(
+      h(
+        "button",
+        {
+          class: "btn btn-small",
+          type: "button",
+          title: blocked ? "Reopen so you can confirm or keep separate the open payment match." : "Return this record to unreviewed.",
+          onclick: act("withdraw"),
+        },
+        "Reopen",
+      ),
+    );
   }
   return box;
 }
@@ -701,8 +869,28 @@ export function approvalButtons(row) {
 export async function sendEvent(payload) {
   try {
     const result = await api.postEvent(ctx.batchId, payload);
-    if (result.outcome === "applied") toast("Saved.", "ok");
-    else toast(`Not applied (${result.reason_code}): ${result.detail || ""}`, "danger");
+    const message = eventOutcomeMessage({ ...result, ...payload, event_type: payload.type });
+    if (result?.outcome === "applied" && payload.type === "link_decision") {
+      const suffix = ctx.selection.returnTo
+        ? " Use Back to record when you’re ready to approve."
+        : " Linked records are ready for review.";
+      toast(`${message.text}${suffix}`, message.tone);
+    } else if (result?.outcome === "applied" && payload.type === "approval" && payload.action === "withdraw") {
+      const row = (ctx.state?.worksheet || []).find((w) => w.entry_id === payload.entry_id);
+      const openOnRow = row ? openLinksForRow(ctx.state, row) : [];
+      toast(
+        openOnRow.length
+          ? "Record reopened. You can confirm or keep separate the open payment match."
+          : "Record reopened.",
+        "ok",
+      );
+    } else {
+      toast(message.text, message.tone);
+    }
+    // Keep focus on the match after a decision so next-step guidance stays visible.
+    if (result?.outcome === "applied" && payload.type === "link_decision" && payload.link_id) {
+      ctx.selection.focusLinkId = payload.link_id;
+    }
     await reloadState();
     return result;
   } catch (error) {
@@ -796,14 +984,38 @@ function fieldTable(doc, record, fields) {
   );
 }
 
+function fieldGuidance(field) {
+  if (field.kind === "ambiguous") {
+    return "More than one reading is plausible. Pick the correct value with a correction, or leave it unresolved.";
+  }
+  if (field.kind === "unreadable") {
+    return "The document has something here, but it could not be read. Enter the value from the source if you can verify it.";
+  }
+  if (field.kind === "absent" && field.required) {
+    return "Required for posting and not found on the document. Declare or correct it only if you can verify from the source.";
+  }
+  if (field.kind === "derived") {
+    return "Calculated from other printed amounts — not a confirmed cash payment. Check the inputs before relying on it.";
+  }
+  if (field.kind === "assumed") {
+    return "Declared by a reviewer (for example currency). Confirm it matches the source.";
+  }
+  if (field.name === "currency" && (field.current?.value == null || field.kind === "absent")) {
+    return "Currency is unknown, so matching and posting stay blocked until it is declared.";
+  }
+  return null;
+}
+
 function renderFieldDetail(doc, record, field) {
   const obs = field.observation;
   const verdict = field.verdict;
   const info = kindInfo(field.kind);
+  const guidance = fieldGuidance(field);
   const box = h("div", { class: "field-detail", role: "region", "aria-label": `Detail of ${fieldLabel(field.name)}` });
   box.append(
     h("div", { class: "detail-head" }, h("h4", {}, fieldLabel(field.name)), kindBadge(field)),
     h("p", { class: "small muted" }, info.text),
+    guidance ? h("p", { class: "field-guidance" }, guidance) : null,
   );
   const dl = h("dl", { class: "kv" });
   const put = (label, ...value) => dl.append(h("dt", {}, label), h("dd", {}, ...value));
@@ -934,10 +1146,17 @@ function cssId(text) {
 
 // --------------------------------------------------------------------------- checks, flags, routing
 
+function checkMatterNote(status) {
+  if (status === "fail") return "This failed check needs a human look before the row can be treated as clean.";
+  if (status === "unverifiable") return "Not enough evidence to verify automatically — confirm from the document.";
+  return null;
+}
+
 export function renderChecks(checks) {
   if (!checks || !checks.length) return emptyNote("No checks were run.");
   const rows = checks.map((c) => {
     const st = checkStatus(c.status);
+    const matter = checkMatterNote(c.status);
     return h(
       "tr",
       { class: `check-${c.status}` },
@@ -945,7 +1164,12 @@ export function renderChecks(checks) {
       h("td", {}, h("div", {}, describeCheck(c.check_id) || c.check_id)),
       h("td", { class: "num" }, fmtValue(c.observed)),
       h("td", { class: "num" }, fmtValue(c.expected)),
-      h("td", {}, c.explanation),
+      h(
+        "td",
+        {},
+        c.explanation ? plainExplanation(c.explanation) : "—",
+        matter ? h("div", { class: "muted small" }, matter) : null,
+      ),
     );
   });
   return h(
@@ -954,7 +1178,7 @@ export function renderChecks(checks) {
     h(
       "table",
       { class: "table checks" },
-      h("thead", {}, h("tr", {}, ["Result", "Check", "Observed", "Expected", "Explanation"].map((t) => h("th", { scope: "col" }, t)))),
+      h("thead", {}, h("tr", {}, ["Result", "Check", "Observed", "Expected", "What this means"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", {}, rows),
     ),
   );

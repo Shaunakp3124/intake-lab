@@ -14,7 +14,13 @@ export const ctx = {
   batchId: null,
   tab: "overview",
   state: null,
-  selection: { sourceId: null, recordKey: null, fieldPath: null },
+  selection: {
+    sourceId: null,
+    recordKey: null,
+    fieldPath: null,
+    focusLinkId: null,
+    returnTo: null, // { sourceId, recordKey } after resolving a match from review
+  },
   pollTimer: null,
   viewMode: null,
 };
@@ -70,15 +76,40 @@ function parseHash() {
     // Back-compat with previous routes
     if (tab === "documents") tab = "review";
     if (tab === "worksheet") tab = "reconcile";
-    return { batchId: parts[1], tab, sourceId: parts[3] || null };
+    const focus = parts[3] || null;
+    return {
+      batchId: parts[1],
+      tab,
+      sourceId: tab === "review" ? focus : null,
+      linkId: tab === "reconcile" ? focus : null,
+    };
   }
-  return { batchId: null, tab: null, sourceId: null };
+  return { batchId: null, tab: null, sourceId: null, linkId: null };
 }
 
-export function go(batchId, tab = "overview", sourceId = null) {
+export function go(batchId, tab = "overview", focusId = null) {
   const parts = ["#", "b", encodeURIComponent(batchId), tab];
-  if (sourceId) parts.push(encodeURIComponent(sourceId));
+  if (focusId) parts.push(encodeURIComponent(focusId));
   location.hash = parts.join("/");
+}
+
+/** Open a specific proposed match, optionally remembering where to return. */
+export function goToMatch(linkId, returnTo = null) {
+  if (returnTo) ctx.selection.returnTo = returnTo;
+  ctx.selection.focusLinkId = linkId;
+  go(ctx.batchId, "reconcile", linkId);
+}
+
+export function goBackToReview() {
+  const ret = ctx.selection.returnTo;
+  ctx.selection.focusLinkId = null;
+  if (ret?.sourceId) {
+    ctx.selection.sourceId = ret.sourceId;
+    ctx.selection.recordKey = ret.recordKey || null;
+    go(ctx.batchId, "review", ret.sourceId);
+    return;
+  }
+  go(ctx.batchId, "review");
 }
 
 async function onRoute() {
@@ -95,9 +126,16 @@ async function onRoute() {
   ctx.batchId = route.batchId;
   ctx.tab = TABS.includes(route.tab) ? route.tab : "overview";
   if (route.sourceId) ctx.selection.sourceId = route.sourceId;
+  ctx.selection.focusLinkId = route.linkId || null;
   if (changed) {
     ctx.state = null;
-    ctx.selection = { sourceId: route.sourceId, recordKey: null, fieldPath: null };
+    ctx.selection = {
+      sourceId: route.sourceId,
+      recordKey: null,
+      fieldPath: null,
+      focusLinkId: route.linkId || null,
+      returnTo: null,
+    };
   }
   try {
     if (changed || !ctx.state) await loadBatch();

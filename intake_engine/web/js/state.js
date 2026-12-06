@@ -132,6 +132,98 @@ export function openLinks(state) {
   return state.links.filter((l) => l.status === "proposed" || l.status === "ambiguous");
 }
 
+export function linkById(state, linkId) {
+  return state.links.find((l) => l.link_id === linkId) || null;
+}
+
+export function openLinksForRow(state, row) {
+  if (!row) return [];
+  const ids = new Set([...(row.open_link_ids || []), ...(row.link_ids || [])]);
+  return state.links.filter((l) => ids.has(l.link_id) && (l.status === "proposed" || l.status === "ambiguous"));
+}
+
+export function openLinksForRecord(state, record) {
+  const row = worksheetRowFor(state, record);
+  return openLinksForRow(state, row);
+}
+
+export function otherSummary(link, record) {
+  const a = link.a_summary || {};
+  const b = link.b_summary || {};
+  if (!record) return b;
+  if (a.key === record.key || a.record_id === record.record_id) return b;
+  if (b.key === record.key || b.record_id === record.record_id) return a;
+  // Fall back by source id
+  if (a.source_id && record.ref?.source_id === a.source_id) return b;
+  if (b.source_id && record.ref?.source_id === b.source_id) return a;
+  return b;
+}
+
+export function approvalBlocked(state, row) {
+  const links = openLinksForRow(state, row);
+  if (!links.length) return null;
+  return {
+    links,
+    reason: "An open payment match must be decided before this row can be approved.",
+  };
+}
+
+/** Worksheet rows that participate in a link (by member key / record_id). */
+export function rowsForLink(state, link) {
+  if (!link || !state?.worksheet) return [];
+  const keys = new Set();
+  for (const side of [link.a_summary, link.b_summary]) {
+    if (!side) continue;
+    if (side.key) keys.add(side.key);
+    if (side.record_id) keys.add(side.record_id);
+  }
+  // Also use expected_revisions when summaries are incomplete.
+  for (const rev of link.expected_revisions || []) {
+    const r = rev.record || rev;
+    if (r?.record_id) keys.add(r.record_id);
+    if (r?.source_id && r?.record_id) keys.add(`${r.source_id}/${r.run_id || ""}/${r.record_id}`.replace(/\/\//, "/"));
+  }
+  return state.worksheet.filter((row) =>
+    (row.members || []).some((m) => keys.has(m.key) || keys.has(m.record_id)),
+  );
+}
+
+/**
+ * Why Confirm match is unavailable (rejected entry, currency clash, etc.).
+ * Returns null when confirm is allowed from the current UI state.
+ */
+export function linkConfirmBlocked(state, link) {
+  if (!link || (link.status !== "proposed" && link.status !== "ambiguous")) return null;
+  const rows = rowsForLink(state, link);
+  const rejected = rows.filter((r) => r.review_state === "rejected");
+  if (rejected.length) {
+    const labels = rejected.flatMap((r) =>
+      (r.members || []).map((m) => m.counterparty || m.filename || m.record_id),
+    );
+    const who = [...new Set(labels.filter(Boolean))].slice(0, 2).join(" / ") || "one of these records";
+    return {
+      code: "rejected_entry",
+      reason: `Confirm match isn’t available because ${who} was rejected.`,
+      action: "Reopen that record first, then come back to confirm.",
+      rows: rejected,
+    };
+  }
+  const currencies = new Set(
+    [link.a_summary, link.b_summary]
+      .map((s) => (s && s.currency ? String(s.currency).toUpperCase() : null))
+      .filter(Boolean),
+  );
+  if (currencies.size > 1) {
+    return {
+      code: "currency_mismatch",
+      reason: `These records use different currencies (${[...currencies].join(" vs ")}).`,
+      action: "Correct a currency on one record, or keep them separate.",
+      rows: [],
+    };
+  }
+  return null;
+}
+
 export function needsAttention(record) {
   return routeFor(record) !== "clean" || (record.entry_review_state && record.entry_review_state !== "unreviewed" && record.entry_review_state !== "approved");
 }
@@ -177,12 +269,24 @@ export function reviewQueue(state) {
       const route = routeFor(record);
       const row = worksheetRowFor(state, record);
       const double = row?.possible_double_counting;
-      if (route === "clean" && !double && record.entry_review_state === "unreviewed") continue;
+      const reviewState = record.entry_review_state || "unreviewed";
+      // Completed decisions leave the To do rail; browse them under All records.
+      if (reviewState === "approved" || reviewState === "rejected") continue;
+      // Queue only outstanding work — not every clean/unreviewed row.
+      const needsWork =
+        route === "exception" ||
+        route === "review" ||
+        double ||
+        reviewState === "needs_info" ||
+        (reviewState !== "unreviewed" && route !== "clean");
+      if (!needsWork) continue;
+      if (route === "clean" && !double && reviewState === "unreviewed") continue;
       let priority = 5;
-      if (route === "exception") priority = 1;
+      if (double) priority = 0;
+      else if (route === "exception") priority = 1;
       else if (route === "review") priority = 2;
-      else if (double) priority = 3;
-      else if (record.entry_review_state === "needs_info") priority = 2;
+      else if (reviewState === "needs_info") priority = 2;
+      const open = openLinksForRow(state, row);
       items.push({
         kind: "record",
         key: record.key,
@@ -190,8 +294,17 @@ export function reviewQueue(state) {
         filename: doc.filename,
         priority,
         title: counterparty(record) || recordLabel(record),
-        subtitle: `${doc.filename} · ${recordLabel(record)}`,
-        route,
+        subtitle:
+          reviewState === "rejected" && open.length
+            ? "Rejected — reopen before confirming match"
+            : open.length
+              ? "Decide payment match"
+              : reviewState === "needs_info"
+                ? "Needs info"
+                : route === "exception"
+                  ? "Needs correction"
+                  : `${doc.filename}`,
+        route: open.length ? "review" : route,
         record,
         doc,
         row,
@@ -199,6 +312,7 @@ export function reviewQueue(state) {
         date: primaryDate(record),
         questions: materialQuestions(record),
         doubleCounting: Boolean(double),
+        openLinks: open,
       });
     }
   }

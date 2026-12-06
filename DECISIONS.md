@@ -168,3 +168,13 @@ Coordinator decisions under D053:
 | D059 | Application key verified through OpenRouter's key-information endpoint on 2026-12-05: valid, usage $0.00, key limit $160, effective workspace budget $20 per month, expires 2027-02-15. The provider limit is above the $10 cap, so the cap is enforced by the harness spend ledger (hard stop before a call that could exceed it) and cross-checked against provider-reported usage before and after each run. The key value, creator ID and workspace ID are not recorded anywhere in the repository | Endpoint response, key redacted |
 | D060 | Dependencies added and locked: httpx, Pillow, pypdfium2, pytesseract, FastAPI, uvicorn, python-multipart, PyYAML; ReportLab in the dev extra for the synthetic generator. Tesseract 5.5.5 installed with Homebrew (English data only), no administrator rights used | 35 hashed packages in `requirements.lock`; bootstrap and 183 tests pass |
 | D061 | Runtime interfaces fixed in `intake_engine/runtime.py` (model client, evidence producer) with one-writer module ownership, so that ingest, OCR, adapters, verifier and reconciler can be built in parallel | — |
+
+## 2026-12-05 — Owner authorization: case-study sample documents
+
+Human approval: project owner, 2026-12-05, in the coordinator thread.
+
+| ID | Decision | Status |
+|---|---|---|
+| D062 | The six case-study sample documents in `sample_docs/` may be used for private prototype development and evaluation through the configured AI providers, as case-specific acceptance fixtures. This is an explicit exception to D021 for these six files only. Conditions: no hardcoding of their vendors, amounts, dates or layouts; no optimizing only for them; synthetic benchmark and separate holdout continue; case results are reported separately and never called an unseen holdout; the documents, raw results and derived artefacts stay out of Git and out of any public deployment; the $10 cap stands | Accepted |
+
+Coordinator handling under D062: `sample_docs/` and `private/` are git-ignored. Case labels, predictions and reports live under `private/`. Committed reports give case results as counts only, without document content. The extraction builder is not shown the case documents or their labels.

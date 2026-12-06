@@ -199,9 +199,18 @@ class RecordView:
         assumed = self._assumption("currency", path)
         if assumed is not None:
             return Value(assumed, "assumed")
-        if self.is_bank and observation.status == "absent":
+        if self.is_bank and observation.status == "absent" and not self._currency_rejected():
             return self.statement("currency")
         return value
+
+    def _currency_rejected(self) -> bool:
+        """The verifier's currency check failed for this record: inherit nothing."""
+        return any(
+            check.check_id == "CURRENCY"
+            and check.status == "fail"
+            and check.record_id == self.ref.record_id
+            for check in self.document.checks
+        )
 
     def amount(self, name: str) -> Decimal | None:
         text = self.get(name).value
@@ -318,9 +327,18 @@ def _reference_in(reference: str | None, bank: RecordView) -> bool:
         return False
     if "".join(_tokens(bank.text("reference"))) == joined:
         return True
+    # Whole tokens, compared with separators removed: a bank narrative often drops
+    # the hyphen or space a document prints inside its reference.
     found = _tokens(bank.text("description"))
-    size = len(wanted)
-    return any(found[i : i + size] == wanted for i in range(len(found) - size + 1))
+    for start in range(len(found)):
+        run = ""
+        for token in found[start:]:
+            run += token
+            if run == joined:
+                return True
+            if not joined.startswith(run):
+                break
+    return False
 
 
 def _card_feature(sale: RecordView, bank: RecordView) -> str:
@@ -977,7 +995,10 @@ def _single_cells(view: RecordView) -> Cells:
         kind = "obligation"
     elif state == "paid":
         kind = "outflow"
-        if not blocked and not inconsistent and scope.match_amount is not None:
+        # An amount still due is an obligation. It is never exported as cash paid,
+        # whatever the payment state says.
+        movement = scope.match_amount if scope.match_field != "amount_due" else None
+        if not blocked and not inconsistent and movement is not None:
             source = view.get(scope.match_field)
             signed = Value(format(scope.match_amount.copy_negate(), "f"), source.origin)
     else:

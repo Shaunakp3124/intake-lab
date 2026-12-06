@@ -49,7 +49,11 @@ def test_manifest_hashes_match_documents_and_labels():
 
 def test_regeneration_matches_committed_bytes(tmp_path):
     generate(tmp_path, DEFAULT_SEED)
-    expected_paths = {path.relative_to(DATASET) for path in DATASET.rglob("*") if path.is_file()}
+    expected_paths = {
+        path.relative_to(DATASET)
+        for path in DATASET.rglob("*")
+        if path.is_file() and path.name != ".DS_Store"  # macOS Finder metadata, not data
+    }
     regenerated_paths = {
         path.relative_to(tmp_path) for path in tmp_path.rglob("*") if path.is_file()
     }

@@ -844,6 +844,9 @@ def test_exact_cash_tender_keeps_the_total_role():
             }
         )
     )
+    # The example receipt is a card payment; this case is a cash one. With a card
+    # method read, tendered and change are not cash arithmetic (review finding 09).
+    ext = with_record(ext, "r1", payment_method=read(s.PaymentMethodObservation, "cash"))
     cash = {
         "tendered": amount(Decimal("35.87"), ["ocr-run-01:l8"]),
         "change": amount(Decimal("0.00"), ["ocr-run-01:l9"]),

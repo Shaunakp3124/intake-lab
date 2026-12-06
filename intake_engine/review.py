@@ -528,6 +528,21 @@ def apply_link_decision(
     if problem:
         return _reject(state, event, *problem)
     if event.decision == "confirm":
+        currencies = {
+            view.currency()
+            for view in build_views(state.documents, state.applied_events)
+            if view.ref.key in link.pair
+        } - {None}
+        if len(currencies) > 1:
+            # One row cannot state a cash amount in two currencies. Confirming would
+            # replace two movements with one blank amount.
+            return _reject(
+                state,
+                event,
+                "invalid",
+                f"the two records are in different currencies ({', '.join(sorted(currencies))}); "
+                "correct a currency or reject the link",
+            )
         if any(x is not link and x.status == "confirmed" and x.pair & link.pair for x in old.links):
             return _reject(state, event, "invalid", "a record is already in another confirmed link")
         if any(

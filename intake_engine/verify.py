@@ -73,6 +73,7 @@ CHK_DATE_IN_PERIOD = "DATE_IN_PERIOD"
 CHK_BANK_ROW = "BANK_ROW"
 CHK_BANK_DIRECTION = "BANK_DIRECTION"
 CHK_CURRENCY = "CURRENCY"
+RSN_DIRECTION_CONTRADICTED = "printed_direction_contradicts_sign"
 CHK_RECORDLESS_SCAN = "RECORDLESS_SCAN"
 
 ARITHMETIC_CHECKS: dict[str, tuple[str, ...]] = {
@@ -1324,6 +1325,20 @@ def _check_cash_change(ctx: _Ctx, rec: s.ReceiptRecord) -> None:
             explanation="No tendered amount or change is printed.",
         )
         return
+    if _val(rec.payment_method) in ("card", "transfer"):
+        # A point-of-sale slip may print "tendered" and "change 0.00" for a card
+        # payment. That is not cash arithmetic and gives no support to the total.
+        _add_check(
+            ctx,
+            CHK_CASH_CHANGE,
+            rid,
+            "not_applicable",
+            reason="non_cash_tender",
+            inputs=[*inputs, _rp(rec, "payment_method")],
+            explanation="The payment method read is not cash; tendered and change are not "
+            "cash arithmetic.",
+        )
+        return
     tendered, total, change = _val(rec.tendered), _val(rec.total), _val(rec.change)
     if tendered is None or total is None or change is None:
         _add_check(
@@ -1958,7 +1973,18 @@ def _direction_early(ctx: _Ctx, line: s.BankLineRecord) -> tuple[str, str | None
         return "not_applicable", "amount_not_observed"
     if amount == 0:
         return "not_applicable", "zero_amount"
+    if ctx.prior is None:
+        return None  # with evidence at hand, the printed direction is read first
     if ctx.status(line.record_id, CHK_BANK_BALANCE) == "pass":
+        prior = ctx.prior.check(line.record_id, CHK_BANK_DIRECTION)
+        contradicted = (
+            prior is not None
+            and prior.status == "fail"
+            and prior.reason_code == RSN_DIRECTION_CONTRADICTED
+        )
+        if contradicted and not ctx.prior.touched([_rp(line, "amount")]):
+            # The source printed the other direction and nobody changed the amount.
+            return "fail", RSN_DIRECTION_CONTRADICTED
         return "pass", None
     return None
 
@@ -1966,10 +1992,13 @@ def _direction_early(ctx: _Ctx, line: s.BankLineRecord) -> tuple[str, str | None
 def _direction_status(
     ctx: _Ctx, line: s.BankLineRecord, independent_only: bool
 ) -> tuple[str, str | None]:
-    early = _direction_early(ctx, line)
-    if early is not None:
-        return early
+    """A printed direction that contradicts the sign fails the check even when the
+    running balance agrees: the balance and the amount can be misread together."""
     amount = _val(line.amount)
+    if amount is None:
+        return "not_applicable", "amount_not_observed"
+    if amount == 0:
+        return "not_applicable", "zero_amount"
     want = 1 if amount > 0 else -1
     agree = contradict = False
     for ev in ctx.support[_rp(line, "amount")].cited:
@@ -1984,8 +2013,8 @@ def _direction_status(
             elif sign is not None:
                 contradict = True
     if contradict:
-        return "fail", "printed_direction_contradicts_sign"
-    if agree:
+        return "fail", RSN_DIRECTION_CONTRADICTED
+    if agree or ctx.status(line.record_id, CHK_BANK_BALANCE) == "pass":
         return "pass", None
     return "unverifiable", "direction_not_evidenced"
 

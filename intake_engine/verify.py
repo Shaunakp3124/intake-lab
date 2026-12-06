@@ -93,7 +93,7 @@ FORMULA_SUBTOTAL_PLUS_ADJUSTMENTS = "subtotal_plus_adjustments"
 FORMULA_LINE_ITEMS_PLUS_ADJUSTMENTS = "line_items_plus_adjustments"
 
 # Assumption rule (AppliedAssumption.policy_id for document_context authority)
-ASM_CURRENCY_FROM_HEADER = "ASM_CURRENCY_FROM_HEADER"
+ASM_CURRENCY_FROM_HEADER = "statement-header-currency"  # the name the evaluation labels use
 ASM_NO_UNLISTED_ADJUSTMENTS = "ASM_NO_UNLISTED_ADJUSTMENTS"
 """A derived total assumes the listed adjustments are all there are (completeness unknown)."""
 

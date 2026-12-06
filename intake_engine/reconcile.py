@@ -383,6 +383,9 @@ def _sales_scope(view: RecordView) -> _Scope:
     use_paid = paid is not None and paid != 0
     match_field = "amount_paid" if use_paid else "total"
     match_amount = paid if use_paid else total
+    if match_amount is None and due is not None:
+        # An invoice may state its amount only as the amount due, with no total.
+        match_field, match_amount = "amount_due", due
     if match_amount is None:
         flags.add("AMOUNT_UNRESOLVED")
     elif match_amount == 0:
@@ -397,9 +400,12 @@ def _sales_scope(view: RecordView) -> _Scope:
     if cash:
         flags.add("CASH_NO_BANK_MATCH_EXPECTED")
     if "REFUND_OR_CREDIT" not in flags:
-        for amount, name in ((total, "total"), (paid, "amount_paid")):
+        stated = [(total, "total"), (paid, "amount_paid")]
+        if total is None:
+            stated.append((due, "amount_due"))
+        for amount, name in stated:
             if amount is not None and amount > 0:
-                amounts[amount] = name
+                amounts.setdefault(amount, name)
     return _Scope(tuple(sorted(flags)), linkable, amounts, match_amount, match_field, cash)
 
 

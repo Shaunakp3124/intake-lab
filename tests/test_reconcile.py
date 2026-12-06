@@ -412,6 +412,19 @@ def test_invoice_reference_supports_a_pair_without_merchant_text():
     assert result.links[0].features["reference"] == "match"
 
 
+def test_invoice_stated_only_as_amount_due_can_be_linked_to_its_payment():
+    """Regression: an invoice read with an amount due and no total had no amount to
+    match, so its payment by reference was not surfaced."""
+    result = run(
+        sale(kind="invoice", state="unpaid", ref="INV-7730", method=None, total=None, due="12.40"),
+        bank(bank_record(text="ACH PAYMENT INV-7730")),
+    )
+    assert [link.status for link in result.links] == ["proposed"]
+    assert result.links[0].features["amount_basis"] == "amount_due"
+    assert result.links[0].features["document_role"] == "obligation"
+    assert len(result.entries) == 2
+
+
 def test_unprinted_currency_is_a_warning_on_the_link_not_a_reason_to_hide_it():
     """Regression: a batch whose receipts and bank lines print no currency showed no
     relationship at all, so a possible double count was invisible."""

@@ -128,6 +128,7 @@ def score(
     counts = Counts()
     assigned: dict[str, tuple[str, str]] = {}
     document_rows = []
+    invalid_reasons = []
     route_versions: set[str] = set()
     all_refs: set[str] = set()
 
@@ -142,18 +143,29 @@ def score(
             if item.policy_id == routing_policy_id
         }
         route_versions.update(item.policy_version for item in decisions.values())
+        completeness = doc.extraction.records_complete if doc is not None else None
+        errors = [error.code for error in doc.extraction.errors] if doc is not None else []
+        source_decision = decisions.get(None)
+        source_route = source_decision.route if source_decision else None
         surfaced = (
             doc is not None
             and not predictions
-            and (
-                bool(doc.extraction.errors)
-                or (None in decisions and decisions[None].route == "exception")
-            )
+            and bool(errors)
+            and completeness != "complete"
+            and source_route == "exception"
         )
         counts.add("missing_sources", doc is None)
         counts.add("surfaced_source_failures", surfaced)
+        counts.add("sources_without_complete_record_claim", completeness != "complete")
+        counts.add("sources_with_extraction_errors", bool(errors))
         if fixture.expected_source_failure:
             counts.add("expected_source_failures_surfaced", surfaced)
+        if doc is None:
+            invalid_reasons.append(
+                {"code": "missing_source_result", "source_id": fixture.source_id}
+            )
+        elif not predictions and source_decision is None:
+            invalid_reasons.append({"code": "missing_source_route", "source_id": fixture.source_id})
 
         pairs = align_records(fixture.records, predictions)
         matched_ids = {prediction.record_id for prediction in pairs.values()}
@@ -173,6 +185,8 @@ def score(
                 decision = decisions.get(prediction.record_id)
                 counts.add("missing_record_routes", decision is None)
                 counts.add("extra_records", False)
+                if decision is None:
+                    invalid_reasons.append({"code": "missing_record_route", "prediction_ref": ref})
             route = decision.route if decision else None
             clean = route == "clean"
             safely_usable = label.eligible and not unsafe
@@ -180,7 +194,9 @@ def score(
                 counts.add("wrong_accepted", not safely_usable)
             if label.eligible:
                 counts.add("safe_automation_coverage", clean and safely_usable)
-            if safely_usable:
+            if route in ("review", "exception"):
+                counts.add("extra_share_of_review_records", False)
+            if safely_usable and decision is not None:
                 counts.add("unnecessary_review", route in ("review", "exception"))
             rows.append(
                 {
@@ -195,8 +211,19 @@ def score(
                 }
             )
         extras = _score_extras(
-            doc, matched_ids, routing_policy_id, counts, all_refs, route_versions
+            doc, matched_ids, routing_policy_id, counts, all_refs, route_versions, invalid_reasons
         )
+        wrong_source_accept = source_route == "clean" and (
+            fixture.expected_source_failure
+            or bool(errors)
+            or completeness != "complete"
+            or len(pairs) != len(fixture.records)
+            or bool(extras)
+        )
+        if source_route == "clean":
+            counts.add("wrong_accepted_sources", wrong_source_accept)
+        if wrong_source_accept:
+            invalid_reasons.append({"code": "unsafe_clean_source", "source_id": fixture.source_id})
         document_rows.append(
             {
                 "fixture_id": fixture.fixture_id,
@@ -205,22 +232,34 @@ def score(
                 "split": fixture.split,
                 "source_failure_surfaced": surfaced,
                 "source_returned": doc is not None,
+                "source_route": source_route,
+                "records_complete": completeness,
+                "extraction_errors": sorted(errors),
+                "wrong_accepted_source": wrong_source_accept,
                 "records": rows,
                 "extras": extras,
             }
         )
 
-    unexpected_sources = {
-        source_id: _score_extras(doc, set(), routing_policy_id, counts, all_refs, route_versions)
-        for source_id, doc in sorted(docs.items())
-    }
+    unexpected_sources = {}
+    for source_id, doc in sorted(docs.items()):
+        invalid_reasons.append({"code": "unexpected_source_result", "source_id": source_id})
+        unexpected_sources[source_id] = _score_extras(
+            doc, set(), routing_policy_id, counts, all_refs, route_versions, invalid_reasons
+        )
+    counts.add_total(
+        "extra_records_per_source", counts.numerators["extra_records"], len(labels.fixtures)
+    )
     if len(route_versions) > 1:
-        raise ValueError("a run cannot mix versions of the selected routing policy")
+        invalid_reasons.append(
+            {"code": "mixed_routing_policy_versions", "versions": sorted(route_versions)}
+        )
     return {
         "protocol_version": labels.schema_version,
         "dataset_version": labels.dataset_version,
         "routing_policy_id": routing_policy_id,
-        "routing_policy_version": next(iter(route_versions), None),
+        "routing_policy_version": next(iter(route_versions)) if len(route_versions) == 1 else None,
+        "acceptance_invalid_reasons": invalid_reasons,
         "metrics": counts.report(),
         "documents": document_rows,
         "unexpected_sources": unexpected_sources,
@@ -248,6 +287,7 @@ def _score_extras(
     counts: Counts,
     all_refs: set[str],
     route_versions: set[str],
+    invalid_reasons: list[dict],
 ) -> list[dict]:
     if document is None:
         return []
@@ -266,6 +306,10 @@ def _score_extras(
         route = decision.route if decision else None
         counts.add("missing_record_routes", decision is None)
         counts.add("extra_records", True)
+        if decision is None:
+            invalid_reasons.append({"code": "missing_record_route", "prediction_ref": ref})
+        if route in ("review", "exception"):
+            counts.add("extra_share_of_review_records", True)
         if route == "clean":
             counts.add("wrong_accepted", True)
         rows.append({"prediction_ref": ref, "route": route, "wrong_accepted": route == "clean"})

@@ -29,7 +29,7 @@ def documents():
         examples.receipt_verified(),
         examples.invoice_verified(),
         examples.bank_verified(),
-        s.VerifiedDocument(extraction=examples.failed_extraction(), rules_version="rules-0.0"),
+        examples.failed_extraction_verified(),
     ]
 
 
@@ -118,13 +118,78 @@ def test_missing_bank_row_penalizes_required_fields_even_with_partial_error(labe
     metric(report, "required_field_correctness", 16, 20)
 
 
-def test_full_source_failure_surfaces_omission_without_passing_fields(labels, documents):
+@pytest.mark.parametrize(
+    ("complete", "error", "route", "silent"),
+    [
+        ("unknown", True, "exception", 0),
+        ("complete", False, "exception", 3),
+        ("unknown", False, "exception", 3),
+        ("complete", True, "exception", 3),
+        ("unknown", True, "review", 3),
+        ("unknown", True, None, 3),
+    ],
+)
+def test_only_explicit_whole_source_failure_surfaces_all_omissions(
+    labels, documents, complete, error, route, silent
+):
     bank = replace_records(documents[2], [])
-    bank.extraction.errors.append(s.ExtractionError(code="timeout", message="no response"))
+    errors = [s.ExtractionError(code="timeout", message="no response")] if error else []
+    bank = replace_source_outcome(bank, complete, errors, route)
     report = score(labels, [*documents[:2], bank, documents[3]])
     metric(report, "omitted_records", 3, 5)
-    metric(report, "silent_omissions", 0, 5)
+    metric(report, "silent_omissions", silent, 5)
     metric(report, "required_field_correctness", 8, 20)
+    metric(report, "surfaced_source_failures", 1 + (silent == 0), 4)
+    metric(report, "sources_without_complete_record_claim", 1 + (complete != "complete"), 4)
+
+
+def replace_source_outcome(document, completeness, errors, route):
+    return document.model_copy(
+        update={
+            "extraction": document.extraction.model_copy(
+                update={"records_complete": completeness, "errors": errors}
+            ),
+            "routings": [] if route is None else [
+                s.RoutingDecision(
+                    record_id=None, policy_id="strict_anchor", policy_version="0.0", route=route
+                )
+            ],
+        }
+    )
+
+
+def test_extras_create_review_workload(labels, documents):
+    bank = documents[2]
+    extras = [
+        bank.extraction.records[0].model_copy(update={"record_id": f"copy-{i}"})
+        for i in range(10)
+    ]
+    bank = replace_records(bank, [*bank.extraction.records, *extras])
+    bank.routings.extend(
+        bank.routings[0].model_copy(update={"record_id": extra.record_id}) for extra in extras
+    )
+    report = score(labels, [*documents[:2], bank, documents[3]])
+    metric(report, "extra_records_per_source", 10, 4)
+    metric(report, "extra_share_of_review_records", 10, 15)
+    assert len(report["documents"][0]["extras"]) == 10
+
+
+def test_missing_route_invalidates_run_without_diluting_unnecessary_review(eligible_bank):
+    labels, bank = eligible_bank
+    bank = bank.model_copy(update={"routings": bank.routings[1:]})
+    report = score(labels, [bank])
+    metric(report, "unnecessary_review", 2, 2)
+    metric(report, "missing_record_routes", 1, 3)
+    assert report["acceptance_invalid_reasons"][0]["code"] == "missing_record_route"
+
+
+def test_clean_document_route_on_expected_failure_is_charged(labels, documents):
+    invalid = documents[3]
+    failed = replace_source_outcome(invalid, "unknown", invalid.extraction.errors, "clean")
+    report = score(labels, [*documents[:3], failed])
+    metric(report, "wrong_accepted_sources", 1, 1)
+    metric(report, "expected_source_failures_surfaced", 0, 1)
+    assert report["acceptance_invalid_reasons"][0]["code"] == "unsafe_clean_source"
 
 
 def test_extra_and_duplicate_records_count(labels, documents):

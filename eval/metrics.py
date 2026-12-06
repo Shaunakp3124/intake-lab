@@ -8,10 +8,13 @@ METRIC_NAMES = (
     "observation_status_accuracy",
     "observed_value_exactness",
     "derived_value_correctness",
+    "currency_assumption_correctness",
     "wrong_accepted",
     "silent_omissions",
     "omitted_records",
     "extra_records",
+    "extra_records_per_source",
+    "extra_share_of_review_records",
     "safe_automation_coverage",
     "unnecessary_review",
     "correct_abstentions",
@@ -20,6 +23,9 @@ METRIC_NAMES = (
     "missing_record_routes",
     "missing_sources",
     "surfaced_source_failures",
+    "sources_without_complete_record_claim",
+    "sources_with_extraction_errors",
+    "wrong_accepted_sources",
     "expected_source_failures_surfaced",
 )
 
@@ -32,6 +38,10 @@ class Counts:
     def add(self, name: str, success: bool) -> None:
         self.numerators[name] += success
         self.denominators[name] += 1
+
+    def add_total(self, name: str, numerator: int, denominator: int) -> None:
+        self.numerators[name] += numerator
+        self.denominators[name] += denominator
 
     def report(self) -> dict:
         return {

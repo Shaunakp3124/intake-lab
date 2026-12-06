@@ -4,49 +4,46 @@ import re
 import unicodedata
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from intake_engine import schema
 from intake_engine.schema import Ident, ObservationStatus, Sha256
 
-LABEL_VERSION = "0.1.0-draft"
+LABEL_VERSION = "0.1.0-rc2"
 ValueKind = Literal["text", "identifier", "currency", "date", "decimal", "enum"]
-RecordType = Literal["receipt", "invoice", "bank_line"]
-Relation = Literal["payment_of", "duplicate_of", "refund_of", "other"]
+# Read the discriminated union and observation classes from the canonical schema.
+_RECORD_MODELS = get_args(get_args(schema.SourceRecord)[0])
+RecordType = Literal[tuple(model.model_fields["record_type"].default for model in _RECORD_MODELS)]
+Relation = schema.MatchLink.model_fields["relation"].annotation
 
-COMMON_SALES_FIELDS: dict[str, ValueKind] = {
-    "currency": "currency",
-    "merchant": "text",
-    "document_date": "date",
-    "document_ref": "identifier",
-    "subtotal": "decimal",
-    "total": "decimal",
-    "amount_paid": "decimal",
-    "payment_state": "enum",
-    "payment_method": "enum",
-    "card_last4": "identifier",
-    "payer": "text",
+_OBSERVATION_KINDS: dict[type, ValueKind] = {
+    schema.AmountObservation: "decimal",
+    schema.CardLast4Observation: "identifier",
+    schema.CurrencyObservation: "currency",
+    schema.DateObservation: "date",
+    schema.PaymentMethodObservation: "enum",
+    schema.PaymentStateObservation: "enum",
+    schema.TextObservation: "text",
 }
+_IDENTIFIER_FIELDS = {"document_ref", "reference"}
+
+
+def _scalar_fields(model: type[BaseModel]) -> dict[str, ValueKind]:
+    return {
+        name: "identifier" if name in _IDENTIFIER_FIELDS else _OBSERVATION_KINDS[info.annotation]
+        for name, info in model.model_fields.items()
+        if isinstance(info.annotation, type) and issubclass(info.annotation, schema.Observation)
+    }
+
+
 RECORD_FIELDS: dict[RecordType, dict[str, ValueKind]] = {
-    "receipt": {**COMMON_SALES_FIELDS, "tendered": "decimal", "change": "decimal"},
-    "invoice": {
-        **COMMON_SALES_FIELDS,
-        "due_date": "date",
-        "terms": "text",
-        "amount_due": "decimal",
-        "bill_to": "text",
-    },
-    "bank_line": {
-        "currency": "currency",
-        "posting_date": "date",
-        "transaction_date": "date",
-        "description": "text",
-        "amount": "decimal",
-        "balance_after": "decimal",
-        "reference": "identifier",
-        "card_last4": "identifier",
-    },
+    model.model_fields["record_type"].default: _scalar_fields(model) for model in _RECORD_MODELS
+}
+_CHILD_FIELDS = {
+    "line_items": _scalar_fields(schema.LineItem),
+    "adjustments": _scalar_fields(schema.Adjustment),
 }
 REQUIRED_FIELDS = {
     "receipt": frozenset({"merchant", "document_date", "total", "currency"}),
@@ -54,8 +51,8 @@ REQUIRED_FIELDS = {
     "bank_line": frozenset({"posting_date", "description", "amount", "currency"}),
 }
 _ENUM_VALUES = {
-    "payment_state": {"paid", "unpaid", "partially_paid", "unknown"},
-    "payment_method": {"cash", "card", "transfer", "other", "unknown"},
+    "payment_state": frozenset(get_args(schema.PaymentState)),
+    "payment_method": frozenset(get_args(schema.PaymentMethod)),
 }
 
 
@@ -120,13 +117,24 @@ class FieldLabel(LabelModel):
         return self
 
 
+class CurrencyAssumptionLabel(LabelModel):
+    value: str
+    authority: Literal["batch_policy", "document_context"]
+    policy_id: Ident
+
+    @model_validator(mode="after")
+    def _currency_code(self) -> "CurrencyAssumptionLabel":
+        schema.CurrencyObservation(status="read", value=self.value)
+        return self
+
+
 class RecordLabel(LabelModel):
     record_id: Ident
     record_type: RecordType
     pages: tuple[int, ...] = ()
     fields: dict[str, FieldLabel]
     invoice_amount_role: Literal["total", "amount_due"] | None = None
-    currency_assumption: str | None = None
+    currency_assumption: CurrencyAssumptionLabel | None = None
     eligible: bool
     ineligibility_reason: str | None = None
     line_items: dict[Ident, dict[str, FieldLabel]] | None = None
@@ -146,28 +154,49 @@ class RecordLabel(LabelModel):
         if any(page < 1 for page in self.pages) or len(set(self.pages)) != len(self.pages):
             raise ValueError("pages must be positive and distinct")
         kinds = RECORD_FIELDS[self.record_type]
-        if not self.required_fields <= self.fields.keys() <= kinds.keys():
-            raise ValueError("record fields must be recognized and include all required fields")
+        if self.fields.keys() != kinds.keys():
+            missing = sorted(kinds.keys() - self.fields.keys())
+            unexpected = sorted(self.fields.keys() - kinds.keys())
+            raise ValueError(f"scalar observation fields differ: {missing=}, {unexpected=}")
         for name, label in self.fields.items():
             values = label.ambiguity_candidates + (() if label.value is None else (label.value,))
             for value in values:
                 canonical_value(kinds[name], value)
                 if name in _ENUM_VALUES and value not in _ENUM_VALUES[name]:
                     raise ValueError(f"unknown {name}")
+                if name == "card_last4":
+                    schema.CardLast4Observation(status="read", value=value)
             if label.derived is not None:
                 if name != "total" or self.record_type == "bank_line":
                     raise ValueError("only a sales record's grand total is derivable in v0.1")
                 canonical_value("decimal", label.derived.value)
+        for collection, child_kinds in _CHILD_FIELDS.items():
+            children = getattr(self, collection)
+            if children is None:
+                continue
+            if self.record_type == "bank_line":
+                raise ValueError(f"{collection} does not apply to bank lines")
+            for child_id, fields in children.items():
+                if fields.keys() != child_kinds.keys():
+                    raise ValueError(f"{collection}/{child_id} needs every scalar observation")
+                for name, label in fields.items():
+                    values = label.ambiguity_candidates
+                    if label.value is not None:
+                        values += (label.value,)
+                    for value in values:
+                        canonical_value(child_kinds[name], value)
+                    if label.derived is not None:
+                        raise ValueError("only a sales record's grand total is derivable in v0.1")
         if self.currency_assumption is not None:
-            canonical_value("currency", self.currency_assumption)
-            if self.fields["currency"].status != "absent":
-                raise ValueError("a currency assumption requires an absent printed currency")
+            if self.record_type != "bank_line" or self.fields["currency"].status != "absent":
+                raise ValueError("a bank currency assumption needs an absent line currency")
         if self.eligible == bool(self.ineligibility_reason):
             raise ValueError("ineligible records need a reason, eligible records have none")
         if self.eligible and any(
             label.allow_null
             for name, label in self.fields.items()
-            if name in self.required_fields or label.material
+            if (name in self.required_fields or label.material)
+            and (name != "currency" or self.currency_assumption is None)
         ):
             raise ValueError("eligible records need readable, resolvable required/material fields")
         return self
@@ -222,7 +251,7 @@ class ExpectedLink(LabelModel):
 
 
 class LabelSet(LabelModel):
-    schema_version: Literal["0.1.0-draft"] = LABEL_VERSION
+    schema_version: Literal[LABEL_VERSION] = LABEL_VERSION
     dataset_version: Ident
     fixtures: tuple[FixtureLabel, ...]
     expected_links: tuple[ExpectedLink, ...] | None = None

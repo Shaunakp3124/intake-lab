@@ -57,6 +57,26 @@
           "status": "read",
           "value": "4417",
           "material": true
+        },
+        "document_ref": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "amount_paid": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "tendered": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "change": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "payer": {
+          "status": "absent",
+          "allow_null": true
         }
       },
       "line_items": {
@@ -68,6 +88,14 @@
           "amount": {
             "status": "read",
             "value": "24.00"
+          },
+          "quantity": {
+            "status": "absent",
+            "allow_null": true
+          },
+          "unit_price": {
+            "status": "absent",
+            "allow_null": true
           }
         },
         "filters": {
@@ -78,6 +106,14 @@
           "amount": {
             "status": "read",
             "value": "9.25"
+          },
+          "quantity": {
+            "status": "absent",
+            "allow_null": true
+          },
+          "unit_price": {
+            "status": "absent",
+            "allow_null": true
           }
         }
       },

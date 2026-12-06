@@ -62,6 +62,26 @@
         "due_date": {
           "status": "absent",
           "allow_null": true
+        },
+        "subtotal": {
+          "status": "read",
+          "value": "10.00"
+        },
+        "terms": {
+          "status": "read",
+          "value": "Net 30"
+        },
+        "bill_to": {
+          "status": "read",
+          "value": "Tidewater Studio LLC"
+        },
+        "card_last4": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "amount_paid": {
+          "status": "absent",
+          "allow_null": true
         }
       }
     }

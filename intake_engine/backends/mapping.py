@@ -22,6 +22,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from pydantic import ValidationError
@@ -119,6 +120,25 @@ def _parse_amount(value: str):
         sign = "-" if printed.group(1) == "-" else ""
         return sign + printed.group(2).replace(",", "") + (printed.group(3) or ""), None, None
     return None, None, "not a plain decimal string"
+
+
+_PRINTED_AMOUNT_TOKEN_RE = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,])")
+
+
+def _contradicts_printed(value: str | None, raw_text: str | None) -> bool:
+    """True when the printed text holds exactly one amount with one reading and the
+    normalised value has a different magnitude. The sign is not compared: a bank
+    amount takes its sign from a column or marker, not from the digits."""
+    if value is None or raw_text is None:
+        return False
+    tokens = _PRINTED_AMOUNT_TOKEN_RE.findall(raw_text)
+    if len(tokens) != 1:
+        return False
+    try:
+        printed = Decimal(tokens[0].replace(",", ""))
+        return abs(Decimal(value)) != printed
+    except ArithmeticError:
+        return False
 
 
 def _parse_date(value: str):
@@ -280,6 +300,8 @@ class _Mapper:
                     normalization=norm,
                 )
             parsed, norm, problem = _PARSERS[kind](value)
+            if problem is None and kind == "amount" and _contradicts_printed(parsed, raw_text):
+                problem = "normalised value differs from the printed amount"
             if problem is not None:
                 self.diag.note("fields_degraded", path)
                 failed = s.Normalization(outcome="failed", rule_id=rule_id, note=problem)

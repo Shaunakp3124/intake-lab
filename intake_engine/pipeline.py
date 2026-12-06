@@ -255,6 +255,23 @@ def reconcile_batch(
     return ProcessedBatch(list(documents), initial_review_state(verified, result))
 
 
+def batch_source_ids(batch_id: str, contents: Sequence[bytes]) -> list[str]:
+    """One source ID per file, from the file's content and not from its position.
+
+    The same files uploaded in another order get the same IDs, so record, link
+    and worksheet IDs do not depend on selection order. A file uploaded twice
+    in one batch gets a numbered suffix in upload order.
+    """
+    seen: dict[str, int] = {}
+    ids = []
+    for data in contents:
+        digest = hashlib.sha256(data).hexdigest()[:12]
+        seen[digest] = seen.get(digest, 0) + 1
+        suffix = "" if seen[digest] == 1 else f"-{seen[digest]}"
+        ids.append(f"{batch_id}-{digest}{suffix}")
+    return ids
+
+
 def process_batch(
     files: Sequence[tuple[str, bytes]],
     *,
@@ -274,8 +291,12 @@ def process_batch(
     called with each ProcessedDocument as it finishes.
     """
     documents = []
-    for index, (filename, data) in enumerate(files, start=1):
-        source_id = f"{batch_id}-{index:02d}"
+    for filename, data, source_id in zip(
+        (name for name, _ in files),
+        (data for _, data in files),
+        batch_source_ids(batch_id, [data for _, data in files]),
+        strict=True,
+    ):
         document = process_bytes(
             data,
             filename=filename,

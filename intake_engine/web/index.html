@@ -1,18 +1,424 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="referrer" content="no-referrer" />
-    <meta name="color-scheme" content="light" />
-    <title>Intake</title>
-    <link rel="stylesheet" href="/static/style.css?v=product-ui4" />
-    <script type="module" src="/static/js/app.js?v=product-ui4"></script>
-  </head>
-  <body>
-    <div id="app" tabindex="-1">
-      <noscript>This reviewer needs JavaScript. Everything runs locally; nothing is loaded from other sites.</noscript>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledgerline · Intake</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/src/styles/tokens.css">
+<link rel="stylesheet" href="/static/src/styles/app.css">
+</head>
+<body>
+<div id="app"></div>
+<!-- Markup lives in this <template> so the page works from file:// with no build step.
+     The same markup is kept in src/app/template.html for reference/splitting. -->
+<template id="tpl">
+
+<div style="height:100vh;min-height:780px;background:#F2F1EC;display:flex;flex-direction:column;overflow:hidden;font-size:14px;position:relative">
+
+<!-- ============ HOME ============ -->
+<sc-if value="{{isHome}}" hint-placeholder-val="{{ true }}">
+<div style="flex:1;overflow:auto">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 32px">
+    <div style="display:flex;align-items:center;gap:10px"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#0E5A49"/><path d="M7 9h12M7 13h12M7 17h7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span style="font-weight:600;font-size:15px;letter-spacing:-.01em">Ledgerline</span></div>
+    <div class="m3" style="font-size:13px"><label for="rev-home" class="m3">Reviewer</label> <input id="rev-home" class="inp" style="width:160px;height:30px;display:inline-block;margin-left:6px" value="{{reviewer}}" onInput="{{setReviewer}}" placeholder="Your name"></div>
+  </div>
+  <div style="max-width:760px;margin:36px auto 0;padding:0 24px">
+    <h1 class="sf" style="font-size:44px;line-height:1.08">Drop in the paperwork.<br>Answer only the questions that matter.</h1>
+    <p class="m2" style="margin-top:14px;font-size:15.5px;line-height:1.5;max-width:560px">Ledgerline reads every document, checks the arithmetic and lines up payments. You decide what counts. Nothing is posted anywhere.</p>
+    <div style="margin-top:28px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <label for="bn" class="m3" style="font-size:13px">Batch name</label>
+      <input id="bn" class="inp" style="width:280px" value="{{batchName}}" onInput="{{setBatchName}}" placeholder="e.g. March client receipts">
+      <label for="cy" class="m3" style="font-size:13px;margin-left:8px">Currency</label>
+      <input id="cy" class="inp" style="width:90px" value="{{currency}}" onInput="{{setCurrency}}" placeholder="USD" maxlength="3">
     </div>
-    <div id="toasts" class="toasts" aria-live="polite"></div>
-  </body>
+    <input id="file-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.txt,.eml,.webp" style="display:none" onChange="{{onFiles}}">
+    <button class="dz" onClick="{{pickFiles}}" style="margin-top:14px;width:100%;height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:inherit">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#0E5A49" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>
+      <span style="font-size:17px;font-weight:500">Drop a batch of documents</span>
+      <span class="m3" style="font-size:13px">Receipts, invoices, bank statements, photos and forwarded emails · PDF, PNG, JPG, EML</span>
+      <span class="btn p" style="margin-top:6px">Choose files</span>
+    </button>
+    <div style="margin-top:14px;display:flex;align-items:center;gap:10px;font-size:13.5px" class="m2">
+      <span>No files handy?</span><button class="btn g" onClick="{{startDemo}}" style="height:30px;padding:0 10px;color:#0E5A49;font-weight:500">Open the synthetic demonstration</button><span class="m3">Recorded responses, no API key.</span>
+    </div>
+    <div style="margin-top:44px"><div class="eb" style="margin-bottom:8px">Recent batches</div>
+      <div class="card" style="overflow:hidden">
+        <sc-for list="{{recentBatches}}" as="b" hint-placeholder-count="2">
+        <button onClick="{{b.open}}" class="tr" style="display:grid;grid-template-columns:1fr auto auto;gap:24px;align-items:center;width:100%;text-align:left;border:0;background:transparent;padding:14px 18px;border-bottom:1px solid #EEECE4"><span><span style="font-weight:500">{{b.title}}</span><br><span class="m3" style="font-size:12.5px">{{b.meta}}</span></span><span class="{{b.tone}}" style="font-size:13px">{{b.status}}</span><span class="m3" aria-hidden="true">→</span></button>
+        </sc-for>
+        <sc-if value="{{noRecent}}"><div class="m3" style="padding:14px 18px;font-size:13px">No batches yet. Upload files or open the synthetic demonstration.</div></sc-if>
+      </div>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ PROCESSING / EXTRACTED ============ -->
+<sc-if value="{{isProc}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;overflow:auto">
+  <div style="display:flex;align-items:center;gap:10px;padding:18px 32px"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#0E5A49"/><path d="M7 9h12M7 13h12M7 17h7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span style="font-weight:600;font-size:15px">Ledgerline</span><span class="m3" style="margin-left:6px">{{batchLabel}}</span></div>
+  <div style="max-width:980px;margin:18px auto 40px;padding:0 24px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start">
+    <div>
+      <h1 class="sf" style="font-size:34px">{{procTitle}}</h1>
+      <p class="m2" style="margin-top:6px;font-size:14.5px">{{procSub}}</p>
+      <div class="card" style="margin-top:22px;overflow:hidden">
+        <sc-for list="{{procFiles}}" as="f" hint-placeholder-count="6">
+        <div style="display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid #EEECE4">
+          <div style="display:flex;justify-content:center"><sc-if value="{{f.isRead}}"><span class="spin"></span></sc-if><sc-if value="{{f.isQ}}"><span style="width:8px;height:8px;border-radius:50%;background:#D6D3C8"></span></sc-if><sc-if value="{{f.isDone}}"><span class="{{f.tone}}" style="font-weight:600">{{f.glyph}}</span></sc-if></div>
+          <div style="min-width:0"><div class="mono" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{f.name}}</div></div>
+          <div style="font-size:13px;text-align:right" class="{{f.dtone}}">{{f.detail}}</div>
+        </div>
+        </sc-for>
+      </div>
+    </div>
+    <div>
+      <sc-if value="{{procDone}}" hint-placeholder-val="{{ false }}">
+      <div class="card up" style="padding:22px">
+        <div class="eb">Extracted</div>
+        <div class="sf n" style="font-size:52px;line-height:1;margin-top:8px">{{foundRecords}}</div>
+        <div class="m2" style="font-size:13.5px;margin-top:2px">{{foundSub}}</div>
+        <div style="margin-top:18px;display:grid;gap:10px;font-size:13.5px">
+          <div style="display:flex;justify-content:space-between"><span>Look clean</span><span class="n" style="font-weight:500">{{foundClean}}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Worth a look</span><span class="n wn" style="font-weight:500">{{foundReview}}</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Have a blocking problem</span><span class="n er" style="font-weight:500">{{foundException}}</span></div>
+          <div style="display:flex;justify-content:space-between;border-top:1px solid #EEECE4;padding-top:10px"><span>Possible same-payment matches</span><span class="n" style="font-weight:500">{{foundMatches}}</span></div>
+        </div>
+        <p class="m3" style="font-size:12.5px;margin-top:14px;line-height:1.45">{{foundNote}}</p>
+        <button class="btn p lg" onClick="{{startReview}}" style="width:100%;margin-top:18px">{{startReviewLabel}}</button>
+        <p class="m3" style="font-size:12px;margin-top:10px;text-align:center">{{startReviewHint}}</p>
+      </div>
+      </sc-if>
+      <sc-if value="{{procBusy}}" hint-placeholder-val="{{ true }}">
+      <div class="card" style="padding:22px"><div class="eb">Working</div><p class="m2" style="margin-top:8px;font-size:13.5px;line-height:1.5">Reading each page, checking subtotal + tax = total, and comparing payments across documents. Originals are never altered.</p><div class="n" style="margin-top:16px;font-size:13px">{{procCount}} of {{procTotal}} files</div></div>
+      </sc-if>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<!-- ============ WORKSPACE ============ -->
+<sc-if value="{{isWork}}" hint-placeholder-val="{{ false }}">
+<div style="flex:1;display:flex;flex-direction:column;min-height:0">
+  <!-- top bar -->
+  <div style="height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px 0 20px">
+    <div style="display:flex;align-items:center;gap:12px"><button class="btn g" onClick="{{goHome}}" aria-label="Back to batches" style="padding:0 6px;height:32px"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#0E5A49"/><path d="M7 9h12M7 13h12M7 17h7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></button><span class="m3">/</span><span style="font-weight:500">{{batchTitle}}</span><span class="m3">{{batchMode}}</span></div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <button class="btn g" onClick="{{toggleLegend}}" style="height:32px">How to read values</button>
+      <div style="display:flex;align-items:center;gap:8px;padding:0 8px;font-size:13px" class="m2"><span style="width:24px;height:24px;border-radius:50%;background:#DCE8E2;color:#0E5A49;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600">{{reviewerInitials}}</span><input class="inp" style="width:120px;height:28px" value="{{reviewer}}" onInput="{{setReviewer}}" aria-label="Reviewer name"></div>
+      <button class="{{exportBtnCls}}" onClick="{{openExport}}">Export</button>
+    </div>
+  </div>
+
+  <div style="flex:1;display:flex;min-height:0;padding:0 12px 12px 8px;gap:8px">
+    <!-- rail -->
+    <div style="width:290px;flex:none;display:flex;flex-direction:column;min-height:0">
+      <div style="padding:0 4px 10px">
+        <button class="{{navR}}" onClick="{{goReview}}"><span>Review</span><span class="n m3" style="font-size:12px">{{decLeftText}}</span></button>
+        <button class="{{navS}}" onClick="{{goSheet}}"><span>Cash worksheet</span><span class="n m3" style="font-size:12px">{{rowCount}} rows</span></button>
+        <button class="{{navF}}" onClick="{{goFiles}}"><span>Files</span><span class="n m3" style="font-size:12px">{{fileCount}}</span></button>
+        <button class="{{navH}}" onClick="{{goHistory}}"><span>History</span><span class="n m3" style="font-size:12px">{{histCount}}</span></button>
+      </div>
+      <sc-if value="{{isReview}}" hint-placeholder-val="{{ true }}">
+      <div style="flex:1;overflow:auto;padding:0 4px">
+        <div style="padding:14px 10px 16px;border-top:1px solid #E0DED4">
+          <div class="sf" style="font-size:26px;line-height:1.1">{{headline}}</div>
+          <div class="m3" style="font-size:12.5px;margin-top:4px">{{subline}}</div>
+          <button class="btn p" onClick="{{cont}}" style="width:100%;margin-top:12px">{{contLabel}}</button>
+        </div>
+        <sc-if value="{{hasDecide}}" hint-placeholder-val="{{ true }}">
+        <div class="eb" style="padding:6px 10px">Needs your decision</div>
+        <sc-for list="{{decideItems}}" as="q" hint-placeholder-count="3">
+          <button class="{{q.cls}}" onClick="{{q.pick}}"><div style="display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:50%;background:{{q.dot}};flex:none"></span><span style="font-weight:500;font-size:13.5px">{{q.name}}</span></div><div class="m3" style="font-size:12.5px;margin:2px 0 0 15px;line-height:1.35">{{q.why}}</div></button>
+        </sc-for>
+        </sc-if>
+        <sc-if value="{{hasApprove}}" hint-placeholder-val="{{ true }}">
+        <div class="eb" style="padding:14px 10px 6px">Ready to approve</div>
+        <sc-for list="{{approveItems}}" as="q" hint-placeholder-count="2">
+          <button class="{{q.cls}}" onClick="{{q.pick}}"><div style="display:flex;align-items:center;gap:8px"><span class="ok" style="font-size:12px;width:7px;text-align:center;flex:none">✓</span><span style="font-weight:500;font-size:13.5px">{{q.name}}</span></div><div class="m3" style="font-size:12.5px;margin:2px 0 0 15px;line-height:1.35">{{q.why}}</div></button>
+        </sc-for>
+        </sc-if>
+        <sc-if value="{{hasApproved}}" hint-placeholder-val="{{ false }}">
+        <div class="eb" style="padding:14px 10px 6px">Approved</div>
+        <sc-for list="{{approvedItems}}" as="q" hint-placeholder-count="1">
+          <button class="{{q.cls}}" onClick="{{q.pick}}" style="padding:7px 10px"><div style="display:flex;align-items:center;gap:8px"><span class="ok" style="font-size:12px;width:7px;text-align:center;flex:none">✓</span><span class="m2" style="font-size:13px">{{q.name}}</span></div></button>
+        </sc-for>
+        </sc-if>
+        <sc-if value="{{failedOn}}" hint-placeholder-val="{{ true }}">
+        <div class="eb" style="padding:14px 10px 6px">Couldn’t be processed</div>
+        <sc-for list="{{failedItems}}" as="q" hint-placeholder-count="1">
+        <button class="{{q.cls}}" onClick="{{q.pick}}"><div style="display:flex;align-items:center;gap:8px"><span style="width:7px;height:7px;border-radius:50%;background:#A3261F;flex:none"></span><span style="font-weight:500;font-size:13.5px">{{q.name}}</span></div><div class="m3" style="font-size:12.5px;margin:2px 0 0 15px">{{q.why}}</div></button>
+        </sc-for>
+        </sc-if>
+      </div>
+      <div style="padding:12px 14px;border-top:1px solid #E0DED4;font-size:12.5px" class="m2">
+        <div style="display:flex;justify-content:space-between"><span>Approved</span><span class="n">{{apprCount}} of {{recordTotal}} records</span></div>
+        <div style="height:4px;border-radius:2px;background:#E0DED4;margin-top:7px;overflow:hidden"><div style="height:100%;background:#0E5A49;width:{{apprPct}}"></div></div>
+      </div>
+      </sc-if>
+    </div>
+
+    <!-- main -->
+    <div class="card" style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-radius:14px">
+
+      <!-- ===== Match decision ===== -->
+      <sc-if value="{{isDecision}}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1;overflow:auto"><div style="max-width:960px;margin:0 auto;padding:30px 40px 24px">
+        <div class="eb">{{matchEyebrow}}</div>
+        <h1 class="sf" style="font-size:34px;line-height:1.1;margin-top:6px">Do these records represent the same payment?</h1>
+        <p class="m2" style="margin-top:8px;font-size:14.5px;max-width:640px;line-height:1.5">{{matchLead}}</p>
+
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);gap:0;margin-top:24px;align-items:stretch">
+          <div class="card" style="padding:18px 20px;background:#FCFCFA">
+            <div style="display:flex;justify-content:space-between"><span class="eb">{{matchARole}}</span><span class="mono m3" style="font-size:11.5px">{{matchAFile}}</span></div>
+            <div class="sf n" style="font-size:38px;margin-top:10px;line-height:1">{{matchAAmt}}</div>
+            <div class="m3" style="font-size:12.5px;margin-top:4px">{{matchAMeta}}</div>
+            <div class="paper mono" style="margin-top:14px;padding:12px 14px;font-size:11.5px;line-height:1.55;color:#2A2D31"><div class="dl"><span>{{matchAName}}</span><span></span></div><div class="dl"><span>{{matchADateLabel}}</span><span>{{matchADate}}</span></div><div class="dl hl"><span>{{matchAAmtLabel}}</span><span>{{matchAAmtPlain}}</span></div><div class="dl"><span>{{matchAExtra}}</span><span></span></div></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:center"><span style="width:28px;height:28px;border-radius:50%;background:#fff;border:1px solid #D6D3C8;display:flex;align-items:center;justify-content:center;font-size:15px" aria-hidden="true">=</span></div>
+          <div class="card" style="padding:18px 20px;background:#FCFCFA">
+            <div style="display:flex;justify-content:space-between"><span class="eb">{{matchBRole}}</span><span class="mono m3" style="font-size:11.5px">{{matchBFile}}</span></div>
+            <div class="sf n" style="font-size:38px;margin-top:10px;line-height:1">{{matchBAmt}}</div>
+            <div class="m3" style="font-size:12.5px;margin-top:4px">{{matchBMeta}}</div>
+            <div class="paper mono" style="margin-top:14px;padding:12px 14px;font-size:11.5px;line-height:1.55;color:#2A2D31"><div class="dl"><span>{{matchBName}}</span><span></span></div><div class="dl"><span>{{matchBDateLabel}}</span><span>{{matchBDate}}</span></div><div class="dl hl"><span>{{matchBAmtLabel}}</span><span>{{matchBAmtPlain}}</span></div><div class="dl"><span>{{matchBExtra}}</span><span></span></div></div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:22px">
+          <div><div class="eb ok" style="margin-bottom:8px">What lines up</div>
+            <sc-for list="{{matchFor}}" as="m" hint-placeholder-count="4"><div style="display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;font-size:13.5px;line-height:1.4"><span class="ok" style="font-weight:600">✓</span><span><b style="font-weight:500">{{m.a}}</b> <span class="m2">{{m.b}}</span></span></div></sc-for>
+          </div>
+          <div><div class="eb wn" style="margin-bottom:8px">Why to be careful</div>
+            <sc-for list="{{matchAgainst}}" as="m" hint-placeholder-count="3"><div style="display:grid;grid-template-columns:18px 1fr;gap:8px;padding:6px 0;font-size:13.5px;line-height:1.4"><span class="wn" style="font-weight:600">!</span><span><b style="font-weight:500">{{m.a}}</b> <span class="m2">{{m.b}}</span></span></div></sc-for>
+          </div>
+        </div>
+        <details style="margin-top:14px"><summary class="m2" style="cursor:pointer;font-size:13px">Technical details</summary><div class="mono m3" style="font-size:11.5px;margin-top:8px;line-height:1.7">{{matchTech}}</div></details>
+      </div></div>
+      <div style="flex:none;border-top:1px solid #E3E0D6;padding:16px 40px;background:#FCFCFA">
+        <sc-if value="{{matchOpen}}" hint-placeholder-val="{{ true }}">
+        <div style="max-width:880px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+          <div><button class="btn p lg" style="width:100%" onClick="{{confirmMatch}}" disabled="{{matchConfirmOff}}">Confirm match</button><div class="m3" style="font-size:12px;margin-top:6px;line-height:1.4">{{matchConfirmWhy}}</div></div>
+          <div><button class="btn lg" style="width:100%" onClick="{{keepSeparate}}">Keep separate</button><div class="m3" style="font-size:12px;margin-top:6px;line-height:1.4">{{matchSeparateWhy}}</div></div>
+          <div><button class="btn g lg" style="width:100%;border-color:#D6D3C8" onClick="{{leaveOpen}}">Leave unresolved</button><div class="m3" style="font-size:12px;margin-top:6px;line-height:1.4">Decide later. Both stay blocked from approval.</div></div>
+        </div>
+        </sc-if>
+        <sc-if value="{{matchDecided}}" hint-placeholder-val="{{ false }}">
+        <div class="up" style="max-width:880px;margin:0 auto;display:flex;align-items:center;gap:16px;justify-content:space-between">
+          <div><div style="font-weight:500">{{matchResultTitle}}</div><div class="m2" style="font-size:13px;margin-top:2px">{{matchResultSub}}</div></div>
+          <div style="display:flex;gap:8px"><sc-if value="{{matchCanUndo}}"><button class="btn" onClick="{{undoMatch}}">Change decision</button></sc-if><sc-if value="{{matchCanApprove}}"><button class="btn p" onClick="{{approveMatch}}">Approve both records</button></sc-if><sc-if value="{{matchApproved}}"><button class="btn" onClick="{{withdrawMatch}}">Withdraw approval</button><button class="btn p" onClick="{{cont}}">Next →</button></sc-if></div>
+        </div>
+        </sc-if>
+      </div>
+      </sc-if>
+
+      <!-- ===== Two-pane review ===== -->
+      <sc-if value="{{isPane}}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1;display:flex;min-height:0">
+        <div style="flex:0 0 44%;background:#E9E7DF;border-right:1px solid #E3E0D6;display:flex;flex-direction:column;min-width:0">
+          <div style="padding:12px 20px;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;border-bottom:1px solid #DDDAD0"><span class="mono">{{docName}}</span><span class="m3">{{docMeta}}</span></div>
+          <div style="flex:1;overflow:auto;padding:26px 28px">
+            <sc-if value="{{dImg}}"><div style="display:flex;justify-content:center"><img src="{{docImgUrl}}" alt="Source page" style="max-width:100%;height:auto;border-radius:3px;box-shadow:0 1px 2px rgba(20,22,26,.08),0 10px 28px rgba(20,22,26,.07);background:#FFFEFB"></div></sc-if>
+            <!-- statement -->
+            <sc-if value="{{dStmt}}"><div class="paper mono" style="padding:22px 22px 18px;font-size:11.5px;line-height:1.5;color:#25282C">
+              <div style="display:flex;justify-content:space-between;font-family:'Geist',sans-serif"><b style="font-size:14px">Pinecrest Credit Union</b><span class="m3">Business Checking ····0381</span></div>
+              <div class="m3" style="margin:2px 0 12px;font-family:'Geist',sans-serif">Statement · Sep 1 – Sep 30, 2026</div>
+              <div style="display:grid;grid-template-columns:48px 1fr 66px 78px;gap:8px;padding-bottom:4px;border-bottom:1px solid #D6D3C8" class="m3"><span>Date</span><span>Description</span><span style="text-align:right">Amount</span><span style="text-align:right">Balance</span></div>
+              <div style="padding:4px 0" class="m3">Opening balance <span style="float:right">8,420.15</span></div>
+              <sc-for list="{{stmt}}" as="l" hint-placeholder-count="8"><div class="dl {{l.cls}}" style="display:grid;grid-template-columns:48px 1fr 66px 78px;gap:8px;padding:3px 5px;margin:0 -5px"><span>{{l.d}}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{l.desc}}</span><span style="text-align:right">{{l.a}}</span><span style="text-align:right" class="m3">{{l.bal}}</span></div></sc-for>
+              <div style="padding:6px 0 0;border-top:1px solid #D6D3C8;margin-top:4px" class="m3">Closing balance <span style="float:right">9,769.55</span></div>
+            </div></sc-if>
+            <!-- thermal receipt / photo / email -->
+            <sc-if value="{{dRc}}"><div style="{{rcWrapStyle}}"><div class="paper mono" style="{{rcPaperStyle}}">
+              <sc-if value="{{dMail}}"><div style="font-family:'Geist',sans-serif;font-size:12px;line-height:1.6;border-bottom:1px solid #E3E0D6;padding-bottom:10px;margin-bottom:12px" class="m2"><div><span class="m3">From</span>  receipts@tansyglass.example</div><div><span class="m3">To</span>  books@hartwellfinch.example</div><div><span class="m3">Date</span>  <span class="{{mailDateCls}}">Sat, Sep 19, 2026</span></div><div><span class="m3">Subject</span>  Your Tansyglass Market receipt</div></div></sc-if>
+              <sc-for list="{{rcLines}}" as="l" hint-placeholder-count="8"><div class="dl {{l.cls}}"><span>{{l.t}}</span><span>{{l.a}}</span></div></sc-for>
+            </div></div></sc-if>
+            <!-- invoice -->
+            <sc-if value="{{dInv}}"><div class="paper" style="padding:30px 30px 26px;font-size:12px;line-height:1.55;color:#25282C">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="sf" style="font-size:22px">Wickspindle Displays</div><div class="m3">14 Harrow Lane · Fenmoor</div></div><div style="text-align:right"><div class="eb">Invoice</div><div class="mono dl" style="justify-content:flex-end;font-size:13px">INV-2207</div></div></div>
+              <div style="display:flex;justify-content:space-between;margin:22px 0 16px"><div><div class="eb">Billed to</div><div>Hartwell &amp; Finch Co.</div></div><div style="text-align:right"><div class="eb">Date</div><div class="mono dl {{invDateCls}}" style="justify-content:flex-end;font-size:13px">{{invDate}}</div><div class="m3" style="margin-top:4px">Terms: Net 30</div></div></div>
+              <div style="display:grid;grid-template-columns:1fr 40px 70px 80px;gap:8px;padding:6px 0;border-bottom:1px solid #D6D3C8" class="m3"><span>Item</span><span style="text-align:right">Qty</span><span style="text-align:right">Rate</span><span style="text-align:right">Amount</span></div>
+              <div class="n" style="display:grid;grid-template-columns:1fr 40px 70px 80px;gap:8px;padding:6px 0"><span>Modular display stand</span><span style="text-align:right">6</span><span style="text-align:right">220.00</span><span style="text-align:right">1,320.00</span></div>
+              <div class="n" style="display:grid;grid-template-columns:1fr 40px 70px 80px;gap:8px;padding:6px 0"><span>Install kit</span><span style="text-align:right">1</span><span style="text-align:right">300.00</span><span style="text-align:right">300.00</span></div>
+              <div class="n" style="display:grid;grid-template-columns:1fr 40px 70px 80px;gap:8px;padding:6px 0;border-bottom:1px solid #D6D3C8"><span>Freight</span><span style="text-align:right">1</span><span style="text-align:right">240.00</span><span style="text-align:right">240.00</span></div>
+              <div style="margin:10px 0 0 auto;width:230px" class="n"><div class="dl"><span>Total</span><span>1,860.00</span></div><div class="dl"><span>Payment received</span><span>(600.00)</span></div><div class="dl {{invDueCls}}" style="font-weight:600;font-size:14px;margin-top:4px;border-top:1px solid #25282C;padding-top:5px"><span>Balance due</span><span>1,260.00</span></div></div>
+            </div></sc-if>
+            <!-- failed -->
+            <sc-if value="{{dFail}}"><div class="paper" style="height:380px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:repeating-linear-gradient(45deg,#F3F1EA 0 10px,#FAF9F5 10px 20px)"><div class="mono er" style="font-size:12px">0 of 1 pages could be rendered</div><div class="m2" style="font-size:13px;max-width:240px;text-align:center;line-height:1.45">The file is damaged. The original bytes are preserved and unchanged.</div></div></sc-if>
+          </div>
+          <sc-if value="{{stmtNote}}"><div style="padding:10px 20px;border-top:1px solid #DDDAD0;font-size:12.5px" class="m2"><span class="ok" style="font-weight:600">✓</span> 11 transactions extracted · opening $8,420.15 → closing $9,769.55 · running balance agrees on every line</div></sc-if>
+        </div>
+
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+          <div style="flex:1;overflow:auto"><div style="padding:26px 32px 28px;max-width:720px">
+            <div class="eb">{{pType}}</div>
+            <h1 class="sf" style="font-size:30px;line-height:1.1;margin-top:5px">{{pTitle}}</h1>
+            <p class="m2" style="font-size:14px;margin-top:6px;line-height:1.5">{{pLead}}</p>
+
+            <!-- QUESTION BLOCKS -->
+            <sc-if value="{{iTea}}"><div class="card" style="margin-top:20px;padding:20px 22px;background:#F7F8FE;border-color:#D9DDF5">
+              <div class="eb" style="color:#3140B8">{{teaEyebrow}}</div>
+              <div style="display:flex;align-items:baseline;gap:10px;margin-top:8px"><span class="sf n" style="font-size:44px;line-height:1;color:#3140B8">{{teaShown}}</span><span class="m2" style="font-size:13px">{{teaShownNote}}</span></div>
+              <div class="mono n" style="margin-top:14px;font-size:12.5px;line-height:1.9;max-width:340px"><div style="display:flex;justify-content:space-between"><span>Subtotal <span class="m3">· read</span></span><span>{{teaSub}}</span></div><div style="display:flex;justify-content:space-between"><span>+ Tax <span class="m3">· read</span></span><span>{{teaTax}}</span></div><div style="display:flex;justify-content:space-between;border-top:1px solid #B9BFEA;margin-top:3px;padding-top:3px;font-weight:500"><span>= Total <span class="m3" style="font-weight:400">· calculated</span></span><span>{{teaCalc}}</span></div></div>
+              <div style="margin-top:14px;font-size:13px;line-height:1.55" class="m2"><div>{{teaAssume}}</div><div>{{teaUnknown}}</div></div>
+              <sc-if value="{{teaIdle}}"><div style="display:flex;gap:8px;margin-top:16px"><button class="btn p" onClick="{{teaAccept}}">{{teaAcceptLabel}}</button><button class="btn" onClick="{{teaStartFix}}">Enter the amount from the original</button></div></sc-if>
+              <sc-if value="{{teaFixing}}"><div class="up" style="margin-top:16px;display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:end"><div><label for="tf" class="m3" style="font-size:12px">Total</label><input id="tf" class="inp n" value="{{teaFix}}" onInput="{{teaType}}" placeholder="0.00" inputmode="decimal"></div><div><label for="tr" class="m3" style="font-size:12px">Reason</label><select id="tr" class="inp" onChange="{{teaReason}}"><option>Read from a clearer copy</option><option>Confirmed with the client</option><option>Other</option></select></div><div style="grid-column:1/3;display:flex;gap:8px"><button class="btn p" onClick="{{teaSaveFix}}" disabled="{{teaFixBad}}">Save correction</button><button class="btn g" onClick="{{teaCancelFix}}">Cancel</button></div></div></sc-if>
+              <sc-if value="{{teaDone}}"><div class="up" style="margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;background:#fff;border-radius:8px;border:1px solid #D9DDF5"><span style="font-size:13px">{{teaDoneText}}</span><button class="btn g" style="height:30px" onClick="{{teaUndo}}">Undo</button></div></sc-if>
+            </div></sc-if>
+
+            <sc-if value="{{iWick}}"><div class="card" style="margin-top:20px;padding:20px 22px;background:#FFFBF3;border-color:#F0DFB8">
+              <div class="eb wn">Which date is on this invoice?</div>
+              <p class="m2" style="font-size:13px;margin-top:6px">The printed date, <span class="mono">{{wickRaw}}</span>, reads two ways. Dates drive matching, so it needs your call.</p>
+              <div style="display:flex;gap:12px;margin-top:14px">
+                <button class="{{optA}}" onClick="{{pickA}}"><div class="sf n" style="font-size:24px">{{wickOptA}}</div><div class="m2" style="font-size:12.5px;margin-top:2px">{{wickOptAHint}}</div><div class="ok" style="font-size:12.5px;margin-top:8px">{{wickOptANote}}</div></button>
+                <button class="{{optB}}" onClick="{{pickB}}"><div class="sf n" style="font-size:24px">{{wickOptB}}</div><div class="m2" style="font-size:12.5px;margin-top:2px">{{wickOptBHint}}</div><div class="wn" style="font-size:12.5px;margin-top:8px">{{wickOptBNote}}</div></button>
+              </div>
+              <sc-if value="{{wickDone}}"><div class="up" style="margin-top:12px;font-size:13px" class="m2">Recorded as your correction: <b style="font-weight:500">{{wickChosen}}</b>. <button class="btn g" style="height:26px;padding:0 6px" onClick="{{wickUndo}}">Undo</button></div></sc-if>
+            </div>
+            <sc-if value="{{wickPartial}}"><div class="card" style="margin-top:12px;padding:16px 20px"><div class="eb">Partly paid · for your information</div><p class="m2" style="font-size:13.5px;margin-top:6px;line-height:1.5">{{wickPartialText}}</p></div></sc-if></sc-if>
+
+            <sc-if value="{{iTansy}}"><div class="card" style="margin-top:20px;padding:20px 22px;background:#F4FAF8;border-color:#CFE5DF">
+              <div class="eb" style="color:#0B6B63">Currency isn’t printed</div>
+              <p class="m2" style="font-size:13.5px;margin-top:6px;line-height:1.5">{{tansyLead}}</p>
+              <div class="n" style="margin-top:12px;font-size:13px;display:grid;gap:6px"><sc-for list="{{tansyRows}}" as="r" hint-placeholder-count="2"><div style="display:flex;justify-content:space-between"><span class="mono">{{r.file}}</span><span>{{r.meta}}</span></div></sc-for></div>
+              <sc-if value="{{tansyOpen}}"><div style="margin-top:16px"><button class="btn p" onClick="{{tansyDeclare}}">{{tansyDeclareLabel}}</button><span class="m3" style="font-size:12.5px;margin-left:10px">Recorded as declared, not read from the document.</span></div></sc-if>
+              <sc-if value="{{tansyDone}}"><div class="up" style="margin-top:14px;font-size:13px">{{tansyDoneText}} <button class="btn g" style="height:26px;padding:0 6px" onClick="{{tansyUndo}}">Undo</button></div></sc-if>
+            </div></sc-if>
+
+            <sc-if value="{{iFailed}}"><div class="card" style="margin-top:20px;padding:20px 22px;background:#FEF7F6;border-color:#F0D3CF"><div class="eb er">Nothing was extracted</div><p class="m2" style="font-size:13.5px;margin-top:6px;line-height:1.5">The file is damaged, so no records were created from it. It doesn’t affect any other record in this batch. If it holds paperwork you need, add a readable copy.</p><button class="btn" style="margin-top:14px" onClick="{{goHome}}">Add a replacement file</button></div></sc-if>
+
+            <sc-if value="{{iReady}}"><sc-if value="{{readyEmpty}}"><div class="card" style="margin-top:20px;padding:28px 24px;text-align:center"><div class="ok" style="font-size:22px">✓</div><div class="sf" style="font-size:26px;margin-top:8px">All clean records are approved</div><p class="m2" style="margin-top:8px;font-size:14px;line-height:1.5">Nothing left in this group. Continue to finish remaining decisions or export.</p><button class="btn p" style="margin-top:16px" onClick="{{cont}}">Continue →</button></div></sc-if>
+            <sc-if value="{{readyHasRows}}"><div class="card" style="margin-top:20px;overflow:hidden">
+              <div style="padding:14px 18px;border-bottom:1px solid #EEECE4;display:flex;justify-content:space-between;align-items:center"><span class="eb">Included in approval</span><span class="m3 n" style="font-size:12.5px">{{readyCount}} of {{readyTotal}} selected</span></div>
+              <sc-for list="{{readyRows}}" as="r" hint-placeholder-count="5"><div class="tr" onMouseEnter="{{r.enter}}" onMouseLeave="{{r.leave}}" style="display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 18px;border-bottom:1px solid #F1EFE8"><input type="checkbox" checked="{{r.inc}}" onChange="{{r.tog}}" aria-label="Include {{r.name}}"><div style="min-width:0"><div style="font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{r.name}}</div><div class="m3" style="font-size:12px">{{r.sub}}</div></div><div class="n" style="font-size:13.5px;text-align:right">{{r.amt}}</div></div></sc-for>
+            </div></sc-if></sc-if>
+
+            <sc-if value="{{iGeneric}}"><div class="card" style="margin-top:20px;padding:20px 22px;background:#F7F6F1;border-color:#E3E0D6">
+              <div class="eb">{{genericQTitle}}</div>
+              <p class="m2" style="font-size:13.5px;margin-top:6px;line-height:1.5">{{genericQBody}}</p>
+              <sc-for list="{{genericActions}}" as="a" hint-placeholder-count="1"><div style="margin-top:12px"><button class="{{a.cls}}" onClick="{{a.run}}">{{a.label}}</button></div></sc-for>
+            </div></sc-if>
+
+            <!-- EXTRACTED -->
+            <sc-if value="{{hasFields}}"><div style="margin-top:26px">
+              <div class="eb" style="margin-bottom:6px">What was read</div>
+              <sc-for list="{{fields}}" as="f" hint-placeholder-count="6"><div class="fr" onMouseEnter="{{f.enter}}" onMouseLeave="{{f.leave}}"><span class="m2" style="font-size:13px">{{f.label}}</span><span><span class="n {{f.vcls}}" style="font-size:14px">{{f.value}}</span><span class="m3" style="font-size:12px;margin-left:8px">{{f.note}}</span></span><span class="kd {{f.kcls}}">{{f.kind}}</span></div></sc-for>
+            </div>
+            <div style="margin-top:22px"><div class="eb" style="margin-bottom:6px">Checks</div>
+              <sc-for list="{{checks}}" as="c" hint-placeholder-count="2"><div style="display:grid;grid-template-columns:20px 1fr;gap:6px;padding:5px 0;font-size:13.5px"><span class="{{c.cls}}" style="font-weight:600">{{c.g}}</span><span class="m2">{{c.t}}</span></div></sc-for>
+            </div>
+            <details style="margin-top:20px"><summary class="m2" style="cursor:pointer;font-size:13px">Evidence and history</summary><div style="margin-top:10px;font-size:12.5px;line-height:1.7" class="m2"><div>Original: <span class="mono">{{docName}}</span> · preserved, unchanged</div><div class="mono m3" style="font-size:11.5px">{{techLine}}</div><div style="margin-top:6px"><b style="font-weight:500">Changes to this record:</b> {{changeLine}}</div></div></details></sc-if>
+          </div></div>
+
+          <!-- action bar -->
+          <div style="flex:none;border-top:1px solid #E3E0D6;padding:14px 32px;background:#FCFCFA;display:flex;align-items:center;gap:10px">
+            <sc-if value="{{barApprove}}"><button class="btn p" onClick="{{doApprove}}" disabled="{{approveOff}}">{{approveLabel}}</button><button class="btn" onClick="{{doInfo}}">Needs info</button><button class="btn g" onClick="{{doReject}}">Reject</button><span class="m3" style="font-size:12.5px;margin-left:6px">{{approveWhy}}</span></sc-if>
+            <sc-if value="{{barParked}}"><span style="font-size:13.5px">{{parkedText}}</span><button class="btn" onClick="{{doWithdrawState}}">Withdraw</button></sc-if>
+            <sc-if value="{{barApproved}}"><span class="ok" style="font-weight:500;font-size:13.5px">{{approvedBanner}}</span><button class="btn" onClick="{{doWithdraw}}">Withdraw</button><button class="btn p" onClick="{{cont}}" style="margin-left:auto">Next →</button></sc-if>
+          </div>
+        </div>
+      </div>
+      </sc-if>
+
+      <!-- ===== Worksheet ===== -->
+      <sc-if value="{{isSheet}}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1;overflow:auto"><div style="max-width:1020px;margin:0 auto;padding:30px 40px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end"><div><div class="eb">Cash worksheet</div><h1 class="sf" style="font-size:32px;margin-top:4px">What this batch says about cash</h1></div><button class="btn p" onClick="{{openExport}}">Export</button></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:22px;border:1px solid #E3E0D6;border-radius:12px;overflow:hidden">
+          <div style="padding:16px 20px"><div class="m3" style="font-size:12.5px">Money out</div><div class="sf n" style="font-size:30px;margin-top:2px">{{sumOut}}</div></div>
+          <div style="padding:16px 20px;border-left:1px solid #E3E0D6"><div class="m3" style="font-size:12.5px">Money in</div><div class="sf n" style="font-size:30px;margin-top:2px">{{sumIn}}</div></div>
+          <div style="padding:16px 20px;border-left:1px solid #E3E0D6"><div class="m3" style="font-size:12.5px">Still owed (obligations)</div><div class="sf n" style="font-size:30px;margin-top:2px">{{sumOwed}}</div></div>
+        </div>
+        <sc-if value="{{sheetWarn}}"><div class="up" style="margin-top:12px;padding:10px 14px;background:#FBF1DC;border-radius:8px;font-size:13px;color:#6E3B00">{{sheetWarnText}}</div></sc-if>
+        <div style="margin-top:22px;display:grid;grid-template-columns:62px minmax(0,1.6fr) minmax(0,1.2fr) 100px 150px;gap:12px;padding:8px 12px" class="eb"><span>Date</span><span>Counterparty</span><span>Source</span><span style="text-align:right">Amount</span><span>Status</span></div>
+        <sc-for list="{{wsRows}}" as="r" hint-placeholder-count="10">
+        <div class="tr" style="display:grid;grid-template-columns:62px minmax(0,1.6fr) minmax(0,1.2fr) 100px 150px;gap:12px;padding:10px 12px;border-top:1px solid #EEECE4;font-size:13.5px;align-items:baseline;background:{{r.bg}}">
+          <span class="n m2">{{r.date}}</span>
+          <span style="padding-left:{{r.pad}}"><span>{{r.name}}</span> <sc-if value="{{r.canToggle}}"><button class="btn g" style="height:22px;padding:0 6px;font-size:12px;color:#0E5A49" onClick="{{r.toggle}}">{{r.toggleText}}</button></sc-if><div class="m3" style="font-size:12px">{{r.kind}}</div></span>
+          <span class="mono m3" style="font-size:12px;overflow:hidden;text-overflow:ellipsis">{{r.file}}</span>
+          <span class="n {{r.acls}}" style="text-align:right">{{r.amt}}</span>
+          <span class="{{r.scls}}" style="font-size:12.5px">{{r.status}}</span>
+        </div>
+        </sc-for>
+      </div></div>
+      </sc-if>
+
+      <!-- ===== Files ===== -->
+      <sc-if value="{{isFiles}}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1;overflow:auto"><div style="max-width:900px;margin:0 auto;padding:30px 40px">
+        <div class="eb">Files</div><h1 class="sf" style="font-size:32px;margin-top:4px">{{fileCount}} files in this batch</h1><p class="m2" style="margin-top:6px;font-size:14px">Every original is kept exactly as uploaded.</p>
+        <div style="margin-top:22px">
+        <sc-for list="{{fileRows}}" as="f" hint-placeholder-count="6"><button class="tr" onClick="{{f.pick}}" style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.2fr) 20px;gap:14px;align-items:center;width:100%;text-align:left;border:0;border-top:1px solid #EEECE4;background:transparent;padding:12px;font-size:13.5px"><span class="mono" style="font-size:12.5px">{{f.name}}</span><span class="m2">{{f.kind}}</span><span class="{{f.tone}}">{{f.detail}}</span><span class="m3" aria-hidden="true">{{f.arrow}}</span></button></sc-for>
+        </div>
+      </div></div>
+      </sc-if>
+
+      <!-- ===== History ===== -->
+      <sc-if value="{{isHistory}}" hint-placeholder-val="{{ false }}">
+      <div style="flex:1;overflow:auto"><div style="max-width:760px;margin:0 auto;padding:30px 40px">
+        <div class="eb">History</div><h1 class="sf" style="font-size:32px;margin-top:4px">Every decision, in order</h1><p class="m2" style="margin-top:6px;font-size:14px;line-height:1.5">This log can’t be edited. Withdrawing or undoing something adds a new entry instead of erasing the old one.</p>
+        <div style="margin-top:22px">
+        <sc-for list="{{hist}}" as="h" hint-placeholder-count="4"><div style="display:grid;grid-template-columns:96px 1fr;gap:16px;padding:14px 0;border-top:1px solid #EEECE4"><div class="m3" style="font-size:12.5px">{{h.t}}<div>{{h.who}}</div></div><div><div style="font-size:14px;line-height:1.45">{{h.text}}</div><sc-if value="{{h.hasDiff}}"><div class="n" style="font-size:13px;margin-top:4px"><span class="m3" style="text-decoration:line-through">{{h.from}}</span> → <b class="ok" style="font-weight:600">{{h.to}}</b> <span class="m3">· {{h.why}}</span></div></sc-if></div></div></sc-for>
+        </div>
+      </div></div>
+      </sc-if>
+    </div>
+  </div>
+</div>
+
+<!-- legend -->
+<sc-if value="{{legend}}" hint-placeholder-val="{{ false }}">
+<div class="card up" style="position:absolute;top:50px;right:16px;width:360px;padding:18px 20px;z-index:20;box-shadow:0 12px 40px rgba(20,22,26,.14)">
+  <div style="display:flex;justify-content:space-between;align-items:center"><div class="eb">How values are marked</div><button class="btn g" style="height:26px;padding:0 8px" onClick="{{toggleLegend}}" aria-label="Close">Close</button></div>
+  <div style="display:grid;gap:11px;margin-top:12px;font-size:13px;line-height:1.4">
+    <div><span class="n">$11.40</span> <span class="k-o kd">Read from document</span><div class="m3">Seen on the page. Verify when it matters.</div></div>
+    <div><span class="n v-d">$12.34</span> <span class="k-d kd">Calculated</span><div class="m3">Worked out from other fields. Never treated as confirmed cash.</div></div>
+    <div><span class="v-a">09/10 or 10/09</span> <span class="k-a kd">Two readings</span><div class="m3">More than one plausible value. You choose.</div></div>
+    <div><span class="v-u">unreadable</span> <span class="k-u kd">Unreadable</span><div class="m3">On the page but can’t be read. Correct it from the source.</div></div>
+    <div><span class="n v-s">USD</span> <span class="k-s kd">Declared</span><div class="m3">Set by you or the batch, not read from the document.</div></div>
+    <div><span class="n v-c">$13.34</span> <span class="k-c kd">Corrected by you</span><div class="m3">Your change, with a reason, kept in History.</div></div>
+  </div>
+</div>
+</sc-if>
+</sc-if>
+
+<!-- ============ EXPORT MODAL ============ -->
+<sc-if value="{{expOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;background:rgba(21,23,26,.38);z-index:40;display:flex;align-items:center;justify-content:center">
+  <div class="card up" style="width:640px;max-height:88%;overflow:auto;padding:28px 30px;box-shadow:0 24px 70px rgba(20,22,26,.25)" role="dialog" aria-label="Export">
+    <sc-if value="{{expIdle}}" hint-placeholder-val="{{ true }}">
+      <div class="eb">Export</div><h2 class="sf" style="font-size:30px;margin-top:4px">{{expTitle}}</h2>
+      <p class="m2" style="font-size:14px;margin-top:6px;line-height:1.5">{{expLead}}</p>
+      <div style="margin-top:18px;display:grid;gap:8px"><sc-for list="{{expNotes}}" as="n" hint-placeholder-count="3"><div style="display:grid;grid-template-columns:20px 1fr;gap:6px;font-size:13.5px"><span class="{{n.cls}}" style="font-weight:600">{{n.g}}</span><span class="m2">{{n.t}}</span></div></sc-for></div>
+      <div style="margin-top:20px;border:1px solid #E3E0D6;border-radius:10px;overflow:hidden">
+        <label style="display:grid;grid-template-columns:22px 1fr auto;gap:10px;padding:12px 14px;align-items:center;border-bottom:1px solid #EEECE4"><input type="checkbox" checked="{{expCsv}}" onChange="{{togCsv}}"><span><b style="font-weight:500">Cash review CSV</b><br><span class="m3" style="font-size:12.5px">One row per source record, with approval state and match status</span></span><span class="mono m3" style="font-size:12px">.csv</span></label>
+        <label style="display:grid;grid-template-columns:22px 1fr auto;gap:10px;padding:12px 14px;align-items:center;border-bottom:1px solid #EEECE4"><input type="checkbox" checked="{{expJson}}" onChange="{{togJson}}"><span><b style="font-weight:500">Full export JSON</b><br><span class="m3" style="font-size:12.5px">Every field with its origin, the match decisions and corrections</span></span><span class="mono m3" style="font-size:12px">.json</span></label>
+        <div style="display:grid;grid-template-columns:22px 1fr auto;gap:10px;padding:12px 14px;align-items:center;background:#F7F6F1"><span></span><span class="m3"><b style="font-weight:500">QuickBooks</b><br><span style="font-size:12.5px">Direct sync isn’t available yet. Import the CSV for now.</span></span><span class="m3" style="font-size:12px">Not yet</span></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:22px"><button class="btn" onClick="{{closeExport}}">Back to review</button><button class="btn p" onClick="{{runExport}}" disabled="{{expNone}}">Create export</button></div>
+    </sc-if>
+    <sc-if value="{{expBuilding}}" hint-placeholder-val="{{ false }}">
+      <div style="padding:46px 0;text-align:center"><div class="spin" style="margin:0 auto;width:24px;height:24px"></div><div class="sf" style="font-size:24px;margin-top:18px">Preparing your files</div><div class="m3" style="font-size:13px;margin-top:6px">{{expBuildingText}}</div></div>
+    </sc-if>
+    <sc-if value="{{expReady}}" hint-placeholder-val="{{ false }}">
+      <div class="eb ok">Ready</div><h2 class="sf" style="font-size:30px;margin-top:4px">Your files are ready</h2>
+      <p class="m2" style="font-size:14px;margin-top:6px;line-height:1.5">Nothing has been posted anywhere. Import these into your accounting software when you’re ready.</p>
+      <div style="margin-top:18px;border:1px solid #E3E0D6;border-radius:10px;overflow:hidden">
+        <sc-for list="{{expFiles}}" as="f" hint-placeholder-count="2"><div style="display:grid;grid-template-columns:1fr auto;gap:10px;padding:14px;align-items:center;border-bottom:1px solid #EEECE4"><span><span class="mono" style="font-size:13px">{{f.name}}</span><br><span class="m3" style="font-size:12.5px">{{f.meta}}</span></span><button class="btn" onClick="{{f.dl}}">Download</button></div></sc-for>
+      </div>
+      <sc-if value="{{expCaveat}}"><p class="wn" style="font-size:13px;margin-top:14px;line-height:1.5">{{expCaveatText}}</p></sc-if>
+      <div style="display:flex;justify-content:flex-end;margin-top:22px"><button class="btn p" onClick="{{closeExport}}">Done</button></div>
+    </sc-if>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{toastOn}}" hint-placeholder-val="{{ false }}"><div class="up" style="position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:#15171A;color:#fff;padding:11px 18px;border-radius:10px;font-size:13.5px;z-index:60;box-shadow:0 8px 28px rgba(0,0,0,.25)" role="status">{{toast}}</div></sc-if>
+
+</div>
+</template>
+<script src="/static/src/runtime/dc-lite.js"></script>
+<script src="/static/src/app/component.js?v=ledgerline4"></script>
+<script src="/static/src/app/mount.js?v=ledgerline4"></script>
+</body>
 </html>

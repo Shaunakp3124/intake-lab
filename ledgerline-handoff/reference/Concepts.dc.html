@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Three interface concepts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:'Geist',system-ui,sans-serif;color:#15171A}h1,h2,p{margin:0}
+.wf{background:#fff;border:1px solid #E3E0D6;border-radius:12px;height:300px;padding:14px;display:flex;gap:10px;overflow:hidden}
+.bx{background:#EFEDE6;border-radius:6px}.ac{background:#D5E6DF;border-radius:6px}.am{background:#F6E6C4;border-radius:6px}.ln{height:7px;border-radius:4px;background:#DAD7CC}
+.eb{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:#686D75;font-weight:500}.li{font-size:13.5px;line-height:1.5;color:#50555C;padding:4px 0}
+</style>
+</helmet>
+<div style="width:1440px;padding:48px 56px;background:#F2F1EC;display:flex;flex-direction:column;gap:30px">
+  <div><div class="eb">Ledgerline · exploration</div><h1 style="font-family:'Newsreader',Georgia,serif;font-weight:400;font-size:40px;line-height:1.1;margin-top:6px">Three ways to organise the same journey</h1></div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px">
+
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="wf" style="flex-direction:column;align-items:center;justify-content:center;gap:14px">
+        <div style="display:flex;gap:8px;align-items:center;width:100%;justify-content:center"><div class="ac" style="width:54px;height:8px"></div><div class="bx" style="width:54px;height:8px"></div><div class="bx" style="width:54px;height:8px"></div><div class="bx" style="width:54px;height:8px"></div><div class="bx" style="width:54px;height:8px"></div></div>
+        <div class="bx" style="width:75%;height:150px;padding:14px;display:flex;flex-direction:column;gap:8px"><div class="ln" style="width:40%"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:55%"></div></div>
+        <div style="display:flex;gap:8px;width:75%;justify-content:space-between"><div class="bx" style="width:60px;height:22px"></div><div class="ac" style="width:80px;height:22px"></div></div>
+      </div>
+      <div><div class="eb">A</div><h2 style="font-size:20px;font-weight:500;margin-top:2px">Guided steps</h2><div class="li">A wizard: Upload, Extracted, Review, Reconcile, Approve, Export.</div><div class="li"><b style="font-weight:500;color:#0E5A49">+</b> Obvious for a first-time user.</div><div class="li"><b style="font-weight:500;color:#A3261F">−</b> Forces every record through every step. Slow for a bookkeeper with ten clients, and clean records get the same ceremony as hard ones.</div></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="wf" style="border-color:#0E5A49;box-shadow:0 0 0 1px #0E5A49">
+        <div style="width:30%;display:flex;flex-direction:column;gap:8px"><div class="ln" style="width:60%;height:10px"></div><div class="am" style="height:34px"></div><div class="am" style="height:34px"></div><div class="am" style="height:34px"></div><div class="bx" style="height:34px"></div><div style="flex:1"></div><div class="ac" style="height:26px"></div></div>
+        <div class="bx" style="flex:1;padding:12px;display:flex;flex-direction:column;gap:8px"><div class="ln" style="width:50%"></div><div style="flex:1;background:#fff;border-radius:4px"></div></div>
+        <div class="bx" style="flex:1;padding:12px;display:flex;flex-direction:column;gap:8px"><div class="ac" style="height:52px"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:60%"></div><div class="ln" style="width:70%"></div></div>
+      </div>
+      <div><div class="eb" style="color:#0E5A49">B · recommended</div><h2 style="font-size:20px;font-weight:500;margin-top:2px">Triage workspace</h2><div class="li">One screen. A queue of only the questions, source on the left, answer on the right.</div><div class="li"><b style="font-weight:500;color:#0E5A49">+</b> Lowest cognitive load: the queue says what’s next, clean records are approved in one batch.</div><div class="li"><b style="font-weight:500;color:#A3261F">−</b> Needs careful hierarchy so the flow still reads as a journey.</div></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="wf" style="flex-direction:column;gap:8px"><div style="display:flex;gap:6px"><div class="ac" style="width:60px;height:18px"></div><div class="bx" style="width:60px;height:18px"></div><div class="bx" style="width:60px;height:18px"></div></div><div class="bx" style="height:26px"></div><div class="bx" style="height:26px"></div><div class="am" style="height:26px"></div><div class="bx" style="height:26px"></div><div class="bx" style="height:26px"></div><div class="bx" style="height:26px"></div><div class="bx" style="height:26px"></div></div>
+      <div><div class="eb">C</div><h2 style="font-size:20px;font-weight:500;margin-top:2px">Ledger table first</h2><div class="li">A dense table of all records; click a row for a drawer with source and fixes.</div><div class="li"><b style="font-weight:500;color:#0E5A49">+</b> Familiar to accountants, great for scanning amounts.</div><div class="li"><b style="font-weight:500;color:#A3261F">−</b> Hides the questions inside rows. The user must hunt for what needs them, and matches between two rows are hard to explain.</div></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":640}}'>
+class Component extends DCLogic { renderVals(){ return {}; } }
+</script>
+</body>
+</html>

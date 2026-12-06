@@ -7,8 +7,9 @@ Configuration comes from environment variables (see ``service.Settings.from_env`
 The API key is read with ``load_api_key`` and is never logged or returned.
 
 Documents are untrusted: they are returned as JSON data and the UI writes them
-with ``textContent`` only. The page is served with a Content-Security-Policy
-that allows scripts, styles and images from this origin alone.
+with ``textContent`` only. The page is served with a Content-Security-Policy.
+Scripts stay same-origin; styles may be inline because the approved Ledgerline
+markup carries layout in ``style`` attributes. Fonts may load from Google Fonts.
 """
 
 from __future__ import annotations
@@ -46,9 +47,13 @@ CLIENT_HEADER = "X-Intake-Client"
 """Required on every state-changing request. A cross-site form cannot set it."""
 
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
-    "connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; "
-    "frame-ancestors 'none'"
+    "default-src 'none'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "img-src 'self' blob: data:; "
+    "connect-src 'self'; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 SECURITY_HEADERS = {
     "Content-Security-Policy": CSP,

@@ -471,7 +471,12 @@ def test_requests_are_guarded(settings):
     assert client.get("/api/batches/b-20260101-000000-zzzzzz/state").status_code == 404
     page = client.get("/")
     assert page.status_code == 200
-    assert "default-src 'none'" in page.headers["content-security-policy"]
-    assert "<script" in page.text and "inline" not in page.text
+    csp = page.headers["content-security-policy"]
+    assert "default-src 'none'" in csp
+    assert "script-src 'self'" in csp
+    assert "<script" in page.text
+    # Scripts must be external files under /static/; no inline <script>…</script> bodies.
+    assert "<script>" not in page.text.lower()
+    assert "src=\"/static/" in page.text
     other_host = TestClient(client.app, base_url="http://evil.example")
     assert other_host.get("/api/batches").status_code == 400

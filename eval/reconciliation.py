@@ -1,6 +1,6 @@
 """Audit system reconciliation and the separate, human-reviewed worksheet."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 from intake_engine.schema import (
     AddRecordEvent,
@@ -176,6 +176,7 @@ def score_reconciliation(
     credited = set()
     false_ids = []
     indeterminate_ids = []
+    single_pair_proposals = defaultdict(list)
     for link in sorted(result.links, key=lambda link: link.link_id):
         if link.status != "proposed":
             continue
@@ -183,15 +184,21 @@ def score_reconciliation(
         if link.pair & ambiguous_refs.keys():
             a_options = ambiguous_refs.get(link.a.key, {a} if a is not None else set())
             b_options = ambiguous_refs.get(link.b.key, {b} if b is not None else set())
-            possibly_true = any(
-                relation == link.relation
+            possible_pairs = {
+                (relation, first, second)
+                for relation, first, second in truth
+                if relation == link.relation
                 and (
                     (first in a_options and second in b_options)
                     or (second in a_options and first in b_options)
                 )
-                for relation, first, second in truth
-            )
-            (indeterminate_ids if possibly_true else false_ids).append(link.link_id)
+            }
+            if not possible_pairs:
+                false_ids.append(link.link_id)
+            elif len(possible_pairs) == 1:
+                single_pair_proposals[possible_pairs.pop()].append(link.link_id)
+            else:
+                indeterminate_ids.append(link.link_id)
             continue
         if a is not None and b is not None:
             first, second = sorted((a, b))
@@ -200,15 +207,21 @@ def score_reconciliation(
                 credited.add(key)
                 continue
         false_ids.append(link.link_id)
+    for pair, link_ids in single_pair_proposals.items():
+        # These proposals share one possible credit across every one-to-one alignment.
+        if pair not in credited:
+            indeterminate_ids.append(link_ids[0])
+            link_ids = link_ids[1:]
+        false_ids.extend(link_ids)
     missing = sorted(truth - credited)
     proposals = report["link_status_counts"]["proposed"]
     return {
         **report,
         "correct_proposed_links": ratio(len(credited), proposals),
         "false_proposed_links": ratio(len(false_ids), proposals),
-        "false_proposed_link_ids": false_ids,
+        "false_proposed_link_ids": sorted(false_ids),
         "indeterminate_proposed_links": ratio(len(indeterminate_ids), proposals),
-        "indeterminate_proposed_link_ids": indeterminate_ids,
+        "indeterminate_proposed_link_ids": sorted(indeterminate_ids),
         "proposal_recall": ratio(len(credited), len(truth)),
         "missed_proposed_links": ratio(len(missing), len(truth)),
         "missed_proposed_link_keys": [[kind, list(a), list(b)] for kind, a, b in missing],

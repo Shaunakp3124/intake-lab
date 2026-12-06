@@ -419,6 +419,7 @@ def score(
         ("d009_system_confirmation", ("system_confirmed_link_ids",)),
         ("d009_worksheet_suppression", ("missing_worksheet_records", "unsupported_groupings")),
         ("d018_one_to_one_scope", ("oversized_worksheet_entry_ids", "oversized_link_components")),
+        ("indeterminate_proposals", ("indeterminate_proposed_link_ids",)),
         (
             "invalid_reconciliation_accounting",
             (

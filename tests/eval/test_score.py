@@ -751,6 +751,53 @@ def test_proposals_touching_exchangeable_predictions_get_no_truth_credit(
     assert result["proposal_recall"]["numerator"] == 1
 
 
+def test_duplicate_endpoints_cannot_each_claim_the_same_indeterminate_pair(labels, documents):
+    original = examples.reconciliation_proposed()
+    first = original.links[0]
+    refs = [
+        ref.model_copy(update={"record_id": f"{ref.record_id}-dup"}) for ref in (first.a, first.b)
+    ]
+    duplicate_link = first.model_copy(update={"link_id": "lk-dup", "a": refs[0], "b": refs[1]})
+    entries = [
+        entry.model_copy(
+            update={
+                "entry_id": f"{entry.entry_id}-dup",
+                "source_records": [ref],
+                "link_ids": [duplicate_link.link_id],
+            }
+        )
+        for entry in original.entries
+        for ref in refs
+        if entry.source_records[0].source_id == ref.source_id
+        and entry.source_records[0].record_id == ref.record_id.removesuffix("-dup")
+    ]
+    batch = s.ReconciliationResult.model_validate(
+        {
+            **original.model_dump(),
+            "inputs": [*original.inputs, *refs],
+            "links": [duplicate_link, *original.links],
+            "entries": [*original.entries, *entries],
+        }
+    )
+    for index, ref in zip((0, 2), refs, strict=True):
+        payload = documents[index].model_dump()
+        payload["extraction"]["records"].append(
+            {**payload["extraction"]["records"][0], "record_id": ref.record_id}
+        )
+        payload["routings"].append({**payload["routings"][0], "record_id": ref.record_id})
+        documents[index] = s.VerifiedDocument.model_validate(payload)
+
+    report = score(labels, documents, batch)
+    result = report["reconciliation"]
+    for name in ("correct_proposed_links", "false_proposed_links", "indeterminate_proposed_links"):
+        assert result[name] == {"numerator": 1, "denominator": 3, "rate": 1 / 3}
+    assert result["false_proposed_link_ids"] == ["lk-dup"]
+    assert result["indeterminate_proposed_link_ids"] == ["lk-1"]
+    assert report["acceptance_invalid_reasons"] == [
+        {"code": "indeterminate_proposals", "batch_id": batch.batch_id}
+    ]
+
+
 @pytest.mark.parametrize("authority", ["batch_policy", "document_context"])
 def test_eligible_bank_currency_requires_correct_scoped_assumption(labels, documents, authority):
     bank = documents[2]

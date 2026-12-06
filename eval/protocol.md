@@ -360,15 +360,22 @@ Translate a predicted full record reference through the evaluation alignment.
 Credit a labelled pair and relation at most once. A proposal with a wrong
 relation, definitely unaligned endpoint or duplicate credit is false. A
 possibly true proposal with an exchangeable endpoint is indeterminate.
-It earns no recall credit and stays in the denominator. Count ambiguous and rejected
-links separately. Always use the archived pre-review snapshot for proposal
-metrics. Every system-confirmed link breaches D009 and receives no credit.
+It earns no recall credit and stays in the denominator. When multiple
+proposals could each satisfy only the same labelled pair, one can be true
+under a one-to-one alignment. Count the rest as false. If the pair already
+earned credit, count them all as false. Keep the lowest link ID as the
+indeterminate representative when the pair has no credited proposal. This
+ordering assigns the minimum proven false count to report rows. Determining
+which proposal actually matches requires adjudication. Count ambiguous and
+rejected links separately. Always use the archived pre-review snapshot for
+proposal metrics. Every system-confirmed link breaches D009 and receives no
+credit.
 
 | Metric | Numerator | Denominator |
 |---|---|---|
 | Correct proposed links | Distinct labelled eligible pairs correctly proposed with the right relation | All proposed links |
-| False proposed links | Proposals with no correct pair after alignment, excluding indeterminate endpoints | All proposed links |
-| Indeterminate proposed links | Possibly true proposals with an exchangeable endpoint | All proposed links |
+| False proposed links | Proposals with no possible correct pair, plus proposals in excess of the single credit available for their only possible pair | All proposed links |
+| Indeterminate proposed links | Possibly true proposals with an exchangeable endpoint after counting any provably excess proposals against their only possible pair | All proposed links |
 | Proposal recall | Distinct labelled pairs with a correct proposal | All labelled linkable pairs |
 | Missed proposed links | Labelled pairs without a correct proposal | All labelled linkable pairs |
 | Rows suppressed without authorized confirmation | Missing input records plus unsupported grouping reductions | All expected record rows before confirmation |
@@ -400,7 +407,9 @@ cannot merge automatically. Require both zero unconfirmed suppression and zero
 system-created confirmations. Also target zero false `proposed` links on
 the acceptance suite. An `ambiguous` link is the safe abstention. Report
 proposal recall beside the false count, and independently adjudicate any
-indeterminate proposals before claiming the target was met. The alternative
+indeterminate proposals before claiming the target was met. The scorer emits
+an `indeterminate_proposals` acceptance-invalid reason while any proposal
+remains indeterminate. The alternative
 is to gate on the two D009 invariants and report false proposals and recall
 as diagnostics without making the false proposal count an acceptance target.
 

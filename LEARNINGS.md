@@ -182,3 +182,22 @@ Stated as general requirements; no document content is recorded here.
 | C7 | A payment that posts more than a week after the document date, and one that posts before the printed document date | Reconciliation window must be a scored feature, not a hard 7-day cut; a date conflict is flagged, not silently linked |
 | C8 | A deposit and a bank fee with no supporting document | Unmatched bank lines stay as their own rows |
 | C9 | Payer is a client's employee; the invoice is billed to the bookkeeper | Attribution is preserved and flagged, never inferred |
+
+## 2026-12-05 — First real extraction runs on the case documents
+
+Counts are in `experiments/reports/E01-case-approach-comparison.md`. No document content is recorded here.
+
+**L014. Provider acceptance of a strict schema is a selection constraint.** The full extraction schema (6.3 KB, nested, with `anyOf`) was refused by two Gemini models and by Claude Haiku 5.5, and accepted by Mistral Small and the GPT-6 family. Model choice was limited by this before quality was measured. A smaller schema or a validated non-strict mode would widen the choice; it was not needed.
+
+**L015. Model strength mattered more than input arrangement.** With the same prompt and the same inputs, Mistral Small got 10 to 27 of 40 required fields right, GPT-6 Luna 35 to 37, GPT-6.1 Terra 37 to 38. Among arrangements that include the page image (A, H, R) the difference was at most two fields and changed sign between repeats.
+
+**L016. Text-only reading loses on photographs and on table layout.** OCR text alone produced wrong amounts read with full confidence on a blurred photograph (three amounts in one receipt). Native PDF text alone lost the role of the single date column of a bank table and, once, a whole row. Both arrangements scored 29 to 33 of 40.
+
+**L017. The weaker model misread a blurred amount as legible in three of three repeats; the arithmetic check caught it each time.** The same model read a blurred date three different ways in three repeats, twice as legible. No check can catch a wrong date on a document with one date. The stronger model reported the amount correctly and the date as unreadable in three of three repeats. This is the measured reason for the default model.
+
+**L018. An instruction about legibility changed behaviour.** "Report a value as read only when every character is legible" moved the stronger model from guessing a blurred date to reporting it unreadable with the legible part. The weaker model still guessed in two of three repeats.
+
+**L019. The first verifier and reconciler were built from the specification and were too strict for real documents.** Every record of every case document routed to exception, mostly because no currency is printed. The reconciler proposed no link because every true relationship in the batch falls outside a 0-to-7-day window. Both needed one correction round driven by real output: wrapped bank descriptions, dates fixed by the statement period, a declared batch currency, a total derived under a stated assumption, and date distance as a scored and flagged feature.
+
+**L020. Run-to-run variation is the size of the differences being compared.** The GPT-6 models accept no temperature. Three repeats of one configuration varied by one to two required fields. Single runs cannot rank the image arrangements on six documents.
+

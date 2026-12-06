@@ -34,6 +34,22 @@
         "currency": {
           "status": "absent",
           "allow_null": true
+        },
+        "transaction_date": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "balance_after": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "reference": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "card_last4": {
+          "status": "absent",
+          "allow_null": true
         }
       }
     },
@@ -62,6 +78,22 @@
         "currency": {
           "status": "absent",
           "allow_null": true
+        },
+        "transaction_date": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "balance_after": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "reference": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "card_last4": {
+          "status": "absent",
+          "allow_null": true
         }
       }
     },
@@ -88,6 +120,22 @@
           "value": "-35.87"
         },
         "currency": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "transaction_date": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "balance_after": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "reference": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "card_last4": {
           "status": "absent",
           "allow_null": true
         }

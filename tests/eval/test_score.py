@@ -14,7 +14,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture
 def labels():
     return LabelSet(
-        dataset_version="contract-smoke-v1",
+        dataset_version="contract-smoke-v2",
         fixtures=tuple(
             FixtureLabel.model_validate_json((FIXTURES / f"{name}.json").read_text())
             for name in ("receipt", "invoice", "bank", "corrupt")
@@ -215,10 +215,10 @@ def test_derived_value_does_not_count_as_observed_success(labels, documents):
     mutated = score(labels, [replace_records(receipt, [record]), *documents[1:]])
     metric(mutated, "derived_value_correctness", 1, 1)
     metric(mutated, "required_field_correctness", 19, 20)
-    metric(report, "observed_value_exactness", 22, 22)
-    metric(mutated, "observed_value_exactness", 22, 22)
-    metric(report, "field_correctness", 29, 29)
-    metric(mutated, "field_correctness", 28, 29)
+    metric(report, "observed_value_exactness", 25, 25)
+    metric(mutated, "observed_value_exactness", 25, 25)
+    metric(report, "field_correctness", 51, 51)
+    metric(mutated, "field_correctness", 50, 51)
 
 
 def test_null_only_correct_where_explicitly_allowed(eligible_bank):
@@ -325,3 +325,37 @@ def test_alignment_can_find_both_pairs_when_greedy_identity_match_cannot(eligibl
     assert [
         row["prediction_ref"].rsplit("/", 1)[1] for row in report["documents"][0]["records"]
     ] == ["b3", "b1"]
+
+
+def test_label_accepts_contract_split_payment(labels):
+    receipt = next(f.records[0] for f in labels.fixtures if f.fixture_id == "receipt")
+    _validate_field_change(receipt, "payment_method", {"status": "read", "value": "split"})
+
+
+@pytest.mark.parametrize("name", ["payment_method", "payment_state"])
+def test_label_rejects_unknown_payment_value(labels, name):
+    receipt = next(f.records[0] for f in labels.fixtures if f.fixture_id == "receipt")
+    with pytest.raises(ValueError, match=f"unknown {name}"):
+        _validate_field_change(receipt, name, {"status": "read", "value": "unknown"})
+    _validate_field_change(receipt, name, {"status": "unknown", "allow_null": True})
+
+
+def test_only_receipt_labels_allow_payer(labels):
+    invoice = next(f.records[0] for f in labels.fixtures if f.fixture_id == "invoice")
+    with pytest.raises(ValueError, match="scalar observation"):
+        _validate_field_change(invoice, "payer", {"status": "absent", "allow_null": True})
+
+
+def test_bank_label_requires_explicitly_absent_optional_scalar(labels):
+    payload = labels.fixtures[2].records[0].model_dump()
+    payload["fields"]["reference"] = {"status": "absent", "allow_null": True}
+    type(labels.fixtures[2].records[0]).model_validate(payload)
+    del payload["fields"]["reference"]
+    with pytest.raises(ValueError, match="scalar observation"):
+        type(labels.fixtures[2].records[0]).model_validate(payload)
+
+
+def _validate_field_change(record, name, field):
+    payload = record.model_dump()
+    payload["fields"][name] = field
+    return type(record).model_validate(payload)

@@ -1,4 +1,4 @@
-# Evaluation protocol v0.1.0-rc2 draft
+# Evaluation protocol v0.1.0 (provisional, D046)
 
 G0-06b draft, revised in G0-06d. The evaluation lead owns labels, scoring
 and independent adjudication. The owner approves the freeze and all material

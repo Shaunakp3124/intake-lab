@@ -63,7 +63,7 @@ from pydantic import (
     model_validator,
 )
 
-SCHEMA_VERSION = "0.1.0-rc2"
+SCHEMA_VERSION = "0.1.0"
 
 # --------------------------------------------------------------------------- #
 # Primitive types

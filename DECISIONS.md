@@ -146,3 +146,25 @@ The five provisions under "Not yet owner-confirmed" above are adopted as default
 | 2 | Paid inference (D017, D043): provision a hard-limited OpenRouter key and authorize a first pilot once the adapters pass replay tests? Any model preference? | Yes; pilot capped at $1 of the $10; coordinator proposes the model from the live catalogue for approval before the first call |
 | 3 | Sealed holdout (D041): build it now or after the smoke comparison? | After. Until then every result is labelled development-only |
 | 4 | Private remote: allow a private GitHub repository now, or stay local-only and waive that G0 exit condition? | Allow a private remote, or keep a local backup; all work is on one disk |
+
+## 2026-12-05 — Owner approval of G0 and the autonomous execution mandate
+
+Human approval: project owner, 2026-12-05, in the coordinator thread.
+
+| ID | Decision | Status |
+|---|---|---|
+| D052 | G0 checkpoint at `990281c` approved. Contract and protocol are frozen provisionally as v0.1.0 (tags `contract-v0.1`, `protocol-v0.1`, `g0`). The G0 review cycle is closed | Accepted |
+| D053 | Autonomous execution through G1–G6 without routine gate approvals. Coordinator resolves routine decisions, selects models and the architecture from evidence, and records consequential decisions here. 4–6 concurrent workers; implementation → tests → one independent review → targeted correction → acceptance. Deliverable: locally runnable tested prototype, experiment evidence, `OVERNIGHT_REPORT.md` | Accepted |
+| D054 | Paid inference: $1 pilot approved; up to the $10 cumulative cap when justified. Models chosen by the coordinator from current catalogue capabilities and prices. The cap is self-imposed and holds regardless of institutional credit | Accepted |
+| D055 | Sealed holdout is built after the smoke comparison. All earlier results are labelled development-only. A dataset agents can read is never called a sealed holdout | Accepted |
+| D056 | Local-only for this session: no remote, no push; the private-repo G0 exit condition is waived temporarily. Frequent local commits | Accepted |
+| D057 | Architecture comparison uses the evidence-neutral policy. Direct VLM is not rejected because strict routing gives it zero coverage by rule; provenance quality is reported separately. Line-item, evidence-grounding and check-correctness scoring are added after the first smoke comparison | Accepted |
+| D058 | Hard boundaries: no confidential documents or reconstructions to cloud services; synthetic documents only; no administrator credentials; no credential reuse from coding agents; no secrets in Git; no external deployment; no purchases or limit increases; no fabricated results | Accepted |
+
+Coordinator decisions under D053:
+
+| ID | Decision | Evidence or reason |
+|---|---|---|
+| D059 | Application key verified through OpenRouter's key-information endpoint on 2026-12-05: valid, usage $0.00, key limit $160, effective workspace budget $20 per month, expires 2027-02-15. The provider limit is above the $10 cap, so the cap is enforced by the harness spend ledger (hard stop before a call that could exceed it) and cross-checked against provider-reported usage before and after each run. The key value, creator ID and workspace ID are not recorded anywhere in the repository | Endpoint response, key redacted |
+| D060 | Dependencies added and locked: httpx, Pillow, pypdfium2, pytesseract, FastAPI, uvicorn, python-multipart, PyYAML; ReportLab in the dev extra for the synthetic generator. Tesseract 5.5.5 installed with Homebrew (English data only), no administrator rights used | 35 hashed packages in `requirements.lock`; bootstrap and 183 tests pass |
+| D061 | Runtime interfaces fixed in `intake_engine/runtime.py` (model client, evidence producer) with one-writer module ownership, so that ingest, OCR, adapters, verifier and reconciler can be built in parallel | — |

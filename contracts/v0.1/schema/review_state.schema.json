@@ -1063,7 +1063,7 @@
           "$ref": "#/$defs/RunMeta"
         },
         "schema_version": {
-          "default": "0.1.0-rc2",
+          "default": "0.1.0",
           "title": "Schema Version",
           "type": "string"
         },
@@ -2087,7 +2087,7 @@
           "type": "array"
         },
         "schema_version": {
-          "default": "0.1.0-rc2",
+          "default": "0.1.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -3251,7 +3251,7 @@
           "type": "string"
         },
         "schema_version": {
-          "default": "0.1.0-rc2",
+          "default": "0.1.0",
           "title": "Schema Version",
           "type": "string"
         }
@@ -3326,7 +3326,7 @@
       "type": "array"
     },
     "schema_version": {
-      "default": "0.1.0-rc2",
+      "default": "0.1.0",
       "title": "Schema Version",
       "type": "string"
     }

@@ -296,7 +296,7 @@
         "pricing_as_of": null
       }
     },
-    "schema_version": "0.1.0-rc2",
+    "schema_version": "0.1.0",
     "source_id": "src-receipt-01",
     "statement": null
   },
@@ -412,5 +412,5 @@
     }
   ],
   "rules_version": "rules-0.0",
-  "schema_version": "0.1.0-rc2"
+  "schema_version": "0.1.0"
 }

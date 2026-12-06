@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from intake_engine import schema
 from intake_engine.schema import Ident, ObservationStatus, Sha256
 
-LABEL_VERSION = "0.1.0-rc2"
+LABEL_VERSION = "0.1.0"
 ValueKind = Literal["text", "identifier", "currency", "date", "decimal", "enum"]
 # Read the discriminated union and observation classes from the canonical schema.
 _RECORD_MODELS = get_args(get_args(schema.SourceRecord)[0])

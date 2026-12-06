@@ -49,12 +49,12 @@ const FLAGS = {
 };
 
 const REASONS = {
-  CHECK_FAILED: "A check failed.",
-  CHECK_UNVERIFIABLE: "A check could not be carried out.",
+  CHECK_FAILED: "A check failed — compare the amounts on the document before approving.",
+  CHECK_UNVERIFIABLE: "A check could not run automatically — confirm the amounts from the document.",
   REQUIRED_UNRESOLVED: "A required field has no usable value.",
   REQUIRED_UNSUPPORTED: "A required value has no supporting evidence.",
   DERIVED: "A required value was calculated, not read.",
-  NO_ARITHMETIC_OR_ALTERNATIVE_CHECK: "No arithmetic or alternative check passed, so nothing confirms the amounts.",
+  NO_ARITHMETIC_OR_ALTERNATIVE_CHECK: "No automatic amount check passed. Confirm totals against the document before treating them as reliable.",
   NOT_ANCHORED: "A value is supported only by the extractor's own evidence.",
   YEAR_NOT_GROUNDED: "The year of a date is not supported by the document.",
   EXTRACTION_FAILED: "Extraction failed.",

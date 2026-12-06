@@ -26,7 +26,7 @@ Stated plainly so that nothing here is discovered by a reviewer first.
 - For image-only files the verifier's evidence is Tesseract OCR. On blurred or skewed photographs it often cannot find the model's value, and the field is then reported as model-reported, not anchored.
 - An invoice that states an amount due and no total routes to review: the total check cannot run. An alternative check (line items sum to the amount due when nothing is shown as paid) is not implemented.
 - Derivation is limited to one formula: total from subtotal plus printed adjustments, or from line items plus printed adjustments.
-- Date order (day first or month first) can be settled only by a statement period. There is no batch-level date-order setting; the reviewer corrects each ambiguous date.
+- Date order (day first or month first) can be settled only by a statement period. There is no stored batch-level date-order setting: the reviewer chooses each ambiguous date, or applies one order to every open one in a single step, and each choice is recorded as that reviewer's correction.
 
 - After a human correction the document is re-verified without re-reading evidence. A check that needs evidence and had an input corrected is reported unverifiable, so a corrected total routes to review at best. A date-order or missing-year flag is not rebuilt for a field that only becomes material after a correction.
 
@@ -42,7 +42,12 @@ Stated plainly so that nothing here is discovered by a reviewer first.
 - Single user, local machine, files on disk. No accounts, no concurrent reviewers, no database.
 - The batch currency can be declared only before the first review action.
 - A reviewer cannot add a record, create a link the system did not propose, or correct statement-level fields or the document type. "Unreadable" and "absent" marks on a correction are stored as a prefix of the reason, because the contract has no field for them.
-- The page was exercised in headless Chrome by its builder and by an independent reviewer, on synthetic data. The live upload of the case documents was done through the API, not through the page's upload form. No person has been timed using it.
+- The page was exercised in headless Chrome by its builder and by an independent reviewer on synthetic data, and in the final QA sprint the six case documents were uploaded through the page's upload form three times (`FINAL_QA_REPORT.md`). Every review action there was a simulated decision by the builder. No person has been timed using it.
+- Source marks are only as good as the recorded evidence: exact character spans for text files, line boxes for PDFs. On photographs the reader's quotes carry no position; a quote is placed on a scanned line only when one line is a clear best match, drawn dashed and labelled approximate, and otherwise quoted as text. On a badly blurred photo most values have no mark.
+- "Decide later" is remembered in the reviewer's browser only. Another browser shows the item as an ordinary open question.
+- The screen's queue logic has two automated tests (run through Node when it is installed); everything else in the page is covered only by the browser walkthroughs.
+- The reader's payment state varies between runs on wording that names a charge and no payment. Reconciliation now treats such a "paid" as unknown (D084), by a short word list that has been checked on the case and synthetic documents only.
+- A batch processed before a rule change keeps its stored result; rules are not re-applied to existing batches until a review event touches them.
 - No direct export to accounting software; the CSV is a review worksheet.
 - Synthetic demonstration mode replays recorded model responses keyed by a hash of the exact request, including rendered page images. On a machine that renders PDF pages differently, a recording may not be found; the application says so.
 - Not hardened for exposure to a network. It binds to the local interface.

@@ -24,7 +24,7 @@ Needs Python 3.12, Tesseract 5 (`brew install tesseract`), and network access to
 - **Synthetic demonstration (no key, no cost):** choose the synthetic demonstration on the start page. The real pipeline runs on generated documents with recorded model responses. The page is labelled as a synthetic demonstration throughout.
 - **Live processing:** copy `.env.example` to `.env`, set `OPENROUTER_API_KEY`, restart, and upload documents together as one batch. The default model costs about two cents per document. Paid calls stop at the spend cap (`INTAKE_SPEND_CAP_USD`, default 10.00, cumulative).
 
-In the page a reviewer can: see each field beside the source page; tell observed, derived, ambiguous, unreadable, absent and corrected values apart; read every check with its expected and observed values; see why a record was routed to review; review proposed links between documents and bank lines, with their warnings; confirm or reject a link; correct a value with a reason; read the full history; declare a batch currency (before the first review action); export JSON and CSV. A row with an undecided link cannot be approved.
+In the page a reviewer is asked the open questions in order (batch currency, dates that read two ways, records with a problem of their own, possible matches, then approvals) and can set any of them aside. A reviewer can: see each field beside the original document, with the source line marked where a position is recorded; compare both original documents side by side on a possible match; tell observed, derived, ambiguous, unreadable, absent and corrected values apart; read every check with its expected and observed values; see why a record was routed to review; review proposed links between documents and bank lines, with their warnings; confirm or reject a link; correct a value with a reason; read the full history; declare a batch currency (before the first review action); export JSON and CSV. A row with an undecided link cannot be approved.
 
 Settings are listed in `docs/DEPLOYMENT.md`.
 
@@ -67,5 +67,5 @@ Project records: `SPEC.md` (charter; §0 is the current scope), `DECISIONS.md`, 
 - Everything tracked in this repository is synthetic. Real documents, their labels and raw model outputs live in git-ignored directories (`sample_docs/`, `private/`, `var/`).
 - No secrets in the repository. `.env.example` lists variable names only.
 - Live requests go to one provider with zero-retention and no-training routing required.
-- Nothing is pushed or deployed. See `docs/DEPLOYMENT.md` before changing that.
+- The repository is published on GitHub by the owner's decision (D085). The application itself is not deployed. See `docs/DEPLOYMENT.md` before changing that.
 - Changing the lockfile: edit `pyproject.toml`, then `.venv/bin/uv pip compile pyproject.toml --extra dev --generate-hashes --python-version 3.12 -o requirements.lock`.

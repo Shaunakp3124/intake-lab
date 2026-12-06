@@ -155,7 +155,7 @@ The provider reported $1.728 of usage on the key when last read, a minute after 
 ## 9. Exact commands to launch the application
 
 ```bash
-cd /Users/shaunakpandey/Documents/intake-lab
+cd intake-lab
 
 # first time only (needs Python 3.12 and Tesseract 5: brew install tesseract)
 ./scripts/bootstrap.sh

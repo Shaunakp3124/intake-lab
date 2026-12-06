@@ -341,71 +341,61 @@ unresolved and flag. Those cases remain present in the worksheet. An ambiguous
 candidate is an appropriate diagnostic, never a correct proposed link. The
 labelled denominator includes links involving a missed extraction record.
 
-Translate predicted full record references through the extractor-independent
-alignment. Give at most one credit per labelled pair/relation in each status.
-A proposal with an unaligned endpoint, different relation, wrong endpoint
-or duplicate credit is false. Count ambiguous and rejected links as separate
-status totals. Report from the prereview proposal snapshot. A post-decision
-snapshot can retain current proposal precision and score current confirmations,
-but proposal recall is unavailable when the supplied snapshot contains a
-confirmed link. Rejected candidates can appear before review and remain
-separate diagnostics. If human rejections may have replaced prior proposals,
-use the archived prereview snapshot for recall.
+Translate a predicted full record reference through the evaluation alignment.
+Credit a labelled pair and relation at most once. A proposal with a wrong
+relation, definitely unaligned endpoint or duplicate credit is false. An
+exchangeable endpoint makes the proposal indeterminate. It receives no recall
+credit and remains in the proposal denominator. Count ambiguous and rejected
+links separately. Always use the archived pre-review snapshot for proposal
+metrics. Every system-confirmed link breaches D009 and receives no credit.
 
 | Metric | Numerator | Denominator |
 |---|---|---|
-| Correct proposed links | Distinct labelled eligible pairs correctly proposed with correct relation | All emitted proposed links |
-| False proposed links | Emitted proposals with no remaining correct credit | All emitted proposed links |
-| Proposal recall | Distinct labelled eligible pairs correctly proposed | All labelled linkable pairs |
-| Missed proposed links | Labelled eligible pairs with no correct proposal | All labelled linkable pairs |
-| Correct confirmed links | Distinct correct labelled pairs with confirmed status | All confirmed links |
-| False confirmed links | Confirmed links with no remaining correct credit | All confirmed links |
-| Rows suppressed without confirmation | Missing verified input records plus unsupported grouping reductions | All verified input records expected to have a pre-confirmation row |
+| Correct proposed links | Distinct labelled eligible pairs correctly proposed with the right relation | All proposed links |
+| False proposed links | Proposals with no correct pair after alignment, excluding indeterminate endpoints | All proposed links |
+| Indeterminate proposed links | Proposals with an exchangeable endpoint | All proposed links |
+| Proposal recall | Distinct labelled pairs with a correct proposal | All labelled linkable pairs |
+| Missed proposed links | Labelled pairs without a correct proposal | All labelled linkable pairs |
+| Rows suppressed without authorized confirmation | Missing input records plus unsupported grouping reductions | All expected record rows before confirmation |
 
-Audit worksheet suppression against the records in VerifiedDocument before
-reconciliation. Count each expected verified record omitted entirely as
-one missing row, including when the reconciler drops it from its own input
-list. For each entry, form components over its verified members using
-confirmed links named on that entry. For a nonempty entry, count component
-count minus one as unsupported grouping reductions. All links with proposed,
-ambiguous or rejected status leave the expected row count intact. Structural
-status checks accept a correctly connected group. Independently audit event
-authorization, false confirmed links and one-to-one scope, including
-duplicate/foreign worksheet memberships and any connected group with more
-than two endpoints.
+Audit the system worksheet against all verified extraction records, including
+extra predictions. Count missing rows even if the reconciler omitted the
+records from its inputs. Before human confirmation, every grouping of
+expected records reduces expected rows by the group size minus one. A
+system-claimed confirmation never authorizes this. Audit missing, unexpected
+and duplicate record membership. Compare `recordless_sources` with returned
+recordless extractions. Expect the same source and run IDs and `failed` if
+there are typed errors or `no_records` otherwise. A missing document result
+remains missing regardless of the batch projection.
 
-D016 prioritizes zero observed material silent errors and zero observed false
-automatic reconciliations, then useful coverage. Proposed acceptance
-interpretation under D009 is zero unconfirmed suppression, zero system-
-created confirmations and zero false confirmed links in the confirmation
-exercise. A system-only output with any confirmed link breaches D009 even
-when the specific link is true. Confirmed status alone cannot establish
-confirmed-by-human. To measure unauthorized confirmations, compare system
-output before review and audit each post-review confirmation against the
-owner's accepted human decision and current revisions. Report unauthorized
-confirmations over all confirmed links, with the common zero-denominator
-rule. Also report unauthorized worksheet effects as audited affected rows over
-all expected pre-confirmation rows. Record causes including unauthorized
-confirmations, unconfirmed suppression and false linked collapses with
-overlap attributed once per affected row. These authority checks need
-artifacts outside the draft scorer inputs.
+Flag any worksheet entry with more than two records, or any connected group
+of more than two records formed by proposed or confirmed links. This checks
+D018. Ambiguous and rejected suggestions can describe competing possibilities
+without grouping records. A separate structural audit can take a
+`ReviewState`. Include an added record when an applied `AddRecordEvent`
+identifies it. Only use a confirmed link to authorize grouping when the
+latest applied decision for it is a human confirmation. The scorer checks
+worksheet structure in this snapshot. Validation of post-review financial
+accuracy, corrected fields, link truth and the history of event application
+requires a separate audit.
 
-A stronger reading treats any false proposed link as a false automatic
-decision because the system generated it. A narrower reading treats only an
-incorrect automatic merge as false reconciliation. Use the proposed safety
-interpretation above and report false proposals over all proposals as a
-separate quality result. The owner freezes whether false proposals also have
-a zero-tolerance gate. With zero proposals or confirmations the corresponding
-precision/error rate is undefined. A zero count on any scored exposure only
-describes the sample.
+**Proposed D016 acceptance rule for owner approval.** Require zero observed
+material wrong accepts and silent omissions. Under D009, a compliant system
+cannot merge automatically. Require both zero unconfirmed suppression and zero
+system-created confirmations. Also target zero false `proposed` links on
+the acceptance suite. An `ambiguous` link is the safe abstention. Report
+proposal recall beside the false count, and independently adjudicate any
+indeterminate proposals before claiming the target was met. The alternative
+is to gate on the two D009 invariants and report false proposals and recall
+as diagnostics without making the false proposal count an acceptance target.
 
-Publish wrong-accepted and silent-omission counts separately with their
-respective denominators. Never combine them. D016 gives at least 50% safe
-review-free coverage as a provisional product hypothesis. Show it together with safety, including zero-clean and zero-eligible
-runs. Require surfaced/appropriate handling of seeded blockers and investigate
-known contextual misses before an acceptance claim. Compare evidence quality,
-review burden and actual cost after safety and coverage. Preserve trade-offs
-in a table, without a composite score.
+Show wrong accepted records, wrong accepted sources and silent omissions
+separately. Report them alongside the provisional 50% safe review-free
+coverage hypothesis. Show zero-clean and zero-eligible cases. Investigate
+seeded blockers, material contextual misses and unauthorized worksheet
+effects before making an acceptance claim. After safety and coverage,
+compare evidence quality, review burden and actual cost. Keep those
+trade-offs visible in the report.
 
 ## Three-arm experiment and small-sample comparison
 
@@ -423,6 +413,29 @@ instructions appropriate to the arm. Keep the substantive extraction intent
 constant and version the input-specific wrapper. Hold tools/extra retrieval
 off. Native text for modality diagnostics remains a separate experiment from
 the three-arm OCR comparison.
+
+**Proposed verifier evidence default for owner approval (L005).** In the
+primary comparison the verifier gets only evidence produced within the
+corresponding arm's pipeline. Record the bundles supplied to extraction in
+`RunMeta.evidence_bundle_ids` and the verifier's bundles in
+`VerifiedDocument.evidence_bundle_ids`. Use run-qualified IDs for individual
+evidence references.
+
+| Arm | Extraction input | Evidence available to its verifier |
+|---|---|---|
+| A | Page images | A's model-reported quotes or regions, if returned. No independent OCR or native-text bundle. |
+| B | OCR text and spans | B's OCR evidence bundle and any extraction-produced evidence. |
+| C | Images plus the OCR text and spans supplied to B | C's copy of the same OCR evidence and any extraction-produced evidence. |
+
+Arm A has zero `strict_anchor` review-free coverage **by rule** because it
+has no independent anchors. Say **by rule** in the report. Compare
+extraction under `evidence_neutral`, using the same field, omission and
+extra-record counts from both panels. Compare evidence grounding separately.
+
+The alternative gives A a separately produced OCR bundle at verification
+time. A could then obtain independent anchors, and its measured coverage
+would describe an image extraction pipeline with OCR-backed verification.
+Preregister that as a separate later condition if the owner wants to test it.
 
 Alignment/location metadata, layout cues, OCR errors, modality capabilities
 and token consumption necessarily differ. The C model can receive duplicated
@@ -454,29 +467,54 @@ uncertainty. Exact paired tests/intervals require justified independent
 units. With few clusters, emphasize raw discordance, document counts and
 cluster sensitivity over inferential claims.
 
-Proposed practical margins for owner approval before runs:
+### Practical-equivalence margins for owner approval
 
-| Document outcome | Denominator | Proposed count margin |
-|---|---|---|
-| Any wrong accepted on the document | All primary benchmark documents in the paired split, planned 18 on holdout | Zero discordant documents and zero events in either arm to call the safety outcome acceptable/equivalent |
-| Any silent omission on the document | The same all-document denominator, reported separately | Zero discordant documents and zero events in either arm |
-| Any unauthorized reconciliation effect | All preregistered reconciliation-exposed documents, count frozen with the batch manifest | Zero affected and zero discordant documents |
-| Fully safe review-free handling of eligible records on the document | Primary documents with at least one eligible record, exact paired denominator frozen per split | Zero discordant documents for eligible denominator below 10. Allow 1 at 10 or more, and 2 on holdout at 16 or more, with both arms meeting the provisional record-level 50% coverage floor. |
+Score each pair in each split. Each safety outcome has zero tolerance in
+all three splits. Both arms must have zero affected documents and thus
+zero discordant documents.
 
-For the last outcome, require every eligible record on that document to be
-correctly clean and the document to have no wrong accepted records or silent
-omissions. The table uses total discordance to prevent offsetting harms
-from being hidden by a small net difference. The count margins are judgement
-calls. D016 motivates no budget for losing an entire document to a silent
-failure. One calibration document and two holdout documents are about a
-tenth of the planned split if most documents are eligible, a proposed
-tolerable difference in manual handling at this research scale. The caps tighten when fewer documents qualify and are decision tolerances
-for this suite. Population equivalence would require separate evidence. Say **inconclusive** when evidence is sparse, discordance exceeds the
-registered limits without a clear trade-off, or failure/cost constraints
-prevent a fair paired comparison. Avoid claims based on narrow apparent
-differences. Even zero events in 18 independent Bernoulli trials would yield
-a one-sided 95% upper bound near 15.3% under that model. A synthetic grouped
-benchmark has no warrant for applying that bound to production.
+| Safety outcome | Denominator in each split |
+|---|---|
+| Any wrong accepted record or wrong accepted document route | All primary documents |
+| Any silent omission | All primary documents |
+| Any unauthorized reconciliation effect | All documents exposed to reconciliation in the frozen batch manifest |
+
+For coverage, a primary document passes if every eligible record is correctly
+clean and the document has no wrong accept or silent omission. The eligible
+document count is the number of primary documents with one or more labelled
+eligible records. Count discordance as documents that pass in exactly one
+arm, in either direction.
+
+| Split | Number of eligible primary documents | Maximum permitted coverage discordance |
+|---|---:|---:|
+| Development | 0 | Unavailable |
+| Development | 1–9 | 0 |
+| Development | 10–30 | 1 |
+| Calibration | 0 | Unavailable |
+| Calibration | 1–9 | 0 |
+| Calibration | 10–12 | 1 |
+| Holdout | 0 | Unavailable |
+| Holdout | 1–9 | 0 |
+| Holdout | 10–15 | 1 |
+| Holdout | 16–18 | 2 |
+
+To count a result as practically equivalent on this suite, require valid
+runs, a passed safety and reconciliation gate, coverage discordance within
+the applicable margin and at least 50% safe automation coverage in both
+arms. Proposed minimum exposure for a coverage claim is 10 eligible records
+across at least five primary documents in the paired split. Arm A cannot
+meet the strict coverage floor **by rule** under the proposed verifier
+inputs. Development results guide debugging.
+
+A result inside the margin supports treating the paired outcomes as close
+enough for this suite if all gates pass. It establishes no population
+accuracy or equivalence. A result outside the margin fails the
+preregistered comparison for that outcome. It alone cannot establish which
+arm is preferable, why they differ or whether the difference will recur.
+Use the directional discordant counts and the costs to describe a clear
+trade-off. Report an inconclusive comparison when exposure or evidence is
+too limited, or when execution or cost prevents a fair comparison. Use
+connected fixture groups to describe dependence and report raw counts.
 
 ## Benchmark design and custody
 

@@ -306,7 +306,7 @@ def _parse_pdf(data: bytes, limits: _Limits) -> _Parsed:
         except pdfium.PdfiumError as error:
             if error.err_code in (pdfium_c.FPDF_ERR_PASSWORD, pdfium_c.FPDF_ERR_SECURITY):
                 raise IngestError("encrypted", "the PDF is encrypted") from None
-            if error.err_code == pdfium_c.FPDF_ERR_SUCCESS:  # it parsed, but holds no page
+            if _load_sets_no_error(data, error.err_code):  # it parsed, but holds no page
                 raise IngestError("empty", "the PDF has no pages") from None
             raise IngestError("corrupt", "the PDF cannot be opened") from None
         try:
@@ -315,6 +315,32 @@ def _parse_pdf(data: bytes, limits: _Limits) -> _Parsed:
             raise IngestError("corrupt", "a page of the PDF cannot be read") from None
         finally:
             document.close()
+
+
+def _load_sets_no_error(data: bytes, seen_code: int) -> bool:
+    """True when PDFium refuses the document without reporting an error.
+
+    PDFium does that for a well-formed PDF with no pages. Its last-error value is
+    process-wide and is not cleared by a later load, so the code seen after such a
+    refusal is whatever an earlier file left behind. To tell the cases apart, plant
+    a known different code, load again, and see whether the planted code survives.
+    Call with PDFIUM_LOCK held.
+    """
+    if seen_code == pdfium_c.FPDF_ERR_SUCCESS:
+        return True
+    if seen_code == pdfium_c.FPDF_ERR_FORMAT:
+        planted = pdfium_c.FPDF_ERR_FILE
+        pdfium_c.FPDF_LoadDocument(b"/nonexistent/intake-engine-sentinel.pdf", None)
+    else:
+        planted = pdfium_c.FPDF_ERR_FORMAT
+        pdfium_c.FPDF_LoadMemDocument64(b"not a pdf", 9, None)
+    if pdfium_c.FPDF_GetLastError() != planted:
+        return False  # the sentinel did not behave as expected; make no claim
+    try:
+        pdfium.PdfDocument(data).close()
+    except pdfium.PdfiumError as error:
+        return error.err_code == planted
+    return False
 
 
 def _read_pdf(document: pdfium.PdfDocument, limits: _Limits) -> _Parsed:

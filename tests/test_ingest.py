@@ -598,3 +598,16 @@ def test_oversized_file_is_refused(tmp_path, store):
 )
 def test_display_filename_is_made_safe(store, filename, expected):
     assert ingest(store, b"Total 1.00", filename).display_filename == expected
+
+
+def test_pdf_without_pages_is_empty_whatever_was_ingested_before(store):
+    """PDFium keeps the previous file's error code; the answer must not depend on it."""
+    garbage = b"%PDF-1.7\nthis is not a pdf"
+    for earlier in (garbage, None, garbage):
+        if earlier is not None:
+            with pytest.raises(IngestError) as caught:
+                ingest(store, earlier, "bad.pdf", source_id="src-bad")
+            assert caught.value.code == "corrupt"
+        with pytest.raises(IngestError) as caught:
+            ingest(store, empty_pdf(), "none.pdf", source_id="src-none")
+        assert caught.value.code == "empty"

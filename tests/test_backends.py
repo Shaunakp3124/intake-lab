@@ -603,7 +603,7 @@ def test_rejected_values_degrade_one_field_only():
     source, store = image_source()
     out = receipt_output()
     rec = out["records"][0]
-    rec["total"] = f(value="1,010.26", raw="1,010.26", refs=["ocr-run-01:l6"])
+    rec["total"] = f(value="1.010,26", raw="1.010,26", refs=["ocr-run-01:l6"])
     rec["document_date"] = f(value="11 Feb 2026", refs=["ocr-run-01:l1"])
     rec["payment_method"] = f(value="voucher")
     rec["currency"] = f(value="$", raw="$")
@@ -807,3 +807,23 @@ def test_shared_request_parts_are_typed():
     run("A", client, source, store)
     image = client.requests[0].parts[1]
     assert isinstance(image, ImagePart) and image.media_type == "image/png"
+
+
+@pytest.mark.parametrize(
+    ("returned", "expected"),
+    [
+        ("+1200.00", "1200.00"),
+        ("+1,200.00", "1200.00"),
+        ("-1,234,567.89", "-1234567.89"),
+        ("1,200", None),  # could be a decimal comma: not accepted
+        ("1.200,00", None),
+        ("12,00.00", None),
+    ],
+)
+def test_printed_amount_forms_with_one_reading_are_accepted(returned, expected):
+    """Regression: a deposit returned as "+1,200.00" was marked normalization failed."""
+    from intake_engine.backends.mapping import _parse_amount
+
+    value, _, problem = _parse_amount(returned)
+    assert value == expected
+    assert (problem is None) == (expected is not None)

@@ -30,8 +30,10 @@ from intake_engine.llm import (
     key_status,
     load_api_key,
 )
-from intake_engine.pipeline import PipelineConfig, process_file
+from intake_engine.pipeline import RECONCILE_POLICY_ID, PipelineConfig, process_file
+from intake_engine.reconcile import reconcile
 from intake_engine.store import LocalStore
+from intake_engine.verify import verify
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER = ROOT / "experiments" / "ledger.jsonl"
@@ -158,11 +160,24 @@ def cmd_score(args: argparse.Namespace) -> None:
         for fixture_dir in sorted(arm_dir.iterdir()):
             verified = fixture_dir / "verified.json"
             if verified.exists():
-                docs.append(s.VerifiedDocument.model_validate_json(verified.read_text()))
+                # Verification is deterministic and free, so it is redone from the
+                # stored extraction and evidence with the current rules.
+                stored = s.VerifiedDocument.model_validate_json(verified.read_text())
+                bundles = [
+                    s.EvidenceBundle.model_validate(b)
+                    for b in json.loads((fixture_dir / "bundles.json").read_text())
+                ]
+                docs.append(verify(stored.extraction, bundles))
                 metas.append(json.loads((fixture_dir / "meta.json").read_text()))
         arm: dict = {"documents": len(docs)}
+        batch = reconcile(docs, policy_id=RECONCILE_POLICY_ID, routing_policy_id="evidence_neutral")
+        (arm_dir / "reconciliation.json").write_text(batch.model_dump_json(indent=1))
+        arm["links"] = {
+            status: sum(1 for link in batch.links if link.status == status)
+            for status in ("proposed", "ambiguous")
+        }
         for policy in POLICIES:
-            report = score(labels, docs, None, policy)
+            report = score(labels, docs, batch if policy == "evidence_neutral" else None, policy)
             (arm_dir / f"score.{policy}.json").write_text(json.dumps(report, indent=1))
             arm[policy] = {
                 name: [report["metrics"][name]["numerator"], report["metrics"][name]["denominator"]]
@@ -188,6 +203,10 @@ def cmd_score(args: argparse.Namespace) -> None:
         row(name, ["{}/{}".format(*summary["arms"][a]["evidence_neutral"][name]) for a in arms])
     strict = [summary["arms"][a]["strict_anchor"]["safe_automation_coverage"] for a in arms]
     row("safe coverage (strict_anchor)", ["{}/{}".format(*c) for c in strict])
+    row(
+        "links proposed/ambiguous",
+        ["{proposed}/{ambiguous}".format(**summary["arms"][a]["links"]) for a in arms],
+    )
     row("cost USD", [summary["arms"][a]["cost_usd"] for a in arms])
     row(
         "extract ms median/max",

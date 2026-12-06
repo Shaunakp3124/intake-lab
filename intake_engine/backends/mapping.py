@@ -105,9 +105,19 @@ def _parse_text(value: str):
     return value, None, None
 
 
+# A model sometimes returns the printed form instead of the plain decimal it was
+# asked for. Two printed forms have only one reading and are accepted: a leading
+# plus sign, and comma thousands groups in front of a dot decimal part.
+_PRINTED_DECIMAL_RE = re.compile(r"([+-]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
+
+
 def _parse_amount(value: str):
     if _DECIMAL_RE.fullmatch(value):
         return value, None, None
+    printed = _PRINTED_DECIMAL_RE.fullmatch(value)
+    if printed and ("," not in value or printed.group(3)):
+        sign = "-" if printed.group(1) == "-" else ""
+        return sign + printed.group(2).replace(",", "") + (printed.group(3) or ""), None, None
     return None, None, "not a plain decimal string"
 
 

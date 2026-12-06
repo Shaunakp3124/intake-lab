@@ -33,8 +33,12 @@ from intake_engine.backends import (
 from intake_engine.evidence import NativeTextProducer, TesseractProducer
 from intake_engine.extract import RunContext
 from intake_engine.ingest import IngestError, ingest_bytes
+from intake_engine.reconcile import ReconcileConfig, reconcile
+from intake_engine.review import initial_review_state
+from intake_engine.route import POLICY_NEUTRAL
 from intake_engine.runtime import ModelClient
 from intake_engine.store import LocalStore
+from intake_engine.verify import RULES_VERSION, BatchPolicy, verify
 
 PIPELINE_VERSION = "0.1.0"
 
@@ -74,7 +78,7 @@ class PipelineConfig:
     model: str
     settings: GenerationSettings = field(default_factory=GenerationSettings)
     mode: Literal["live", "replay"] = "live"
-    batch_policy: object | None = None
+    batch_policy: BatchPolicy | None = None
     """Owner-declared batch settings passed to the verifier (for example a currency)."""
     verifier_evidence: Literal["arm", "independent_ocr"] = "arm"
     """``arm``: the verifier sees only what this arm's pipeline produced (D034).
@@ -151,17 +155,11 @@ def _ingest_failure(
 
 
 def _verify(
-    extraction: s.ExtractionResult, bundles: list[s.EvidenceBundle], batch_policy: object | None
+    extraction: s.ExtractionResult,
+    bundles: list[s.EvidenceBundle],
+    batch_policy: BatchPolicy | None,
 ) -> s.VerifiedDocument:
     """Run the deterministic verifier and router."""
-    try:
-        from intake_engine.verify import RULES_VERSION, verify
-    except ImportError:  # verifier not merged yet: pass the extraction through unverified
-        return s.VerifiedDocument(
-            extraction=extraction,
-            evidence_bundle_ids=[b.perception_run_id for b in bundles],
-            rules_version="unverified",
-        )
     return verify(extraction, bundles, rules_version=RULES_VERSION, batch_policy=batch_policy)
 
 
@@ -225,3 +223,72 @@ def process_bytes(
 
 def process_file(path: Path, **kwargs) -> ProcessedDocument:
     return process_bytes(Path(path).read_bytes(), filename=Path(path).name, **kwargs)
+
+
+# --------------------------------------------------------------------------- batches
+
+RECONCILE_POLICY_ID = "conservative_one_to_one"
+
+
+@dataclass
+class ProcessedBatch:
+    documents: list[ProcessedDocument]
+    review: s.ReviewState
+    """Verified documents, proposed links and the provisional worksheet, before
+    any human action. Apply review events with ``intake_engine.review``."""
+
+
+def reconcile_batch(
+    documents: Sequence[ProcessedDocument],
+    *,
+    routing_policy_id: str = POLICY_NEUTRAL,
+    reconcile_config: ReconcileConfig | None = None,
+) -> ProcessedBatch:
+    """Link the verified documents of one batch and start its review state."""
+    verified = [d.verified for d in documents]
+    result = reconcile(
+        verified,
+        policy_id=RECONCILE_POLICY_ID,
+        routing_policy_id=routing_policy_id,
+        config=reconcile_config,
+    )
+    return ProcessedBatch(list(documents), initial_review_state(verified, result))
+
+
+def process_batch(
+    files: Sequence[tuple[str, bytes]],
+    *,
+    batch_id: str,
+    now: datetime,
+    store: LocalStore,
+    client: ModelClient,
+    config: PipelineConfig,
+    routing_policy_id: str = POLICY_NEUTRAL,
+    reconcile_config: ReconcileConfig | None = None,
+    on_document=None,
+) -> ProcessedBatch:
+    """Process ``(filename, bytes)`` pairs as one batch.
+
+    Each file is one source. A file that cannot be read still appears in the
+    batch as a source with a typed error and no records. ``on_document`` is
+    called with each ProcessedDocument as it finishes.
+    """
+    documents = []
+    for index, (filename, data) in enumerate(files, start=1):
+        source_id = f"{batch_id}-{index:02d}"
+        document = process_bytes(
+            data,
+            filename=filename,
+            source_id=source_id,
+            run_id=f"{source_id}-run",
+            now=now,
+            store=store,
+            client=client,
+            config=config,
+        )
+        documents.append(document)
+        if on_document is not None:
+            on_document(document)
+    return reconcile_batch(
+        documents, routing_policy_id=routing_policy_id, reconcile_config=reconcile_config
+    )

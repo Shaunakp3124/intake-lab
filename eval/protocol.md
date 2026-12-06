@@ -133,6 +133,9 @@ and whitespace collapse. Identifiers use Unicode NFC and trim outer
 whitespace, preserving case, punctuation and leading zeros. Enum strings
 are exact. Keep accents, suffixes and token order. Ambiguity alternatives
 are an unordered canonical set and the transcription uses the text rule.
+The label validator requires the contract's uppercase currency form. It
+rejects ambiguity candidates that become identical after canonicalization,
+including alternatives on labelled children.
 Field correctness requires the observation status and correct value together.
 An explicit null is correct only with the labelled status and permitted null
 condition. A missing observation object is wrong even when a null observation

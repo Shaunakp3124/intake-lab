@@ -67,9 +67,8 @@ def canonical_value(kind: ValueKind, value: str) -> str | Decimal:
             raise ValueError("expected YYYY-MM-DD")
         return value
     if kind == "currency":
-        if re.fullmatch(r"[A-Za-z]{3}", value) is None:
-            raise ValueError("expected a three-letter currency code")
-        return value.upper()
+        schema.CurrencyObservation(status="read", value=value)
+        return value
     if kind == "text":
         value = " ".join(unicodedata.normalize("NFC", value).casefold().split())
     elif kind == "identifier":
@@ -116,6 +115,17 @@ class FieldLabel(LabelModel):
             raise ValueError("the draft derivation allowlist requires an unreadable source field")
         return self
 
+    def _validate_values(self, name: str, kind: ValueKind) -> None:
+        values = self.ambiguity_candidates if self.value is None else (self.value,)
+        canonical = {canonical_value(kind, value) for value in values}
+        if len(canonical) != len(values):
+            raise ValueError(f"{name} ambiguity candidates must be distinct after canonicalisation")
+        for value in values:
+            if name in _ENUM_VALUES and value not in _ENUM_VALUES[name]:
+                raise ValueError(f"unknown {name}")
+            if name == "card_last4":
+                schema.CardLast4Observation(status="read", value=value)
+
 
 class CurrencyAssumptionLabel(LabelModel):
     value: str
@@ -159,13 +169,7 @@ class RecordLabel(LabelModel):
             unexpected = sorted(self.fields.keys() - kinds.keys())
             raise ValueError(f"scalar observation fields differ: {missing=}, {unexpected=}")
         for name, label in self.fields.items():
-            values = label.ambiguity_candidates + (() if label.value is None else (label.value,))
-            for value in values:
-                canonical_value(kinds[name], value)
-                if name in _ENUM_VALUES and value not in _ENUM_VALUES[name]:
-                    raise ValueError(f"unknown {name}")
-                if name == "card_last4":
-                    schema.CardLast4Observation(status="read", value=value)
+            label._validate_values(name, kinds[name])
             if label.derived is not None:
                 if name != "total" or self.record_type == "bank_line":
                     raise ValueError("only a sales record's grand total is derivable in v0.1")
@@ -180,11 +184,7 @@ class RecordLabel(LabelModel):
                 if fields.keys() != child_kinds.keys():
                     raise ValueError(f"{collection}/{child_id} needs every scalar observation")
                 for name, label in fields.items():
-                    values = label.ambiguity_candidates
-                    if label.value is not None:
-                        values += (label.value,)
-                    for value in values:
-                        canonical_value(child_kinds[name], value)
+                    label._validate_values(name, child_kinds[name])
                     if label.derived is not None:
                         raise ValueError("only a sales record's grand total is derivable in v0.1")
         if self.currency_assumption is not None:

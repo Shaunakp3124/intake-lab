@@ -646,6 +646,28 @@ def test_label_rejects_unknown_payment_value(labels, name):
     _validate_field_change(receipt, name, {"status": "unknown", "allow_null": True})
 
 
+def test_label_requires_uppercase_currency(labels):
+    with pytest.raises(ValueError, match="three-letter ISO 4217 code"):
+        _validate_field_change(
+            labels.fixtures[0].records[0], "currency", {"status": "read", "value": "usd"}
+        )
+
+
+@pytest.mark.parametrize("field_path", [("fields", "total"), ("line_items", "filters", "quantity")])
+def test_label_requires_distinct_canonical_ambiguity_candidates(labels, field_path):
+    record = labels.fixtures[0].records[0]
+    payload = record.model_dump()
+    fields = payload
+    for part in field_path[:-1]:
+        fields = fields[part]
+    ambiguous = {"status": "read", "allow_null": True, "raw_text": "10"}
+    fields[field_path[-1]] = {**ambiguous, "ambiguity_candidates": ("10.0", "10.00")}
+    with pytest.raises(ValueError, match="distinct after canonicalisation"):
+        type(record).model_validate(payload)
+    fields[field_path[-1]] = {**ambiguous, "ambiguity_candidates": ("10.0", "100.00")}
+    type(record).model_validate(payload)
+
+
 def test_only_receipt_labels_allow_payer(labels):
     invoice = next(f.records[0] for f in labels.fixtures if f.fixture_id == "invoice")
     with pytest.raises(ValueError, match="scalar observation"):

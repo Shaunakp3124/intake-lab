@@ -62,6 +62,8 @@ A correction never overwrites an observation. It adds an event; the original sta
 - A check that cannot run is reported as unverifiable. It is never shown as passed.
 - A passed arithmetic check is support, not proof. A model can misread an item and a subtotal consistently (seen once with the cheaper model).
 - Every source record keeps its own row. A proposed link is an annotation. Only a person confirms a link, and only then is the pair counted once.
+- A row touched by an undecided link cannot be approved, so one payment cannot be posted twice by approving both of its rows.
+- A correction re-verifies the document with the person's value. A check that needs evidence and had an input corrected becomes unverifiable, never passed. Nothing is adjusted to make a sum hold.
 - A currency that is not printed is absent. A reviewer may declare one for the batch; it is recorded as a declaration, not as an observation.
 - Document text is data. It is never executed as an instruction and never placed into a page as markup.
 

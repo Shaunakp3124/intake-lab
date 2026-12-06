@@ -42,7 +42,13 @@ One reviewer, one machine, batches of a few documents. The review state is one J
 An independent agent labelled the six documents; another challenged the labels. A deterministic scorer compared predictions with labels. The sample is six documents and the prompt was adjusted after reading failures on them, so the numbers are development results, not a forecast of accuracy on new documents. No holdout was used; none is claimed.
 
 **12. How were AI coding agents used?**
-A coordinator model wrote the contract, the briefs and the integration code and merged the work. Separate agents, each in its own Git worktree with a fixed list of files, built the dataset, ingest, OCR, the adapters, the verifier, the reconciler and the UI. The agent that wrote the extraction prompt never saw the case documents. Labels were written by a different vendor's model than the one that built extraction. Each task got one independent review and one correction round.
+A coordinator model wrote the contract, the briefs and the integration code and merged the work. Separate agents, each in its own Git worktree with a fixed list of files, built the dataset, ingest, OCR, the adapters, the verifier, the reconciler and the UI. The worker that wrote the extraction prompt never saw the case documents; the coordinator later added four generic clarifications after reading failures on them. Labels were written by a different vendor's model than the one that built extraction. Each task got one independent review and one correction round. Worth volunteering: the independent review of the financial path found nine real defects, three of them serious, and one had been introduced by the coordinator's own fix that evening with a passing test beside it. Builders' tests did not find them; a reviewer who had not written the code did.
+
+**13. What happens after a person corrects a value?**
+The document is verified again with the person's value. Checks that need only values are recomputed; a check that needs evidence and had an input corrected is reported as unverifiable, not passed. A correction that breaks a sum fails the check; nothing else is adjusted to make it hold. A corrected record can become clean and still needs an approval. Trade-off: a corrected total can never be better than "review", because its role can no longer be confirmed from the page.
+
+**14. Why can a row with an undecided link not be approved?**
+Because approving both rows of one payment counts it twice. The cost is visible in the numbers: with a declared currency the verifier routes six or seven of ten case records clean, but only two rows are clean before review, and six wait on three link decisions. For this batch the reviewer's work is mostly deciding relationships.
 
 ## Questions to expect, with short answers
 

@@ -4,7 +4,7 @@ A local prototype that turns a batch of messy financial documents (text receipts
 
 A vision-language model reads each document once and reports what is printed, field by field, including what it could not read. Deterministic Python then checks every value against independent evidence, runs the arithmetic, derives what can be derived, routes each record to clean, review or exception, and looks across the batch for records that may be the same money. A person resolves what is uncertain; every change is recorded.
 
-Start with `docs/ARCHITECTURE.md`. Results are in `experiments/reports/E01-case-approach-comparison.md`. Limits are in `docs/LIMITATIONS.md`.
+Start with `docs/ARCHITECTURE.md`. Results are in `experiments/reports/E01-case-approach-comparison.md`. Limits are in `docs/LIMITATIONS.md`. The state of the work and the open decisions are in `OVERNIGHT_REPORT.md`.
 
 ## Set up
 
@@ -24,7 +24,7 @@ Needs Python 3.12, Tesseract 5 (`brew install tesseract`), and network access to
 - **Synthetic demonstration (no key, no cost):** choose the synthetic demonstration on the start page. The real pipeline runs on generated documents with recorded model responses. The page is labelled as a synthetic demonstration throughout.
 - **Live processing:** copy `.env.example` to `.env`, set `OPENROUTER_API_KEY`, restart, and upload documents together as one batch. The default model costs about two cents per document. Paid calls stop at the spend cap (`INTAKE_SPEND_CAP_USD`, default 10.00, cumulative).
 
-In the page a reviewer can: see each field beside the source page; tell observed, derived, ambiguous, unreadable, absent and corrected values apart; read every check with its expected and observed values; see why a record was routed to review; review proposed links between documents and bank lines, with their warnings; confirm or reject a link; correct a value with a reason; read the full history; declare a batch currency; export JSON and CSV.
+In the page a reviewer can: see each field beside the source page; tell observed, derived, ambiguous, unreadable, absent and corrected values apart; read every check with its expected and observed values; see why a record was routed to review; review proposed links between documents and bank lines, with their warnings; confirm or reject a link; correct a value with a reason; read the full history; declare a batch currency (before the first review action); export JSON and CSV. A row with an undecided link cannot be approved.
 
 Settings are listed in `docs/DEPLOYMENT.md`.
 

@@ -1,5 +1,6 @@
 """Deterministic scoring of one prediction per source for one routing policy."""
 
+import json
 from decimal import Decimal
 from typing import Literal
 
@@ -11,7 +12,7 @@ from intake_engine.schema import (
     VerifiedDocument,
 )
 
-from .alignment import align_records, value_matches
+from .alignment import Alignment, align_records, value_matches
 from .labels import (
     RECORD_FIELDS,
     FieldLabel,
@@ -66,8 +67,7 @@ def _score_fields(
     label: RecordLabel,
     prediction: SourceRecord | None,
     document: VerifiedDocument | None,
-) -> list[str]:
-    unsafe_fields = []
+) -> None:
     for name, field in sorted(label.fields.items()):
         kind = RECORD_FIELDS[label.record_type][name]
         observation = getattr(prediction, name, None)
@@ -101,22 +101,84 @@ def _score_fields(
                 and resolution.value is not None
                 and value_matches(field.derived.value, resolution.value, kind),
             )
-        required = name in label.required_fields
-        if required:
+        if name in label.required_fields:
             counts.add("required_field_correctness", correct)
-        if required or field.material:
-            usable = correct and (
-                resolution is None
-                or (
-                    resolution.origin == "observed"
-                    and field.value is not None
-                    and resolution.value is not None
-                    and value_matches(field.value, resolution.value, kind)
-                )
+
+
+def _resolution(document: VerifiedDocument, record: SourceRecord, name: str):
+    verdict = document.field_verdicts.get(f"records/{record.record_id}/{name}")
+    return verdict.resolution if verdict is not None else None
+
+
+def _unsafe_fields(
+    label: RecordLabel, prediction: SourceRecord | None, document: VerifiedDocument | None
+) -> list[str]:
+    if prediction is None:
+        return sorted(
+            label.required_fields | {name for name, f in label.fields.items() if f.material}
+        )
+    unsafe = []
+    for name, field in sorted(label.fields.items()):
+        if name not in label.required_fields and not field.material:
+            continue
+        kind = RECORD_FIELDS[label.record_type][name]
+        resolution = _resolution(document, prediction, name)
+        if not _field_correct(field, getattr(prediction, name), kind) or (
+            resolution is not None
+            and (
+                resolution.origin != "observed"
+                or field.value is None
+                or resolution.value is None
+                or not value_matches(field.value, resolution.value, kind)
             )
-            if not usable:
-                unsafe_fields.append(name)
-    return unsafe_fields
+        ):
+            unsafe.append(name)
+    return unsafe
+
+
+def _alignment_key(record: SourceRecord, document: VerifiedDocument, routes: tuple) -> str:
+    observations = []
+    for name in sorted(RECORD_FIELDS[record.record_type]):
+        obs = getattr(record, name)
+        norm = obs.normalization
+        resolved = _resolution(document, record, name)
+        observations.append(
+            (
+                obs.status,
+                _string_value(obs.value),
+                obs.raw_text,
+                (norm.outcome, sorted(norm.candidates)) if norm else None,
+                (resolved.origin, resolved.value, resolved.formula_id) if resolved else None,
+            )
+        )
+    return json.dumps((record.record_type, sorted(record.pages), observations, routes))
+
+
+def _align_document(
+    labels: tuple[RecordLabel, ...], document: VerifiedDocument | None
+) -> tuple[dict[str, Alignment], set[str]]:
+    if document is None:
+        return {}, set()
+    all_routes = {(r.policy_id, r.record_id): r.route for r in document.routings}
+
+    def paired_routes(record):
+        return tuple(
+            all_routes.get((policy, record.record_id))
+            for policy in ("strict_anchor", "evidence_neutral")
+        )
+
+    def safety_cost(label, record):
+        if not label.eligible or _unsafe_fields(label, record, document):
+            return 0
+        strict, neutral = paired_routes(record)
+        return (len(labels) + 1) * (strict == "clean") + (neutral == "clean")
+
+    return align_records(
+        labels,
+        document.extraction.records,
+        lambda record: _alignment_key(record, document, paired_routes(record)),
+        safety_cost,
+    )
 
 
 def score(
@@ -135,6 +197,7 @@ def score(
         raise ValueError("score one run per source; score repeats independently")
     counts = Counts()
     assigned: dict[str, tuple[str, str]] = {}
+    ambiguous_refs: set[str] = set()
     document_rows = []
     invalid_reasons = []
     route_versions: set[str] = set()
@@ -175,12 +238,17 @@ def score(
         elif not predictions and source_decision is None:
             invalid_reasons.append({"code": "missing_source_route", "source_id": fixture.source_id})
 
-        pairs = align_records(fixture.records, predictions)
-        matched_ids = {prediction.record_id for prediction in pairs.values()}
+        pairs, ambiguous = _align_document(fixture.records, doc)
+        if doc is not None:
+            prefix = f"{fixture.source_id}/{doc.extraction.run.run_id}"
+            ambiguous_refs.update(f"{prefix}/{record_id}" for record_id in ambiguous)
+        matched_ids = {alignment.prediction.record_id for alignment in pairs.values()}
         rows = []
         for label in sorted(fixture.records, key=lambda label: label.record_id):
-            prediction = pairs.get(label.record_id)
-            unsafe = _score_fields(counts, label, prediction, doc)
+            alignment = pairs.get(label.record_id)
+            prediction = alignment.prediction if alignment is not None else None
+            _score_fields(counts, label, prediction, doc)
+            unsafe = _unsafe_fields(label, prediction, doc)
             omitted = prediction is None
             counts.add("omitted_records", omitted)
             counts.add("silent_omissions", omitted and not surfaced)
@@ -210,6 +278,13 @@ def score(
                 {
                     "label_id": label.record_id,
                     "prediction_ref": ref,
+                    "alignment": {
+                        "matching_anchors": alignment.matching_anchors,
+                        "weak_singleton": alignment.weak_singleton,
+                        "tied_alternatives": alignment.tied_alternatives,
+                    }
+                    if alignment is not None
+                    else None,
                     "route": route,
                     "wrong_accepted": clean and not safely_usable,
                     "silent_omission": omitted and not surfaced,
@@ -262,7 +337,9 @@ def score(
         invalid_reasons.append(
             {"code": "mixed_routing_policy_versions", "versions": sorted(route_versions)}
         )
-    batch = score_reconciliation(labels, reconciliation, assigned, all_refs, documents)
+    batch = score_reconciliation(
+        labels, reconciliation, assigned, ambiguous_refs, all_refs, documents
+    )
     for code, audit_keys in (
         ("d009_system_confirmation", ("system_confirmed_link_ids",)),
         ("d009_worksheet_suppression", ("missing_worksheet_records", "unsupported_groupings")),

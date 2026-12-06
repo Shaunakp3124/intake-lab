@@ -536,3 +536,79 @@ def _validate_field_change(record, name, field):
     payload = record.model_dump()
     payload["fields"][name] = field
     return type(record).model_validate(payload)
+
+
+def test_exchangeable_bank_alignment_is_conservative_under_record_id_swap(eligible_bank):
+    labels, bank = eligible_bank
+    fixture = labels.fixtures[0]
+    first, *_, last = bank.extraction.records
+    usd, *_, eur = fixture.records
+    eur = eur.model_copy(
+        update={"fields": {**usd.fields, "currency": FieldLabel(status="read", value="EUR")}}
+    )
+    labels = labels.model_copy(
+        update={"fixtures": (fixture.model_copy(update={"records": (usd, eur)}),)}
+    )
+    other = first.model_copy(
+        update={
+            "currency": s.CurrencyObservation(status="read", value="EUR"),
+        }
+    )
+    for usd_id, eur_id in ((first.record_id, last.record_id), (last.record_id, first.record_id)):
+        doc = replace_records(
+            bank,
+            [
+                first.model_copy(update={"record_id": usd_id}),
+                other.model_copy(update={"record_id": eur_id}),
+            ],
+        )
+        doc = doc.model_copy(
+            update={
+                "routings": [
+                    route.model_copy(update={"route": "review"})
+                    if route.record_id == eur_id
+                    else route
+                    for route in doc.routings
+                ]
+            }
+        )
+        report = score(labels, [doc], routing_policy_id="evidence_neutral")
+        metric(report, "wrong_accepted", 1, 1)
+        metric(report, "safe_automation_coverage", 0, 2)
+        for row in report["documents"][0]["records"]:
+            assert row["alignment"] == {
+                "matching_anchors": 3,
+                "weak_singleton": False,
+                "tied_alternatives": True,
+            }
+
+
+def test_alignment_reports_weak_singleton(labels, documents):
+    receipt = documents[0]
+    prediction = receipt.extraction.records[0].model_copy(
+        update={
+            "merchant": s.TextObservation(status="read", value="Synthetic Other Merchant"),
+            "document_date": s.DateObservation(status="absent", value=None),
+        }
+    )
+    report = score(labels, [replace_records(receipt, [prediction]), *documents[1:]])
+    row = next(doc for doc in report["documents"] if doc["fixture_id"] == "receipt")["records"][0]
+    assert row["alignment"] == {
+        "matching_anchors": 0,
+        "weak_singleton": True,
+        "tied_alternatives": False,
+    }
+
+
+def test_proposals_touching_exchangeable_predictions_get_no_truth_credit(labels, documents):
+    bank = documents[2]
+    first, second, third = bank.extraction.records
+    duplicate = first.model_copy(update={"record_id": third.record_id})
+    bank = replace_records(bank, [first, second, duplicate])
+    result = score(
+        labels, [*documents[:2], bank, documents[3]], examples.reconciliation_proposed()
+    )["reconciliation"]
+    assert result["indeterminate_proposed_link_ids"] == ["lk-1"]
+    assert result["correct_proposed_links"]["numerator"] == 1
+    assert result["false_proposed_links"]["numerator"] == 0
+    assert result["proposal_recall"]["numerator"] == 1

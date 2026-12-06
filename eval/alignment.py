@@ -1,6 +1,8 @@
 """One-to-one record alignment using only fixture-local source observations."""
 
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from intake_engine.schema import SourceRecord
 
@@ -32,15 +34,30 @@ def agrees(label: RecordLabel, prediction: SourceRecord, name: str) -> bool:
     )
 
 
-def _weights(labels: list[RecordLabel], predictions: list[SourceRecord]) -> list[list[int]]:
+@dataclass(frozen=True)
+class Pair:
+    weight: int
+    matching_anchors: int
+    weak_singleton: bool
+
+
+@dataclass(frozen=True)
+class Alignment:
+    prediction: SourceRecord
+    matching_anchors: int
+    weak_singleton: bool
+    tied_alternatives: bool
+
+
+def _pairs(labels: list[RecordLabel], predictions: list[SourceRecord]) -> list[list[Pair]]:
     labelled_types = Counter(record.record_type for record in labels)
     predicted_types = Counter(record.record_type for record in predictions)
-    weights = []
+    rows = []
     for label in labels:
         row = []
         for prediction in predictions:
             if label.record_type != prediction.record_type:
-                row.append(0)
+                row.append(Pair(0, 0, False))
                 continue
             same_page = bool(set(label.pages).intersection(prediction.pages))
             conflicting_pages = bool(label.pages and prediction.pages and not same_page)
@@ -51,15 +68,15 @@ def _weights(labels: list[RecordLabel], predictions: list[SourceRecord]) -> list
                 name for name in ANCHORS[label.record_type] if agrees(label, prediction, name)
             }
             identity = {"description", "reference", "merchant", "document_ref"}
-            if matches & identity or len(matches) >= 2 or (unique_type and not conflicting_pages):
-                row.append(1 + 2 * len(matches) + same_page)
-            else:
-                row.append(0)
-        weights.append(row)
-    return weights
+            strong = bool(matches & identity) or len(matches) >= 2
+            weak = not strong and unique_type and not conflicting_pages
+            weight = 1 + 2 * len(matches) + same_page if strong or weak else 0
+            row.append(Pair(weight, len(matches), weak))
+        rows.append(row)
+    return rows
 
 
-def _min_cost_columns(costs: list[list[int]]) -> list[int]:
+def _min_cost_columns(costs: list[list[int]]) -> tuple[list[int], list[int], list[int]]:
     """Rectangular Hungarian assignment, scanning tied rows/columns in sorted order."""
     rows, cols = len(costs), len(costs[0])
     row_potential, col_potential = [0] * (rows + 1), [0] * (cols + 1)
@@ -102,22 +119,84 @@ def _min_cost_columns(costs: list[list[int]]) -> list[int]:
     for col in range(1, cols + 1):
         if owner[col]:
             assignment[owner[col] - 1] = col - 1
-    return assignment
+    return assignment, row_potential[1:], col_potential[1:]
+
+
+def _optimal_columns(costs: list[list[int]]) -> list[set[int]]:
+    """Find all columns each row can occupy in a primary-optimal assignment."""
+    assignment, row_duals, col_duals = _min_cost_columns(costs)
+    predecessors = [set() for _ in col_duals]
+    tight = []
+    for chosen, row, row_dual in zip(assignment, costs, row_duals, strict=True):
+        columns = {col for col, cost in enumerate(row) if cost == row_dual + col_duals[col]}
+        tight.append(columns)
+        for col in columns:
+            predecessors[col].add(chosen)
+
+    # Conceptually pad to a square problem with zero-cost rows. Each virtual row
+    # owns a free column and can move to any column with zero dual cost. An
+    # alternative tight edge is feasible exactly when it closes a cycle.
+    free = set(range(len(col_duals))) - set(assignment)
+    for col, potential in enumerate(col_duals):
+        if potential == 0:
+            predecessors[col].update(free)
+
+    alternatives = []
+    for chosen, columns in zip(assignment, tight, strict=True):
+        reachable = {chosen}
+        pending = [chosen]
+        while pending:
+            new = predecessors[pending.pop()] - reachable
+            reachable.update(new)
+            pending.extend(new)
+        alternatives.append(columns & reachable)
+    return alternatives
 
 
 def align_records(
-    labels: tuple[RecordLabel, ...], predictions: list[SourceRecord]
-) -> dict[str, SourceRecord]:
+    labels: tuple[RecordLabel, ...],
+    predictions: list[SourceRecord],
+    order_key: Callable[[SourceRecord], str],
+    safety_cost: Callable[[RecordLabel, SourceRecord], int],
+) -> tuple[dict[str, Alignment], set[str]]:
     if not labels or not predictions:
-        return {}
+        return {}, set()
     ordered_labels = sorted(labels, key=lambda record: record.record_id)
-    ordered_predictions = sorted(predictions, key=lambda record: record.record_id)
-    weights = _weights(ordered_labels, ordered_predictions)
-    # One additional valid pair outweighs any change to the sum of anchor weights.
-    pair_bonus = len(labels) * max(max(row) for row in weights) + 1
-    costs = [[-(pair_bonus + w) if w else 1 for w in row] + [0] * len(labels) for row in weights]
-    return {
-        ordered_labels[row].record_id: ordered_predictions[col]
-        for row, col in enumerate(_min_cost_columns(costs))
-        if col < len(predictions) and weights[row][col]
+    ordered_predictions = sorted(predictions, key=lambda r: (order_key(r), r.record_id))
+    pairs = _pairs(ordered_labels, ordered_predictions)
+    # One valid pair outweighs any change to the sum of anchor weights.
+    pair_bonus = len(labels) * max(pair.weight for row in pairs for pair in row) + 1
+    costs = [
+        [-(pair_bonus + pair.weight) if pair.weight else 1 for pair in row] + [0] * len(labels)
+        for row in pairs
+    ]
+    optimal = _optimal_columns(costs)
+    prediction_count = len(predictions)
+    ambiguous_predictions = set()
+    tied = []
+    # The safety cost encodes two policy counts with a strict-first priority.
+    # Multiplying the primary cost by this bound keeps both ahead of safety.
+    safety_bound = len(labels) * (len(labels) + 2) + 1
+    for row, choices in enumerate(optimal):
+        real = {col for col in choices if col < prediction_count}
+        is_tied = len(real) + bool(choices - real) > 1
+        tied.append(is_tied)
+        if is_tied:
+            ambiguous_predictions.update(ordered_predictions[col].record_id for col in real)
+        costs[row] = [cost * safety_bound for cost in costs[row]]
+        if is_tied:
+            for col in real:
+                costs[row][col] += safety_cost(ordered_labels[row], ordered_predictions[col])
+
+    assignment, _, _ = _min_cost_columns(costs)
+    aligned = {
+        ordered_labels[row].record_id: Alignment(
+            ordered_predictions[col],
+            pairs[row][col].matching_anchors,
+            pairs[row][col].weak_singleton,
+            tied[row],
+        )
+        for row, col in enumerate(assignment)
+        if col < prediction_count and pairs[row][col].weight
     }
+    return aligned, ambiguous_predictions

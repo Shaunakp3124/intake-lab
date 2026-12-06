@@ -158,6 +158,7 @@ def score_reconciliation(
     labels: LabelSet,
     result: ReconciliationResult | None,
     assigned: dict[str, tuple[str, str]],
+    ambiguous_refs: set[str],
     expected_refs: set[str],
     documents: list[VerifiedDocument],
 ) -> dict:
@@ -174,8 +175,12 @@ def score_reconciliation(
     truth = {link.key for link in labels.expected_links}
     credited = set()
     false_ids = []
+    indeterminate_ids = []
     for link in sorted(result.links, key=lambda link: link.link_id):
         if link.status != "proposed":
+            continue
+        if link.pair & ambiguous_refs:
+            indeterminate_ids.append(link.link_id)
             continue
         a, b = assigned.get(link.a.key), assigned.get(link.b.key)
         if a is not None and b is not None:
@@ -192,6 +197,8 @@ def score_reconciliation(
         "correct_proposed_links": ratio(len(credited), proposals),
         "false_proposed_links": ratio(len(false_ids), proposals),
         "false_proposed_link_ids": false_ids,
+        "indeterminate_proposed_links": ratio(len(indeterminate_ids), proposals),
+        "indeterminate_proposed_link_ids": indeterminate_ids,
         "proposal_recall": ratio(len(credited), len(truth)),
         "missed_proposed_links": ratio(len(missing), len(truth)),
         "missed_proposed_link_keys": [[kind, list(a), list(b)] for kind, a, b in missing],

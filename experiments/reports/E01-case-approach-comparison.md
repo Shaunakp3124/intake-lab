@@ -35,6 +35,7 @@ One prompt, one schema and one model per comparison. Only the inputs differ.
 | GPT-6.1 Terra, runs 2 and 3 | 0.2.0 | — | — | — | — | — | 37, 38 |
 | GPT-6.1 Terra | 0.3.0 | — | — | — | — | — | 37 |
 | GPT-6.2 Sol, runs 1 and 2 | 0.3.0 | — | — | — | — | — | 40, 40 |
+| GPT-6.2 Sol | 0.4.0 | — | — | — | — | — | 39 |
 
 Mistral Small, arm A: five of ten records omitted because the image-only bank statement call timed out at 120 seconds. No other run omitted or added a record. No run reported a source failure that was not one.
 
@@ -44,7 +45,7 @@ Mistral Small, arm A: five of ten records omitted because the image-only bank st
 |---|---|---|---|---|
 | GPT-6 Luna (0.2.0), three runs | 96, 97, 98 | 56, 56, 56 | $0.0065 to $0.0067 | 8 to 9 s / 12 to 21 s |
 | GPT-6.1 Terra (0.2.0), three runs | 101, 100, 101 | 57, 57, 57 | $0.055 to $0.080 | 18 to 21 s / 26 to 31 s |
-| GPT-6.2 Sol (0.3.0), two runs | 105, 103 | 60, 59 | $0.092 to $0.116 | 17 to 18 s / 20 to 21 s |
+| GPT-6.2 Sol (0.3.0 twice, 0.4.0 once) | 105, 103, 102 | 60, 59, 58 | $0.092 to $0.130 | 17 to 18 s / 20 to 25 s |
 
 ## What the failures were
 
@@ -56,7 +57,7 @@ Read from every mismatch, not from the totals.
 | Bank table read from native text alone: the single date column given the wrong role; one row lost in one run | N, and the first form of R | Yes |
 | A blurred subtotal misread as legible, three of three repeats; once with a line item misread to match, so the line-sum check passed | Luna, image arms | Yes |
 | A blurred date read three different ways in three repeats, twice as legible | Luna | Yes |
-| The same blurred date reported unreadable although a person can read it | Terra | No wrong value; an avoidable review |
+| The same blurred date reported unreadable although a person can read it | Terra in every run; Sol in one run of three (and read correctly in the other two) | No wrong value; an avoidable review |
 | A total that is not legible reported as read (computed) | Mistral Small, arms A, C, N | Yes |
 | Currency given where none is printed; ambiguous numeric dates resolved to one reading | Mistral Small | Yes |
 | A deposit printed with a leading plus sign and a thousands comma returned in printed form; the mapper marked normalization failed | Terra, once | Fixed in the mapper, with a regression test |
@@ -81,7 +82,37 @@ With prompt 0.3.0 the model copied the statement's currency onto each bank line;
 
 ## Routing and reconciliation
 
-Filled in after the verifier and reconciler correction round; see the end of this file.
+Verifier rules 0.2.0 and reconciliation policy 0.2.0, after one correction round each (plus two coordinator fixes with regression tests: an unprinted currency no longer hides a candidate link; an invoice stated only as an amount due can be matched). Re-scored from the stored extractions with no new model calls.
+
+**Case batch, GPT-6.2 Sol, routed arm, three runs. Ten records.**
+
+| | No declared currency | Reviewer declares the batch currency |
+|---|---|---|
+| Routed clean | 0, 0, 1 | 6, 6, 7 |
+| Routed review | 1, 1, 0 | 1, 1, 0 |
+| Routed exception | 9, 9, 9 | 3, 3, 3 |
+| Checks passed / unverifiable / not applicable | 27–28 / 7–9 / 15–16 | 37–38 / 2–4 / 15–16 |
+| Checks failed | 0 | 0 |
+
+No document in the batch prints a currency on the bank lines or the receipts, so without a declaration almost every record is an exception for that reason alone. With the declaration, the five bank lines and the emailed receipt route clean. The three records that remain exceptions are the three receipts whose numeric date has two readings or cannot be read; one of them also has an unreadable total, which the verifier derives from the subtotal and the printed tax under the stated assumption that no other adjustment is printed, labels as derived, and does not route clean. Strict and evidence-neutral routing gave the same routes on this batch.
+
+The one eligible label is the invoice. In two runs it routed to review because the total check could not run (the model reported an amount due and no total, as the label does). In one run the model reported the same printed amount as both total and amount due, the check passed, and the invoice routed clean; the scorer counts that as one wrongly accepted record because the label holds that no total is printed. The amount is correct. This is the open label question on the invoice's amount role.
+
+**Reconciliation on the case batch (all three runs):**
+
+| Expected by the independent reviewer | Result |
+|---|---|
+| Three relationships to surface as candidates with warnings | All three proposed, each with its warnings: document date ambiguous (gap shown for each reading); bank date before the document date; gap beyond the normal window; attribution unresolved; currency not printed |
+| No link confirmed by the system | None |
+| Every record keeps its own row | 10 entries for 10 records |
+| Cash receipt and the receipt with the unreadable total stand alone | No link proposed for either |
+| Deposit and bank fee stand alone | No link proposed |
+| Possible double counting visible | Flag on both rows of every proposed link |
+| Unreadable total derivable from subtotal and tax | Derived, labelled derived, routed to exception with the other open fields |
+
+Before the correction round the reconciler proposed no link on this batch.
+
+**Synthetic set, GPT-6.2 Sol, routed arm, 19 records (17 eligible):** 15 routed clean, none wrongly accepted, none sent to review unnecessarily; two links proposed, the two the labels expect, and none for the same-amount decoy.
 
 ## Decisions taken from this
 

@@ -89,3 +89,40 @@ Source: **R9** = Gemini (`gemini-4-hydrogen`), which built each case with the Py
 
 - **L006.** The first Codex run of G0-04 died with a provider `400 Bad Request` before writing any file. A retry with the same brief started normally. Briefs now tell implementers to commit each deliverable as it is finished.
 - **L007.** Asking the reviewer to construct payloads and report what actually validated produced findings that were quick to confirm and turn into tests. All of R9's "passes but should not" snippets are now rejected by tests in `tests/test_contract.py`.
+
+## 2026-12-05 — Evaluator delivery (G0-04) and its independent review (G0-06a)
+
+**Delivery.** Codex (`gpt-6.2-sol`) wrote `eval/protocol.md`, a label schema, a deterministic scorer and 16 tests, all inside `eval/` and `tests/eval/`. Merged at `24b2a29`. Two of its tests built worksheets that contract rc1 rejects; the coordinator adapted them.
+
+**Contract gaps the evaluator reported, and what happened to each (rc2, `9ad07cf`).**
+
+| Gap | Disposition |
+|---|---|
+| Evidence IDs could collide across bundles of one source | Adopted. IDs must have the form `<run_id>:<local id>` |
+| A partial result cannot say rows may be missing | Adopted. `ExtractionResult.records_complete` |
+| Currency assumptions were free text | Adopted. `VerifiedDocument.assumptions`, typed |
+| A confirmed link carried no proof of a human decision | Adopted. `ReviewState` rejects a confirmed link without a confirming `LinkDecisionEvent` |
+| No occurrence locator to tell same-value rows apart | Deferred until alignment ties are observed on real runs |
+| Derivation inputs are not pinned to revisions | Not adopted. A correction recomputes the whole verified document |
+| Per-attempt billing and timing telemetry | Belongs to the experiment harness run log (G1), not the contract |
+| One routing decision per record per policy | An evaluation-manifest check; the scorer reports missing routes |
+
+**Review.** Gemini (`gemini-4-hydrogen`) scored adversarial predictions against the merged scorer and reported "not safe to freeze as-is". What it ran and saw:
+
+| ID | Finding | Handling |
+|---|---|---|
+| E-01 | Label schema had drifted from the contract: rejected `split`, accepted `unknown`, allowed `payer` on invoices | Sent to evaluator (G0-06b item 1) |
+| E-02 | The protocol did not say which evidence the verifier gets per arm (L005) | Proposed default written into the brief: arm-matched verification. Owner decision |
+| E-03 | "Clean" under each routing policy was undefined for record types with no arithmetic check | Sent to evaluator (item 8) |
+| E-04 | A system-emitted confirmed link earned credit; a three-record confirmed group passed; a human-added record was reported as unexpected | Sent to evaluator (item 3) |
+| E-05 | Labels treated absent optional fields inconsistently; the currency rule made every bank line ineligible | Sent to evaluator (items 2, 9) |
+| E-06 | Gaming: a source returning no records, no errors and a document-level `exception` route turned three missed records into zero silent omissions. Ten invented duplicates routed to review cost nothing but the extra-record count | Sent to evaluator (item 4) |
+| E-07 | Swapping the IDs of two predicted bank lines with identical anchors flipped wrong-accepted from 0/1 to 1/1 | Sent to evaluator (item 5) |
+| E-08 | Holdout custody put template authoring on the owner; split table lacked quotas; spend controls lacked a hard key limit and a pilot | Sent to evaluator (items 12–14) |
+| E-09 | Margins were ambiguous at development size; the list of unavailable metrics was incomplete; several passages were too compressed for the owner to act on | Sent to evaluator (items 6, 10, 15) |
+
+**L008. The reviewer's reading of D016.** Under D009 a compliant system never merges rows automatically, so "zero false automatic reconciliations" read as "zero false merges" is satisfied trivially. The decisions a reviewer can actually be misled by are false links emitted with status `proposed`. Proposed default: target zero false `proposed` links on the acceptance suite, with `ambiguous` as the safe abstention and recall reported beside it. Owner decision.
+
+**L009. Reviewing by attack works on evaluation code too.** The scorer passed its own 16 tests and still had four ways to produce a flattering number. Each was found by constructing the gaming prediction, not by reading the code.
+
+**L010. Parallel work against a moving contract was cheap this time.** The evaluator built against the first draft while the contract changed twice. The merge needed two test edits. That held because the scorer imports only `intake_engine.schema` and the examples; it would not hold for an adapter.

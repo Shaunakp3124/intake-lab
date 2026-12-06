@@ -1,0 +1,2662 @@
+{
+  "schema_version": "0.1.0",
+  "dataset_version": "smoke-v1",
+  "fixtures": [
+    {
+      "fixture_id": "receipt-itemized",
+      "source_id": "src-receipt-itemized",
+      "content_sha256": "3a69984faa75d5c5538b3313bf1c3b000c71df82982a60291e95faad1aa247c3",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "receipt-itemized",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-itemized",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "receipt",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Mossquill Paper Goods",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": "2026-07-21",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "ST-1138",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "read",
+              "value": "95.71",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "read",
+              "value": "102.41",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "tendered": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "change": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payer": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": null,
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": {
+            "item-1": {
+              "description": {
+                "status": "read",
+                "value": "Ink refill",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "3",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "17.43",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "52.29",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            },
+            "item-2": {
+              "description": {
+                "status": "read",
+                "value": "Pocket sketchbook",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "2",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "14.17",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "28.34",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            },
+            "item-3": {
+              "description": {
+                "status": "read",
+                "value": "Paper tabs",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "1",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "15.08",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "15.08",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            }
+          },
+          "adjustments": {
+            "tax": {
+              "label": {
+                "status": "read",
+                "value": "Sales tax",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "6.70",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            }
+          }
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "receipt-tip",
+      "source_id": "src-receipt-tip",
+      "content_sha256": "18cbae18cfa264186601757b91bc5bed1a42402cc4d3d4388bf30af6cfe7eb35",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "receipt-tip",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-tip",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "receipt",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Coppicespun Bistro",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": "2026-09-15",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "POS-9015",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "read",
+              "value": "30.68",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "read",
+              "value": "36.20",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "read",
+              "value": "card",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "read",
+              "value": "5324",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "tendered": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "change": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payer": {
+              "status": "read",
+              "value": "Thimblefern Studio",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": null,
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": {},
+          "adjustments": {
+            "tip": {
+              "label": {
+                "status": "read",
+                "value": "Tip",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "5.52",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            }
+          }
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "receipt-cash",
+      "source_id": "src-receipt-cash",
+      "content_sha256": "b16763feab61b4028f5f135bcc72c126807ebf5cf5ee38cf5e02def59d9baed7",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "receipt-cash",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-cash",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "receipt",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Wrenflax Bread Shop",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": "2026-08-01",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "CS-7310",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "read",
+              "value": "9.99",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "read",
+              "value": "cash",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "tendered": {
+              "status": "read",
+              "value": "25.00",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "change": {
+              "status": "read",
+              "value": "15.01",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payer": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": null,
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": {},
+          "adjustments": {}
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "receipt-photo",
+      "source_id": "src-receipt-photo",
+      "content_sha256": "1b47f48ed83edb50c15bc4aae7c4897a3b96caf94ee59c5f9cca5a1440adf573",
+      "origin": "synthetic",
+      "transformation": [
+        "rasterized at 3 px/pt",
+        "opaque padded value mask before resampling",
+        "greyscale, 24 px backdrop border and 4.5 degree bicubic rotation",
+        "Gaussian blur 0.9 px and seeded luminance noise +/-5",
+        "flattened to metadata-free PNG"
+      ],
+      "parent_fixture_id": null,
+      "document_group": "receipt-photo",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-photo",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "receipt",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Marshspindle Tea Stall",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": "2026-03-24",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "TE-3023",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "unreadable",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "tendered": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "change": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payer": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": null,
+          "eligible": false,
+          "ineligibility_reason": "The total is masked and there are no visible operands for its derivation.",
+          "line_items": {},
+          "adjustments": {}
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "invoice-discount",
+      "source_id": "src-invoice-discount",
+      "content_sha256": "d061f6266bbd9c1c2a7732f2d554953edbddcbdd3a02e1bfa633a98c5b01bc93",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "invoice-discount",
+      "template_family": "service-invoice-v1",
+      "vendor_group": "invoice-discount",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "invoice",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Loomvetch Printworks",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": "2026-09-06",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "IV-5524",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "read",
+              "value": "286.23",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "read",
+              "value": "243.30",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "read",
+              "value": "243.30",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "read",
+              "value": "transfer",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "due_date": {
+              "status": "read",
+              "value": "2026-10-06",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "terms": {
+              "status": "read",
+              "value": "Net 30",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_due": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "bill_to": {
+              "status": "read",
+              "value": "Thimblefern Studio",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": "total",
+          "currency_assumption": null,
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": {
+            "item-1": {
+              "description": {
+                "status": "read",
+                "value": "Gallery panel layout",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "1",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "16.67",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "16.67",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            },
+            "item-2": {
+              "description": {
+                "status": "read",
+                "value": "Proof set",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "2",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "57.74",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "115.48",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            },
+            "item-3": {
+              "description": {
+                "status": "read",
+                "value": "Mounting strips",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "3",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "51.36",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "154.08",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            }
+          },
+          "adjustments": {
+            "discount": {
+              "label": {
+                "status": "read",
+                "value": "Volume discount",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "42.93",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            }
+          }
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "invoice-partial",
+      "source_id": "src-invoice-partial",
+      "content_sha256": "dfe7c1336d23773d83895854af3147f6dd433e305f7f60ea085bbc391e204266",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "invoice-partial",
+      "template_family": "service-invoice-v1",
+      "vendor_group": "invoice-partial",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "invoice",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Wickspindle Displays",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": "10/04/2026",
+              "ambiguity_candidates": [
+                "2026-04-10",
+                "2026-10-04"
+              ],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "IV-9884",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "read",
+              "value": "145.96",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "read",
+              "value": "145.96",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "read",
+              "value": "22.94",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "partially_paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "due_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "terms": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_due": {
+              "status": "read",
+              "value": "123.02",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "bill_to": {
+              "status": "read",
+              "value": "Thornwick Workshop",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": "amount_due",
+          "currency_assumption": null,
+          "eligible": false,
+          "ineligibility_reason": "The invoice date has two readings and the partial payment requires review.",
+          "line_items": {
+            "item-1": {
+              "description": {
+                "status": "read",
+                "value": "Display stand rental",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "2",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "38.58",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "77.16",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            },
+            "item-2": {
+              "description": {
+                "status": "read",
+                "value": "Fabric backdrop hire",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "quantity": {
+                "status": "read",
+                "value": "2",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "unit_price": {
+                "status": "read",
+                "value": "34.40",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              },
+              "amount": {
+                "status": "read",
+                "value": "68.80",
+                "allow_null": false,
+                "material": true,
+                "raw_text": null,
+                "ambiguity_candidates": [],
+                "derived": null
+              }
+            }
+          },
+          "adjustments": {}
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "bank-statement",
+      "source_id": "src-bank-statement",
+      "content_sha256": "1ffccdbfef1c98f941e6aeb00c8457f14d5c3eb2ab4587c912cf924875a3113b",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "bank-statement",
+      "template_family": "bank-excerpt-v1",
+      "vendor_group": "bank-statement",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "other-02",
+          "record_type": "bank_line",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-02",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Bramblefern Studio supplies",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-10.91",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1872.99",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-02",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "other-04",
+          "record_type": "bank_line",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-08",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Incoming payment from Dapplefen Guild",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "7.18",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1880.17",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-04",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "other-03",
+          "record_type": "bank_line",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-09",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Monthly account maintenance",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-107.30",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1772.87",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-03",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "other-05",
+          "record_type": "bank_line",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-10",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Caldermoss Workshop supplies",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-19.69",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1753.18",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-05",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "invoice-payment",
+          "record_type": "bank_line",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-11",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Loomvetch Printworks",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-243.30",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1509.88",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "IV-5524",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "other-07",
+          "record_type": "bank_line",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-12",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Incoming payment from Inklefen Guild",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "30.81",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1540.69",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-07",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "other-01",
+          "record_type": "bank_line",
+          "pages": [
+            2
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-14",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Incoming payment from Umberquill Cooperative",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "34.31",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1575.00",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-01",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "receipt-payment",
+          "record_type": "bank_line",
+          "pages": [
+            2
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-16",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Coppicespun Bistro",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-36.20",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1538.80",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "POS-9015",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "read",
+              "value": "5324",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "same-amount-decoy",
+          "record_type": "bank_line",
+          "pages": [
+            2
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-16",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Briarvetch Locker rental",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-36.20",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1502.60",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "LK-9469",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "read",
+              "value": "5324",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "other-06",
+          "record_type": "bank_line",
+          "pages": [
+            2
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-21",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Nightjarfold Studio postage",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-133.71",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1368.89",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-06",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        },
+        {
+          "record_id": "other-08",
+          "record_type": "bank_line",
+          "pages": [
+            2
+          ],
+          "fields": {
+            "currency": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "posting_date": {
+              "status": "read",
+              "value": "2026-09-25",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "transaction_date": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "description": {
+              "status": "read",
+              "value": "Morrowquartz Guild supplies",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount": {
+              "status": "read",
+              "value": "-24.68",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "balance_after": {
+              "status": "read",
+              "value": "1344.21",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "reference": {
+              "status": "read",
+              "value": "BK-08",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": {
+            "value": "USD",
+            "authority": "document_context",
+            "policy_id": "statement-header-currency"
+          },
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": null,
+          "adjustments": null
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "email-receipt",
+      "source_id": "src-email-receipt",
+      "content_sha256": "91fa629a8d43de5db3961f2341375ac73fafd08de793102a49bb3d93262368d1",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "email-receipt",
+      "template_family": "forwarded-receipt-v1",
+      "vendor_group": "email-receipt",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "receipt",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Tansyglass Market",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": "2026-05-15",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "WEB-3880",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "read",
+              "value": "42.72",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "tendered": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "change": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payer": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": null,
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": {},
+          "adjustments": {}
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "email-receipt-rendered",
+      "source_id": "src-email-receipt-rendered",
+      "content_sha256": "83ae280e898e34914e61778f77d26584f888ba0f7c153559776d1c133e3f39b0",
+      "origin": "synthetic",
+      "transformation": [
+        "one-page rendering of visible email headers and full body"
+      ],
+      "parent_fixture_id": "email-receipt",
+      "document_group": "email-receipt",
+      "template_family": "forwarded-receipt-v1",
+      "vendor_group": "email-receipt",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [
+        {
+          "record_id": "sale",
+          "record_type": "receipt",
+          "pages": [
+            1
+          ],
+          "fields": {
+            "currency": {
+              "status": "read",
+              "value": "USD",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "merchant": {
+              "status": "read",
+              "value": "Tansyglass Market",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_date": {
+              "status": "read",
+              "value": "2026-05-15",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "document_ref": {
+              "status": "read",
+              "value": "WEB-3880",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "subtotal": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "total": {
+              "status": "read",
+              "value": "42.72",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "amount_paid": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_state": {
+              "status": "read",
+              "value": "paid",
+              "allow_null": false,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payment_method": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "card_last4": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "tendered": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "change": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            },
+            "payer": {
+              "status": "absent",
+              "value": null,
+              "allow_null": true,
+              "material": true,
+              "raw_text": null,
+              "ambiguity_candidates": [],
+              "derived": null
+            }
+          },
+          "invoice_amount_role": null,
+          "currency_assumption": null,
+          "eligible": true,
+          "ineligibility_reason": null,
+          "line_items": {},
+          "adjustments": {}
+        }
+      ],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "marketing-letter",
+      "source_id": "src-marketing-letter",
+      "content_sha256": "f862b107f60cafd5f846fb77a99133191a25fe76637bab23a5c29ed69b7b6306",
+      "origin": "synthetic",
+      "transformation": [],
+      "parent_fixture_id": null,
+      "document_group": "marketing-letter",
+      "template_family": "garden-letter-v1",
+      "vendor_group": "marketing-letter",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [],
+      "expected_source_failure": false
+    },
+    {
+      "fixture_id": "corrupt-source",
+      "source_id": "src-corrupt-source",
+      "content_sha256": "f125c3f4685ec03aa79d05f0d51ad3c024a51b2b115cb02b97604248fd5dc4ff",
+      "origin": "synthetic",
+      "transformation": [
+        "truncated before the catalog object closes"
+      ],
+      "parent_fixture_id": null,
+      "document_group": "corrupt-source",
+      "template_family": "truncated-pdf-v1",
+      "vendor_group": "corrupt-source",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "records": [],
+      "expected_source_failure": true
+    }
+  ],
+  "expected_links": [
+    {
+      "a": {
+        "fixture_id": "invoice-discount",
+        "record_id": "sale"
+      },
+      "b": {
+        "fixture_id": "bank-statement",
+        "record_id": "invoice-payment"
+      },
+      "relation": "payment_of"
+    },
+    {
+      "a": {
+        "fixture_id": "receipt-tip",
+        "record_id": "sale"
+      },
+      "b": {
+        "fixture_id": "bank-statement",
+        "record_id": "receipt-payment"
+      },
+      "relation": "payment_of"
+    }
+  ]
+}

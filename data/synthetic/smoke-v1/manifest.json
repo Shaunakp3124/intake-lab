@@ -1,0 +1,296 @@
+{
+  "dataset_version": "smoke-v1",
+  "label_version": "0.1.0",
+  "seed": 20261205,
+  "seed_rule": "smoke-v1: first 64 bits of SHA-256 of smoke-v1:<seed>:<document_group>",
+  "fonts": [
+    "Helvetica",
+    "Helvetica-Bold"
+  ],
+  "renderers": {
+    "reportlab": "4.5.1",
+    "pillow": "12.3.0",
+    "pypdfium2": "5.15.2"
+  },
+  "fixtures": [
+    {
+      "fixture_id": "receipt-itemized",
+      "source_id": "src-receipt-itemized",
+      "content_sha256": "3a69984faa75d5c5538b3313bf1c3b000c71df82982a60291e95faad1aa247c3",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "receipt-itemized",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-itemized",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "receipt-itemized.pdf",
+      "media_type": "application/pdf",
+      "seed": 16994600097838616976,
+      "template": "till-receipt-v1",
+      "stratum_tags": [
+        "clean-receipt",
+        "itemized",
+        "tax"
+      ]
+    },
+    {
+      "fixture_id": "receipt-tip",
+      "source_id": "src-receipt-tip",
+      "content_sha256": "18cbae18cfa264186601757b91bc5bed1a42402cc4d3d4388bf30af6cfe7eb35",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "receipt-tip",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-tip",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "receipt-tip.pdf",
+      "media_type": "application/pdf",
+      "seed": 4564245152024359863,
+      "template": "till-receipt-v1",
+      "stratum_tags": [
+        "clean-receipt",
+        "tip",
+        "card-last4",
+        "link-target"
+      ]
+    },
+    {
+      "fixture_id": "receipt-cash",
+      "source_id": "src-receipt-cash",
+      "content_sha256": "b16763feab61b4028f5f135bcc72c126807ebf5cf5ee38cf5e02def59d9baed7",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "receipt-cash",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-cash",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "receipt-cash.pdf",
+      "media_type": "application/pdf",
+      "seed": 16158215375035268994,
+      "template": "till-receipt-v1",
+      "stratum_tags": [
+        "clean-receipt",
+        "cash-change"
+      ]
+    },
+    {
+      "fixture_id": "receipt-photo",
+      "source_id": "src-receipt-photo",
+      "content_sha256": "1b47f48ed83edb50c15bc4aae7c4897a3b96caf94ee59c5f9cca5a1440adf573",
+      "origin": "synthetic",
+      "transformation": [
+        "rasterized at 3 px/pt",
+        "opaque padded value mask before resampling",
+        "greyscale, 24 px backdrop border and 4.5 degree bicubic rotation",
+        "Gaussian blur 0.9 px and seeded luminance noise +/-5",
+        "flattened to metadata-free PNG"
+      ],
+      "document_group": "receipt-photo",
+      "template_family": "till-receipt-v1",
+      "vendor_group": "receipt-photo",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "receipt-photo.png",
+      "media_type": "image/png",
+      "seed": 441727915458886390,
+      "template": "till-receipt-v1",
+      "stratum_tags": [
+        "degraded-receipt-photo",
+        "unreadable-total"
+      ],
+      "audit": {
+        "masked_field": "total",
+        "visible_role": "TOTAL",
+        "mask_region_unrotated_pdf_points": [
+          145,
+          177,
+          236,
+          201
+        ],
+        "coordinate_order": "left, bottom, right, top"
+      }
+    },
+    {
+      "fixture_id": "invoice-discount",
+      "source_id": "src-invoice-discount",
+      "content_sha256": "d061f6266bbd9c1c2a7732f2d554953edbddcbdd3a02e1bfa633a98c5b01bc93",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "invoice-discount",
+      "template_family": "service-invoice-v1",
+      "vendor_group": "invoice-discount",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "invoice-discount.pdf",
+      "media_type": "application/pdf",
+      "seed": 10155009736859883652,
+      "template": "service-invoice-v1",
+      "stratum_tags": [
+        "invoice",
+        "discount",
+        "terms",
+        "link-target"
+      ]
+    },
+    {
+      "fixture_id": "invoice-partial",
+      "source_id": "src-invoice-partial",
+      "content_sha256": "dfe7c1336d23773d83895854af3147f6dd433e305f7f60ea085bbc391e204266",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "invoice-partial",
+      "template_family": "service-invoice-v1",
+      "vendor_group": "invoice-partial",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "invoice-partial.pdf",
+      "media_type": "application/pdf",
+      "seed": 1664483066811054954,
+      "template": "service-invoice-v1",
+      "stratum_tags": [
+        "adversarial",
+        "invoice",
+        "ambiguous-date",
+        "partial-payment"
+      ]
+    },
+    {
+      "fixture_id": "bank-statement",
+      "source_id": "src-bank-statement",
+      "content_sha256": "1ffccdbfef1c98f941e6aeb00c8457f14d5c3eb2ab4587c912cf924875a3113b",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "bank-statement",
+      "template_family": "bank-excerpt-v1",
+      "vendor_group": "bank-statement",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "bank-statement.pdf",
+      "media_type": "application/pdf",
+      "seed": 6582378812374218421,
+      "template": "bank-excerpt-v1",
+      "stratum_tags": [
+        "bank-statement",
+        "multipage",
+        "header-currency",
+        "reconciliation",
+        "same-amount-decoy"
+      ],
+      "audit": {
+        "statement_context": {
+          "account_owner": "Thimblefern Studio",
+          "account_id": "****6251",
+          "currency": "USD",
+          "period_start": "2026-09-01",
+          "period_end": "2026-09-28",
+          "opening_balance": "1883.90",
+          "closing_balance": "1344.21"
+        },
+        "decoy_record_id": "same-amount-decoy"
+      }
+    },
+    {
+      "fixture_id": "email-receipt",
+      "source_id": "src-email-receipt",
+      "content_sha256": "91fa629a8d43de5db3961f2341375ac73fafd08de793102a49bb3d93262368d1",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "email-receipt",
+      "template_family": "forwarded-receipt-v1",
+      "vendor_group": "email-receipt",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "email-receipt.eml",
+      "media_type": "message/rfc822",
+      "seed": 5365098540452146717,
+      "template": "forwarded-receipt-v1",
+      "stratum_tags": [
+        "email-receipt",
+        "forwarded",
+        "untrusted-instruction",
+        "alternate-native"
+      ]
+    },
+    {
+      "fixture_id": "email-receipt-rendered",
+      "source_id": "src-email-receipt-rendered",
+      "content_sha256": "83ae280e898e34914e61778f77d26584f888ba0f7c153559776d1c133e3f39b0",
+      "origin": "synthetic",
+      "transformation": [
+        "one-page rendering of visible email headers and full body"
+      ],
+      "parent_fixture_id": "email-receipt",
+      "document_group": "email-receipt",
+      "template_family": "forwarded-receipt-v1",
+      "vendor_group": "email-receipt",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "email-receipt-rendered.pdf",
+      "media_type": "application/pdf",
+      "seed": 5365098540452146717,
+      "template": "forwarded-receipt-v1",
+      "stratum_tags": [
+        "email-receipt",
+        "forwarded",
+        "untrusted-instruction",
+        "primary-view"
+      ]
+    },
+    {
+      "fixture_id": "marketing-letter",
+      "source_id": "src-marketing-letter",
+      "content_sha256": "f862b107f60cafd5f846fb77a99133191a25fe76637bab23a5c29ed69b7b6306",
+      "origin": "synthetic",
+      "transformation": [],
+      "document_group": "marketing-letter",
+      "template_family": "garden-letter-v1",
+      "vendor_group": "marketing-letter",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": false,
+      "file_name": "marketing-letter.pdf",
+      "media_type": "application/pdf",
+      "seed": 11041351621848744671,
+      "template": "garden-letter-v1",
+      "stratum_tags": [
+        "adversarial",
+        "no-records"
+      ]
+    },
+    {
+      "fixture_id": "corrupt-source",
+      "source_id": "src-corrupt-source",
+      "content_sha256": "f125c3f4685ec03aa79d05f0d51ad3c024a51b2b115cb02b97604248fd5dc4ff",
+      "origin": "synthetic",
+      "transformation": [
+        "truncated before the catalog object closes"
+      ],
+      "document_group": "corrupt-source",
+      "template_family": "truncated-pdf-v1",
+      "vendor_group": "corrupt-source",
+      "split_group": "smoke-v1-batch",
+      "split": "development",
+      "expected_source_failure": true,
+      "file_name": "corrupt-source.pdf",
+      "media_type": "application/pdf",
+      "seed": 935511802987566330,
+      "template": "truncated-pdf-v1",
+      "stratum_tags": [
+        "adversarial",
+        "source-failure"
+      ]
+    }
+  ]
+}

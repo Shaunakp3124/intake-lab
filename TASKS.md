@@ -146,7 +146,7 @@ Supersedes the remaining G1 plan in ยง8 and the benchmark and holdout items in ย
 | P3 | Verifier correction (P3a) and reconciler correction (P3b) from real output | Claude Opus workers | Done, merged |
 | P4 | Select the architecture and model from measured results; record in `DECISIONS.md` | Coordinator | Done (D070, D071) |
 | P5 | Batch API and reviewer UI: upload, process, fields beside source, checks and flags, relationships, corrections with history, JSON and CSV export, synthetic demo mode | Claude Opus worker | Done, merged `5c123e1` |
-| P6 | Independent review, one correction each. Financial path (P6a, Codex): nine findings, all fixed. Application (P8b, Gemini; a first attempt with Codex was refused by its provider's content filter): running | Reviewers | P6a done; P8b running |
+| P6 | Independent review, one correction each. Financial path (P6a, Codex): nine findings, all fixed. Application (P8b, Gemini; a first attempt with Codex was refused by its provider's content filter): six findings, all fixed | Reviewers | Done |
 | P6b | Re-verify and re-route after a human correction; a pending link blocks posting (P7 worker). Found from the G1-06 report: a corrected record stayed an exception for ever | Claude Opus worker | Done, merged `2d17569` |
 | P7 | End-to-end run on the six documents; targeted regression tests for real bugs | Coordinator | Done: live batch through the application, acceptance check passes, three bugs fixed with regression tests |
 | P8 | Reports and delivery documents: results, architecture decision, limitations, run commands, interview guide, `OVERNIGHT_REPORT.md` | Coordinator | Done; `OVERNIGHT_REPORT.md` refreshed after the application review |

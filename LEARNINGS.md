@@ -209,5 +209,7 @@ Counts are in `experiments/reports/E01-case-approach-comparison.md`. No document
 
 **L023. Safe posting rules move work from extraction to link decisions.** With a declared currency the verifier routes six or seven of the ten case records clean. Once a pending link blocks approval (D075), only two rows are clean before review: six rows wait on three link decisions. In the scripted walk-through, one date correction and two link decisions left five rows approved and posting-eligible, two in review behind the remaining link, and two exceptions (unreadable or ambiguous required fields). For this batch the reviewer's work is mostly deciding relationships, not fixing extraction.
 
+**L025. The second independent review found a different kind of defect.** The financial-path review found wrong numbers. The application review found places where the page told the reviewer something different from the export: a declared currency shown as unresolved, a 0.00 balance shown as an invoice's amount. Neither kind was found by the builders' 700 tests, which checked each layer against itself.
+
 **L024. The spend ledger and the provider agree to within the one known over-booking.** Ledger $1.58, provider-reported usage for the key $1.49; the difference is one timed-out call booked at its full $0.10 reservation. An earlier, larger gap was reporting delay on the provider's side.
 

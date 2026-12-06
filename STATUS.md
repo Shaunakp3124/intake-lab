@@ -9,17 +9,14 @@ Maintained by the coordinator. Updated at the end of every coordinator session. 
 **State at 2026-12-05, late evening local, after commit `2120bea`:**
 
 - The prototype runs end to end. `python -m intake_engine.api serve` starts the local application; the synthetic demonstration replays recorded responses at no cost; a live batch needs `OPENROUTER_API_KEY` in `.env`.
-- Merged on `main`: everything in the engine, the batch API and reviewer page (P5), re-verification after a correction (P7, rules `verify-0.3.0`, reconciliation policy `0.3.0`), and fixes for all nine findings of the independent financial-path review (`tests/test_review_findings.py`). 710 tests pass; ruff is clean.
+- Merged on `main`: everything in the engine, the batch API and reviewer page (P5), re-verification after a correction (P7, rules `verify-0.3.0`, reconciliation policy `0.3.0`), and fixes for all nine findings of the independent financial-path review (`tests/test_review_findings.py`) and all six of the independent application review (`tests/test_app_review_findings.py`). 715 tests pass; ruff is clean.
 - Selected (D070, D071): routed arm R with `openai/gpt-6.2-sol`, prompt v0.4.0. Six scored runs on the case documents: 40, 40, 39, 40, 39, 40 of 40 required fields (`private/runs/case-sol62-p3-r1`, `-r2`, `case-sol62-p4-r1` to `-r4`).
 - The six case documents were processed through the application as one live batch ($0.087). The private acceptance check (`private/case-v1/check_batch.py --state`) passes on the application's stored state. A scripted reviewer walk-through (`private/app-run/walkthrough.py`) declared a currency, corrected an ambiguous date, confirmed one link, rejected one, approved five rows and downloaded both exports. Outputs are under `var/` and `private/app-run/` (git-ignored).
 - Results: `experiments/reports/E01-case-approach-comparison.md`. Final report for the owner: `OVERNIGHT_REPORT.md`.
 
-**Worker running:** P8b, independent review of the integrated application (Gemini, own worktree, no key, synthetic demo only). The first attempt (P8, Codex) failed at once: the provider's content filter refused the brief for its security-review wording; nothing was produced. It delivers failing tests in `tests/test_app_review_findings.py`. One correction round follows, by the coordinator.
+**Workers running:** none. Both independent reviews are complete and their one correction round each is done. No further review is planned (AGENTS.md §7).
 
-**Next steps, in order:**
-1. When P8 reports: cherry-pick its test file, fix what meets the blocking bar (AGENTS.md §7), record the rest in the backlog. No second review.
-2. Refresh `OVERNIGHT_REPORT.md` sections 7 and 10 with the outcome.
-3. Owner decisions listed in `OVERNIGHT_REPORT.md` section 11.
+**Next steps:** the owner's decisions in `OVERNIGHT_REPORT.md` section 11, then the steps in section 12. The first is for a person to review the six-document batch in the page with a timer.
 
 **Spend:** ledger $1.86 of $10.00 (`experiments/ledger.jsonl`); the provider reported $1.73 when last read. The ledger books one timed-out call at its full $0.10 reservation.
 

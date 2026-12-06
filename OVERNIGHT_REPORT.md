@@ -9,7 +9,8 @@ Written by the coordinator (Claude Fable 5.2 in T3 Code) at the end of the auton
 - **Reconciliation on the six documents:** all three relationships an independent reviewer expected were proposed, each with its warnings. The system confirmed none of them itself. Every record kept its own row. Possible double counting is flagged.
 - **This is a development result on six documents, not a benchmark.** The prompt and the rules were changed after reading failures on these same documents. There is no holdout and none is claimed.
 - **Spend:** $1.86 of the $10.00 cap by the ledger; $1.73 by the provider's own figure when last read.
-- **Still open at the time of writing:** the independent review of the application layer (section 7). Nothing was pushed, deployed or submitted.
+- **Two independent reviews, one correction round each:** nine findings on the financial path and six on the application layer. All fifteen are fixed and their tests kept as regressions (section 7).
+- Nothing was pushed, deployed or submitted.
 
 ## 2. What was built
 
@@ -24,7 +25,7 @@ Written by the coordinator (Claude Fable 5.2 in T3 Code) at the end of the auton
 | Review and export | `review.py`, `export.py` | Append-only human events with revision checks; JSON with lineage; CSV worksheet |
 | Application | `api.py`, `service.py`, `web/` | Local FastAPI service and a no-build browser page |
 | Evaluation | `eval/`, `experiments/` | Labels, deterministic scorer, synthetic generator, experiment harness |
-| Tests | `tests/` | 710 tests, all synthetic data |
+| Tests | `tests/` | 715 tests, all synthetic data |
 | Documents | `README.md`, `docs/ARCHITECTURE.md`, `docs/LIMITATIONS.md`, `docs/DEPLOYMENT.md`, `docs/INTERVIEW_GUIDE.md`, `experiments/reports/E01-case-approach-comparison.md` | Run commands, architecture decision summary, known limitations, deployment instructions, interview preparation, results |
 
 The reviewer can do each thing the scope asks for:
@@ -51,7 +52,7 @@ Each worker ran in its own Git worktree with a fixed list of files. The coordina
 | Claude Opus 5.5 | Extraction adapters; verifier and router; verifier correction; reconciler correction; API and reviewer page; re-verification after correction | Six branches merged |
 | Claude Sonnet 5.5 | Ingest, store and model client; evidence producers; reconciliation, review and export | Three branches merged |
 | Codex, `gpt-6.2-sol` | Evaluation protocol and scorer (three rounds); synthetic generator; labels for the six case documents; independent review of the financial path (nine findings) | Merged; all nine findings fixed |
-| Gemini, `gemini-4-hydrogen` | Review of the contract; review and re-check of the scorer; independent challenge of the case labels; independent review of the application | First three done; application review running at the time of writing |
+| Gemini, `gemini-4-hydrogen` | Review of the contract; review and re-check of the scorer; independent challenge of the case labels; independent review of the application (six findings) | Done; all six findings fixed |
 
 Separation that was kept: the worker that wrote the extraction prompt and adapters never saw the case documents or their labels; the labels were written by a different vendor's model than the one that built extraction; reviewers received code and a bar for findings, not conclusions. Separation that was not kept: the coordinator added four generic clarifications to the prompt after reading failures on the case documents (D068, D073). That is why the case results are development results.
 
@@ -107,9 +108,9 @@ One model call per document reads what is printed; deterministic code verifies, 
 
 | Check | Result |
 |---|---|
-| `.venv/bin/python -m pytest` on `main` | 710 passed |
+| `.venv/bin/python -m pytest` on `main` | 715 passed |
 | `ruff check .`, `ruff format --check .` | Clean |
-| Fresh clone, `./scripts/bootstrap.sh`, full suite | Bootstrap exit 0; 710 passed |
+| Fresh clone, `./scripts/bootstrap.sh`, full suite (run before the last five tests were added) | Bootstrap exit 0; 710 passed |
 | Fresh clone, no key: start the application, run the synthetic demonstration | 11 documents, 19 rows, 2 proposed links, corrupt PDF reported as a source error; live processing correctly reported unavailable |
 | Six case documents, live, through the application | Processed; acceptance check on the stored state: all pass |
 | Scripted reviewer walk-through on that batch | Currency declared; date corrected and document re-verified; approval with an undecided link refused; link confirmed; link rejected; five approvals; stale event refused; both exports downloaded |
@@ -117,12 +118,25 @@ One model call per document reads what is printed; deterministic code verifies, 
 
 **Independent review of the financial path (Codex):** nine findings delivered as failing tests, three blocking. All nine are fixed; the tests are kept in `tests/test_review_findings.py`. One of the nine was a defect the coordinator had introduced the same evening (L021).
 
-**Independent review of the application (Gemini):** running at the time of writing. Its outcome is appended below when it reports.
+**Independent review of the application (Gemini):** six findings, five as failing tests and one with browser steps. The reviewer drove the real page in headless Chrome on the synthetic demonstration and also checked the API. All six are fixed:
+
+| # | Finding | Class |
+|---|---|---|
+| 1 | An ambiguous currency symbol settled by the declared batch currency still showed "No single value" in the document view, while the worksheet and CSV used the declared code | Blocking: the page disagreed with the export |
+| 2 | A paid invoice printing a total and a 0.00 balance showed 0.00 on its link card beside the bank amount | Blocking: misstated amount on the page |
+| 3 | A state-changing request carrying another site's `Origin` was accepted | Blocking: safety |
+| 4 | A batch interrupted between saving its state and being marked ready looked ready and then refused every edit | Non-blocking |
+| 5 | A corrected line amount was shown as typed (`016.70`) while the export held the normalised value | Non-blocking |
+| 6 | Statement-level fields did not open the detail panel | Non-blocking; fixed and checked by the coordinator in headless Chrome on the demonstration and on the case batch, no console errors |
+
+Found sound by the reviewer: missing client header refused; unexpected host refused; unknown and out-of-folder IDs return 404; stale revisions refused and logged; the demonstration makes no live call; worksheet and CSV agree through link confirmation and correction. Not checked by the reviewer: a live multi-file upload from the browser's start page (no key in its worktree) and exhausting the spend cap against the real provider. The cap itself is covered by unit tests with a fake client.
+
+The first attempt at this review (Codex) was refused by its provider's content filter and produced nothing.
 
 **Known failures and gaps:**
 
 - No test currently fails.
-- The page was driven in a headless browser by its builder with a fake model client, and through the API with real responses by the coordinator. No person has clicked through it yet. Please do (section 9).
+- The page was driven in headless Chrome by its builder (fake model client), by the independent reviewer (synthetic demonstration) and briefly by the coordinator (demonstration and the case batch). The live upload was done through the API, not through the page's upload form. No person has clicked through it yet. Please do (section 9).
 - The application run on the case documents was not scored against the labels; the six scored runs used the experiment harness with the same pipeline.
 
 ## 8. Actual API expenditure
@@ -145,7 +159,7 @@ cd /Users/shaunakpandey/Documents/intake-lab
 
 # first time only (needs Python 3.12 and Tesseract 5: brew install tesseract)
 ./scripts/bootstrap.sh
-.venv/bin/python -m pytest -q                      # 710 passed
+.venv/bin/python -m pytest -q                      # 715 passed
 
 # start
 .venv/bin/python -m intake_engine.api serve        # http://127.0.0.1:8000

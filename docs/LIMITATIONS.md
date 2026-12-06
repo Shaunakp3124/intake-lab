@@ -42,7 +42,7 @@ Stated plainly so that nothing here is discovered by a reviewer first.
 - Single user, local machine, files on disk. No accounts, no concurrent reviewers, no database.
 - The batch currency can be declared only before the first review action.
 - A reviewer cannot add a record, create a link the system did not propose, or correct statement-level fields or the document type. "Unreadable" and "absent" marks on a correction are stored as a prefix of the reason, because the contract has no field for them.
-- The page was exercised in a headless browser by its builder (with a fake model client) and through the API with real responses by the coordinator. No person has been timed using it.
+- The page was exercised in headless Chrome by its builder and by an independent reviewer, on synthetic data. The live upload of the case documents was done through the API, not through the page's upload form. No person has been timed using it.
 - No direct export to accounting software; the CSV is a review worksheet.
 - Synthetic demonstration mode replays recorded model responses keyed by a hash of the exact request, including rendered page images. On a machine that renders PDF pages differently, a recording may not be found; the application says so.
 - Not hardened for exposure to a network. It binds to the local interface.

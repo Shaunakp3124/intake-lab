@@ -8,9 +8,11 @@ import pytest
 
 from intake_engine import schema as s
 from intake_engine.export import CSV_COLUMNS, export_csv, export_json
+from intake_engine.verify import verify
 from tests import contract_examples as ex
 from tests.test_reconcile import bank, bank_record, contract_batch, sale
-from tests.test_review import correction, decision, start, step
+from tests.test_review import approval, correction, decision, row, start, step
+from tests.test_verify import ambiguous_date_receipt, itemless_receipt
 
 
 def rows(state):
@@ -125,3 +127,44 @@ def test_json_export_is_canonical_and_round_trips():
     assert text == export_json(backward)
     assert s.ReviewState.model_validate_json(text) == forward
     assert export_csv(forward) == export_csv(backward)
+
+
+def test_corrected_ambiguous_date_exports_as_a_posting_eligible_row():
+    ext, bundle = ambiguous_date_receipt()
+    state = start(verify(ext, [bundle]))
+    [before] = rows(state)
+    assert (before["route"], before["document_date"]) == ("exception", "")
+    state = step(
+        state, correction(state, ext.source_id, "document_date", None, "2026-03-04", "ev-1")
+    )
+    state = step(state, approval(state, row(state, ext.source_id), "ev-2"))
+    [item] = rows(state)
+    assert (item["document_date"], item["document_date_origin"]) == (
+        "2026-03-04",
+        "human_corrected",
+    )
+    assert (item["entry_date"], item["entry_date_origin"]) == ("2026-03-04", "human_corrected")
+    assert (item["route"], item["review_state"], item["posting_eligible"]) == (
+        "clean",
+        "approved",
+        "true",
+    )
+    assert "HUMAN_CORRECTED" in item["flags"]
+    assert (item["amount"], item["amount_origin"]) == ("-35.87", "observed")
+
+
+def test_recomputed_derived_total_exports_as_derived():
+    state = start(itemless_receipt())
+    source = state.documents[0].extraction.source_id
+    state = step(state, correction(state, source, "subtotal", "33.25", "34.25", "ev-1"))
+    [item] = rows(state)
+    assert (item["amount"], item["amount_origin"]) == ("-36.87", "derived")
+    assert (item["document_amount"], item["document_amount_origin"]) == ("36.87", "derived")
+    assert item["posting_eligible"] == "false"
+
+
+def test_pending_link_rows_are_never_posting_eligible_in_the_csv():
+    state = start(sale(), bank())
+    for item in rows(state):
+        assert (item["route"], item["posting_eligible"]) == ("review", "false")
+        assert item["proposed_links"]

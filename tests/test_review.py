@@ -5,6 +5,7 @@ from datetime import date
 from intake_engine import schema as s
 from intake_engine.reconcile import reconcile
 from intake_engine.review import apply_event, initial_review_state
+from intake_engine.verify import verify
 from tests import contract_examples as ex
 from tests.test_reconcile import (
     BAKERY,
@@ -18,6 +19,7 @@ from tests.test_reconcile import (
     entry_for,
     sale,
 )
+from tests.test_verify import ambiguous_date_receipt, bank_case, itemless_receipt
 
 WHO = {"actor": "reviewer-t", "at": ex.T2, "policy_version": "0"}
 
@@ -127,6 +129,8 @@ def test_grouped_row_approval_does_not_survive_the_split():
 
 def test_approval_sets_eligibility_except_for_exceptions():
     state = start(sale(), bank(route="exception"))
+    [link] = state.reconciliation.links
+    state = step(state, decision(state, link, "ev-0", "reject"))  # a pending link blocks approval
     state = step(state, approval(state, row(state, "src-sale"), "ev-1"))
     state = step(state, approval(state, row(state, "src-bank"), "ev-2"))
     assert row(state, "src-sale").posting_eligible
@@ -138,8 +142,9 @@ def test_approval_sets_eligibility_except_for_exceptions():
 
 
 def test_correction_invalidates_approval_and_keeps_the_observation():
-    state = start(sale(), bank())
+    state = start(sale())
     state = step(state, approval(state, row(state, "src-sale"), "ev-1"))
+    assert row(state, "src-sale").posting_eligible
     state = step(
         state,
         correction(
@@ -154,8 +159,11 @@ def test_correction_invalidates_approval_and_keeps_the_observation():
     entry = row(state, "src-sale")
     assert (entry.review_state, entry.posting_eligible) == ("unreviewed", False)
     assert entry.description == "Maple Street Bakery Annex"
-    assert entry.route == "review"  # was clean; checks were not rerun
-    assert "CORRECTED_NOT_REVERIFIED" in entry.flags
+    # The record is re-verified. This hand-built document carries no evidence, so its
+    # values are unsupported once the verifier actually looks at them.
+    assert entry.route == "review"
+    assert "HUMAN_CORRECTED" in entry.flags
+    assert "UNSUPPORTED_MATERIAL_VALUE" in entry.flags
     assert revisions(state, entry.source_records)[0].revision == 1
     sales = next(d for d in state.documents if d.extraction.source_id == "src-sale")
     assert sales.extraction.records[0].merchant.value == "Maple Street Bakery"
@@ -245,7 +253,7 @@ def test_stale_events_are_rejected_logged_and_change_nothing():
 
 
 def test_duplicate_unknown_and_invalid_events():
-    state = start(sale(), bank())
+    state = start(sale())
     entry = row(state, "src-sale")
     state = step(state, approval(state, entry, "ev-1"))
     assert last_rejection(step(state, approval(state, entry, "ev-1"))) == "duplicate_event"
@@ -403,8 +411,16 @@ def test_externally_built_state_keeps_untouched_rows_verbatim():
     )
     after = step(state, event)
     rows = {e.entry_id: e for e in after.reconciliation.entries}
-    assert rows["e-receipt-b1"] == before["e-receipt-b1"]
     assert rows["e-b4"] == before["e-b4"]
+    assert rows["e-invoice"] == before["e-invoice"]
+    # The correction re-verifies the whole bank document. This contract example was
+    # written by hand with no verdicts or checks, so b1 now carries the verifier's own
+    # flags and is projected afresh; its row keeps its identity, confirmed link, values
+    # and route.
+    grouped, old_grouped = rows["e-receipt-b1"], before["e-receipt-b1"]
+    assert set(old_grouped.flags) <= set(grouped.flags)
+    kept = ("source_records", "link_ids", "signed_amount", "currency", "entry_date", "route")
+    assert [getattr(grouped, k) for k in kept] == [getattr(old_grouped, k) for k in kept]
     assert rows["e-b3"].description == "ANNUAL FEE"
     # Unconfirmed links are recomputed from current values. The invoice link is 14 days
     # outside the window: it stays, under its old ID, with the gap named.
@@ -420,3 +436,91 @@ def test_functions_do_not_mutate_the_input_state():
     apply_event(state, correction(state, "src-sale", "total", "12.40", "1.00", "ev-1"))
     apply_event(state, decision(state, state.reconciliation.links[0], "ev-2", "confirm"))
     assert s.canonical_json(state) == snapshot
+
+
+# --------------------------------------------------------------------------- re-verification
+
+
+def test_corrected_ambiguous_date_leaves_exception_and_can_be_posted():
+    ext, bundle = ambiguous_date_receipt()
+    state = start(verify(ext, [bundle]))
+    assert row(state, ext.source_id).route == "exception"
+    state = step(
+        state, correction(state, ext.source_id, "document_date", None, "2026-03-04", "ev-1")
+    )
+    entry = row(state, ext.source_id)
+    assert entry.route == "clean"  # re-verified: nothing unresolved, no failed check
+    assert (entry.document_date, entry.posting_eligible) == (date(2026, 3, 4), False)
+    state = step(state, approval(state, entry, "ev-2"))
+    assert row(state, ext.source_id).posting_eligible
+
+
+def test_review_recomputes_a_derived_total_and_shows_a_failed_corrected_total():
+    doc = itemless_receipt()
+    source = doc.extraction.source_id
+    state = start(doc)
+    assert str(row(state, source).signed_amount) == "-35.87"
+    state = step(state, correction(state, source, "subtotal", "33.25", "34.25", "ev-1"))
+    assert str(row(state, source).signed_amount) == "-36.87"  # derived again, not blanked
+    receipt = state.documents[0]
+    assert receipt.field_verdicts["records/r1/total"].resolution.origin == "derived"
+    assert row(state, source).route == "review"
+
+    state = step(state, correction(state, source, "total", "36.87", "36.00", "ev-2"))
+    entry = row(state, source)
+    assert (str(entry.signed_amount), entry.route) == ("-36.00", "exception")
+    assert "CHECK_FAILED:TOTAL" in entry.flags
+    state = step(state, approval(state, entry, "ev-3"))
+    assert row(state, source).review_state == "approved"
+    assert not row(state, source).posting_eligible  # an exception is never eligible
+
+
+def test_verified_bank_row_untouched_by_a_correction_keeps_its_approval():
+    ext, bundle = bank_case(header_currency="USD")
+    state = start(verify(ext, [bundle]))
+    state = step(state, approval(state, row(state, ext.source_id, "b1"), "ev-1"))
+    approved = row(state, ext.source_id, "b1")
+    state = step(
+        state,
+        correction(state, ext.source_id, "description", "PLATFORM FEE", "FEE", "ev-2", "b3"),
+    )
+    assert row(state, ext.source_id, "b1") == approved
+    assert row(state, ext.source_id, "b3").route == "review"  # BANK_ROW no longer passes
+
+
+# --------------------------------------------------------------------------- pending links
+
+
+def test_pending_link_blocks_approval_until_a_person_decides_it():
+    state = start(sale(), bank())
+    [link] = state.reconciliation.links
+    assert link.status == "proposed"
+    for source in ("src-sale", "src-bank"):
+        entry = row(state, source)
+        assert (entry.route, entry.posting_eligible) == ("review", False)
+        refused = step(state, approval(state, entry, f"ev-{source}"))
+        assert last_rejection(refused) == "invalid"
+        assert "unconfirmed link" in refused.rejected_events[-1].detail
+        assert row(refused, source) == entry
+        # Other review marks are still allowed on a pending row.
+        parked = step(state, approval(state, entry, f"ev-p-{source}", "needs_info"))
+        assert row(parked, source).review_state == "needs_info"
+
+    confirmed = step(state, decision(state, link, "ev-1", "confirm"))
+    [merged] = confirmed.reconciliation.entries
+    assert merged.route == "clean"
+    confirmed = step(confirmed, approval(confirmed, merged, "ev-2"))
+    assert confirmed.reconciliation.entries[0].posting_eligible
+
+    rejected = step(state, decision(state, link, "ev-3", "reject"))
+    for n, source in enumerate(("src-sale", "src-bank")):
+        rejected = step(rejected, approval(rejected, row(rejected, source), f"ev-4{n}"))
+    assert all(e.posting_eligible for e in rejected.reconciliation.entries)
+
+
+def test_ambiguous_link_also_blocks_approval():
+    state = start(sale(), bank(bank_record("b1"), bank_record("b2", day=date(2026, 5, 7))))
+    assert {x.status for x in state.reconciliation.links} == {"ambiguous"}
+    refused = step(state, approval(state, row(state, "src-sale"), "ev-1"))
+    assert last_rejection(refused) == "invalid"
+    assert row(state, "src-sale").route == "review"

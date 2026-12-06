@@ -1,5 +1,6 @@
 """Routing tests: the G1 table under strict_anchor and evidence_neutral."""
 
+import sys
 from datetime import date
 from decimal import Decimal
 
@@ -17,6 +18,7 @@ from tests.test_verify import (
     bank_case,
     bundle_for,
     check,
+    checked_verify,
     clean_receipt,
     invoice_model_only,
     invoice_with_ocr,
@@ -27,6 +29,13 @@ from tests.test_verify import (
     text_statement,
     with_record,
 )
+
+
+@pytest.fixture(autouse=True)
+def _reverify_every_fixture(monkeypatch):
+    """Every verified fixture here also passes the reverify identity (see test_verify)."""
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "verify", checked_verify(module))
 
 
 def unrouted(doc: s.VerifiedDocument) -> s.VerifiedDocument:

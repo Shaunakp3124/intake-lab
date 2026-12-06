@@ -35,7 +35,7 @@ from intake_engine import schema as s
 # Rule constants
 # --------------------------------------------------------------------------- #
 
-RULES_VERSION = "verify-0.2.0"
+RULES_VERSION = "verify-0.3.0"
 ARITHMETIC_TOLERANCE = Decimal("0")
 """Absolute tolerance for every arithmetic check, in the record's currency unit."""
 
@@ -117,6 +117,14 @@ FLAG_SPLIT_TENDER = "PAYMENT_SPLIT_TENDER"
 FLAG_PARTIAL_PAYMENT = "PAYMENT_PARTIALLY_PAID"
 FLAG_GROUNDING_GAP_PREFIX = "GROUNDING_GAP_"  # emitted as GROUNDING_GAP_<check_id>
 FLAG_CURRENCY_DIFFERS_FROM_BATCH = "CURRENCY_DIFFERS_FROM_BATCH_POLICY"
+
+# Check reasons written only by ``reverify``
+RSN_INPUT_HUMAN_CORRECTED = "input_human_corrected"
+"""An evidence-based check whose input a person corrected. Evidence is not rerun."""
+RSN_EVIDENCE_NOT_AVAILABLE = "evidence_not_available"
+"""An evidence-based check with no earlier result to carry over (a hand-built document)."""
+HUMAN_CORRECTED_NOTE = "human_corrected"
+"""Prefix of a CheckResult assumption naming an input a person corrected."""
 
 # Required fields per record type (eval/protocol.md, "Required fields, materiality and
 # eligibility"). An invoice adds its primary amount role, see ``invoice_amount_role``.
@@ -588,6 +596,42 @@ class _Support:
 
 
 @dataclass
+class _Prior:
+    """What ``reverify`` keeps from the document it re-verifies."""
+
+    document: s.VerifiedDocument
+    corrected: dict[str, s.Resolution]
+    """Human-corrected field paths and their resolutions."""
+    kept_assumptions: list[s.AppliedAssumption]
+    """Assumptions the verifier does not recompute (not per-record currency, not derivation)."""
+    record_currency: dict[str, list[s.AppliedAssumption]]
+    """Per-record currency assumptions (statement header or batch policy), by record ID."""
+
+    def touched(self, paths: Iterable[str]) -> list[str]:
+        return [p for p in dict.fromkeys(paths) if p in self.corrected]
+
+    def check(self, record_id: str | None, check_id: str) -> s.CheckResult | None:
+        for c in self.document.checks:
+            if c.record_id == record_id and c.check_id == check_id:
+                return c
+        return None
+
+    def status(self, record_id: str | None, check_id: str) -> str | None:
+        found = self.check(record_id, check_id)
+        return found.status if found else None
+
+    def record_flags(self, code: str, record_id: str | None) -> list[s.Flag]:
+        scope = [record_id] if record_id else []
+        return [f for f in self.document.flags if f.code == code and f.record_ids == scope]
+
+    def field_flags(self, code: str, path: str) -> list[s.Flag]:
+        return [f for f in self.document.flags if f.code == code and f.fields == [path]]
+
+    def code_flags(self, code: str) -> list[s.Flag]:
+        return [f for f in self.document.flags if f.code == code]
+
+
+@dataclass
 class _Ctx:
     extraction: s.ExtractionResult
     rules_version: str
@@ -599,6 +643,8 @@ class _Ctx:
     flags: list[s.Flag] = field(default_factory=list)
     assumptions: list[s.AppliedAssumption] = field(default_factory=list)
     derived: dict[str, s.Resolution] = field(default_factory=dict)
+    prior: _Prior | None = None
+    """Set only by ``reverify``: the document being re-verified."""
     _lines: dict[tuple[Any, ...], dict[int, list[_Ev]]] | None = None
 
     def lines(self, key: tuple[Any, ...]) -> dict[int, list[_Ev]]:
@@ -612,10 +658,15 @@ class _Ctx:
         return self._lines.get(key, {})
 
     def status(self, record_id: str | None, check_id: str) -> str | None:
-        for c in self.checks:
-            if c.record_id == record_id and c.check_id == check_id:
-                return c.status
-        return None
+        found = _find(self, record_id, check_id)
+        return found.status if found else None
+
+
+def _find(ctx: _Ctx, record_id: str | None, check_id: str) -> s.CheckResult | None:
+    for c in ctx.checks:
+        if c.record_id == record_id and c.check_id == check_id:
+            return c
+    return None
 
 
 def _build_index(
@@ -896,7 +947,14 @@ def _add_check(
     expected: Any = None,
     arithmetic: bool = False,
     assumptions: Sequence[str] = (),
+    corrected: Sequence[str] | None = None,
 ) -> None:
+    if ctx.prior is not None:
+        # Name every input a person corrected, in the explanation and the assumptions.
+        touched = ctx.prior.touched(inputs) if corrected is None else list(corrected)
+        if touched:
+            explanation = f"{explanation} Corrected by a person: {', '.join(touched)}."
+            assumptions = [*assumptions, *(f"{HUMAN_CORRECTED_NOTE}:{p}" for p in touched)]
     ctx.checks.append(
         s.CheckResult(
             check_id=check_id,
@@ -1455,6 +1513,10 @@ def _sale_block_status(
     return "pass", None
 
 
+_STRUCTURAL_REASONS = frozenset({"arithmetic_applies", "balance_arithmetic_applies"})
+"""An evidence-based check that did not consult evidence because arithmetic applied."""
+
+
 def _evidence_check(
     ctx: _Ctx,
     check_id: str,
@@ -1464,7 +1526,31 @@ def _evidence_check(
     inputs: list[str],
     pass_text: str,
     fail_text: str,
+    deps: Sequence[str] = (),
+    early: Any = None,
+    stale_prior: bool = False,
 ) -> None:
+    """Run a check that inspects evidence.
+
+    Under ``reverify`` there is no evidence. ``early`` returns the result when it
+    follows from values alone (or None). Otherwise the earlier result is kept when
+    no input or dependency (``deps``) was corrected; when one was, or when the
+    earlier result did not come from evidence (``stale_prior``), the check is
+    unverifiable, never passed.
+    """
+    if ctx.prior is not None:
+        _rerun_evidence_check(
+            ctx,
+            check_id,
+            record_id,
+            inputs=inputs,
+            pass_text=pass_text,
+            fail_text=fail_text,
+            deps=deps,
+            early=early,
+            stale_prior=stale_prior,
+        )
+        return
     status, reason = status_fn(False)
     _add_check(
         ctx,
@@ -1487,6 +1573,72 @@ def _evidence_check(
         )
 
 
+def _rerun_evidence_check(
+    ctx: _Ctx,
+    check_id: str,
+    record_id: str | None,
+    *,
+    inputs: list[str],
+    pass_text: str,
+    fail_text: str,
+    deps: Sequence[str],
+    early: Any,
+    stale_prior: bool,
+) -> None:
+    assert ctx.prior is not None
+    found = early() if early is not None else None
+    if found is not None:
+        status, reason = found
+        _add_check(
+            ctx,
+            check_id,
+            record_id,
+            status,
+            reason=reason,
+            inputs=inputs,
+            explanation=pass_text if status == "pass" else fail_text,
+        )
+        return
+    prior = ctx.prior.check(record_id, check_id)
+    touched = ctx.prior.touched([*inputs, *deps])
+    if touched or stale_prior or (prior is not None and prior.reason_code in _STRUCTURAL_REASONS):
+        _add_check(
+            ctx,
+            check_id,
+            record_id,
+            "unverifiable",
+            reason=RSN_INPUT_HUMAN_CORRECTED,
+            inputs=inputs,
+            corrected=touched,
+            explanation=f"{fail_text} This check rests on source evidence; after a person "
+            "corrected the record it is not rerun and is not counted as passed.",
+        )
+        return
+    if prior is None:
+        _add_check(
+            ctx,
+            check_id,
+            record_id,
+            "unverifiable",
+            reason=RSN_EVIDENCE_NOT_AVAILABLE,
+            inputs=inputs,
+            explanation=f"{fail_text} No earlier evidence-based result was available.",
+        )
+        return
+    ctx.checks.append(prior)
+    ctx.flags.extend(ctx.prior.record_flags(FLAG_GROUNDING_GAP_PREFIX + check_id, record_id))
+
+
+def _role_deps(rec: Any) -> list[str]:
+    """Fields the amount-role result rests on besides its evidence."""
+    names = ["total", "amount_due"] if rec.record_type == "invoice" else ["total", "tendered"]
+    if rec.record_type == "receipt":
+        names.append("change")
+    return [_rp(rec, n) for n in names] + [
+        _cp(rec, "additional_amounts", a.amount_id, "amount") for a in rec.additional_amounts
+    ]
+
+
 def _sales_checks(ctx: _Ctx, rec: Any) -> None:
     rid = rec.record_id
     _check_line_sum(ctx, rec)
@@ -1498,6 +1650,12 @@ def _sales_checks(ctx: _Ctx, rec: Any) -> None:
         _check_due_date(ctx, rec)
     _sales_currency_check(ctx, rec)
     target = _amount_role_target(rec)
+
+    def role_early() -> tuple[str, str] | None:
+        if _val(getattr(rec, target)) is None:
+            return "not_applicable", f"{target}_not_observed"
+        return None
+
     _evidence_check(
         ctx,
         CHK_AMOUNT_ROLE,
@@ -1506,6 +1664,8 @@ def _sales_checks(ctx: _Ctx, rec: Any) -> None:
         inputs=[_rp(rec, target)],
         pass_text=f"The {target} is printed beside a label that names its role.",
         fail_text=f"The role of the {target} could not be established from the cited text.",
+        deps=_role_deps(rec),
+        early=role_early,
     )
     if rec.record_type == "receipt":
         arithmetic = [ctx.status(rid, c) for c in ARITHMETIC_CHECKS["receipt"]]
@@ -1519,6 +1679,7 @@ def _sales_checks(ctx: _Ctx, rec: Any) -> None:
                 explanation="An arithmetic check applies; the sale-block alternative is not used.",
             )
         else:
+            items_listed = bool(rec.line_items) or rec.items_complete != "not_itemized"
             _evidence_check(
                 ctx,
                 CHK_SALE_BLOCK,
@@ -1527,6 +1688,8 @@ def _sales_checks(ctx: _Ctx, rec: Any) -> None:
                 inputs=[_rp(rec, n) for n in ("merchant", "document_date", "total", "currency")],
                 pass_text="Merchant, date, total and currency sit in one itemless sale.",
                 fail_text="The non-itemized sale block could not be established.",
+                deps=_role_deps(rec),
+                early=lambda: ("unverifiable", "item_list_not_ruled_out") if items_listed else None,
             )
 
 
@@ -1788,9 +1951,8 @@ def _column_direction(ctx: _Ctx, ev: _Ev) -> int | None:
     return signs.pop() if len(signs) == 1 else None
 
 
-def _direction_status(
-    ctx: _Ctx, line: s.BankLineRecord, independent_only: bool
-) -> tuple[str, str | None]:
+def _direction_early(ctx: _Ctx, line: s.BankLineRecord) -> tuple[str, str | None] | None:
+    """The direction result that follows from values alone, or None."""
     amount = _val(line.amount)
     if amount is None:
         return "not_applicable", "amount_not_observed"
@@ -1798,6 +1960,16 @@ def _direction_status(
         return "not_applicable", "zero_amount"
     if ctx.status(line.record_id, CHK_BANK_BALANCE) == "pass":
         return "pass", None
+    return None
+
+
+def _direction_status(
+    ctx: _Ctx, line: s.BankLineRecord, independent_only: bool
+) -> tuple[str, str | None]:
+    early = _direction_early(ctx, line)
+    if early is not None:
+        return early
+    amount = _val(line.amount)
     want = 1 if amount > 0 else -1
     agree = contradict = False
     for ev in ctx.support[_rp(line, "amount")].cited:
@@ -1842,9 +2014,52 @@ def _assumable(obs: s.CurrencyObservation, code: str) -> bool:
     )
 
 
+def _carry_currency(ctx: _Ctx, rec: Any) -> bool:
+    """Under ``reverify``: keep the earlier CURRENCY result of a record whose currency
+    nobody corrected (it depends only on that field, the statement header and the
+    batch policy). True when the check is settled here."""
+    if ctx.prior is None:
+        return False
+    rid, path = rec.record_id, _rp(rec, "currency")
+    prior = ctx.prior.check(rid, CHK_CURRENCY)
+    if path in ctx.prior.corrected:
+        if rec.record_type != "bank_line" and prior is not None and ctx.batch_policy is None:
+            # A batch policy applied, but its declared code cannot be recovered.
+            _add_check(
+                ctx,
+                CHK_CURRENCY,
+                rid,
+                "unverifiable",
+                reason=RSN_INPUT_HUMAN_CORRECTED,
+                inputs=[path],
+                explanation="The declared batch currency cannot be recovered to compare "
+                "with the corrected currency.",
+            )
+            return True
+        return False
+    if prior is None:
+        return False
+    ctx.checks.append(prior)
+    ctx.assumptions.extend(ctx.prior.record_currency.get(rid, []))
+    for code in (FLAG_GROUNDING_GAP_PREFIX + CHK_CURRENCY, FLAG_CURRENCY_DIFFERS_FROM_BATCH):
+        ctx.flags.extend(ctx.prior.record_flags(code, rid))
+    return True
+
+
+def _assume(ctx: _Ctx, assumption: s.AppliedAssumption) -> bool:
+    """Record an assumption. Under ``reverify`` an assumption kept from the earlier
+    document that already covers the record's currency is not repeated."""
+    if ctx.prior is not None and assumption.kind == "currency":
+        if any(currency_assumptions_for(ctx.assumptions, r) for r in assumption.record_ids):
+            return False
+    ctx.assumptions.append(assumption)
+    return True
+
+
 def _apply_batch_currency(ctx: _Ctx, rec: Any, policy: BatchPolicy, explanation: str) -> None:
     rid, path = rec.record_id, _rp(rec, "currency")
-    ctx.assumptions.append(
+    added = _assume(
+        ctx,
         s.AppliedAssumption(
             kind="currency",
             value=policy.currency,
@@ -1853,9 +2068,9 @@ def _apply_batch_currency(ctx: _Ctx, rec: Any, policy: BatchPolicy, explanation:
             record_ids=[rid],
             fields=[path],
             explanation=explanation,
-        )
+        ),
     )
-    if policy.source_ids is None:
+    if added and policy.source_ids is None:
         ctx.flags.append(
             s.Flag(
                 code=FLAG_GROUNDING_GAP_PREFIX + CHK_CURRENCY,
@@ -1873,6 +2088,8 @@ def _sales_currency_check(ctx: _Ctx, rec: Any) -> None:
     Runs only when a batch policy declares a currency for this source; without one
     the record is handled exactly as before (the required-field rule alone).
     """
+    if _carry_currency(ctx, rec):
+        return
     policy = _currency_policy(ctx)
     if policy is None:
         return
@@ -1932,6 +2149,8 @@ def _sales_currency_check(ctx: _Ctx, rec: Any) -> None:
 
 
 def _currency_check(ctx: _Ctx, line: s.BankLineRecord) -> None:
+    if _carry_currency(ctx, line):
+        return
     rid = line.record_id
     path = _rp(line, "currency")
     st = ctx.extraction.statement
@@ -2012,7 +2231,8 @@ def _currency_check(ctx: _Ctx, line: s.BankLineRecord) -> None:
                 [path, "statement/currency"],
             )
             return
-        ctx.assumptions.append(
+        _assume(
+            ctx,
             s.AppliedAssumption(
                 kind="currency",
                 value=header,
@@ -2021,7 +2241,7 @@ def _currency_check(ctx: _Ctx, line: s.BankLineRecord) -> None:
                 record_ids=[rid],
                 fields=[path],
                 explanation="The line has no read currency; the statement header currency applies.",
-            )
+            ),
         )
         add(
             "pass",
@@ -2062,6 +2282,16 @@ def _bank_checks(ctx: _Ctx) -> None:
         rid = line.record_id
         _check_date_in_period(ctx, line)
         _currency_check(ctx, line)
+        balance_inputs: list[str] = []
+        stale = False
+        if ctx.prior is not None:
+            for found in (
+                ctx.prior.check(rid, CHK_BANK_BALANCE),
+                _find(ctx, rid, CHK_BANK_BALANCE),
+            ):
+                balance_inputs.extend(found.inputs if found else [])
+            # An earlier pass that came from the balance, not from evidence.
+            stale = ctx.prior.status(rid, CHK_BANK_BALANCE) == "pass"
         _evidence_check(
             ctx,
             CHK_BANK_DIRECTION,
@@ -2070,6 +2300,9 @@ def _bank_checks(ctx: _Ctx) -> None:
             inputs=[_rp(line, "amount")],
             pass_text="The sign agrees with a printed sign, debit/credit column or balance.",
             fail_text="The direction of the amount could not be confirmed from the source.",
+            deps=balance_inputs,
+            early=lambda ln=line: _direction_early(ctx, ln),
+            stale_prior=stale,
         )
         if ctx.status(rid, CHK_BANK_BALANCE) != "not_applicable":
             _add_check(
@@ -2174,14 +2407,17 @@ def _required_flags(ctx: _Ctx, rec: Any) -> None:
             )
 
 
-def _material_paths(ctx: _Ctx) -> list[str]:
+def _material_paths(ctx: _Ctx, known: Iterable[str] | None = None) -> list[str]:
+    """Required fields and the operands of decided checks, among ``known`` paths
+    (default: the paths whose support was assessed)."""
+    known = set(ctx.support if known is None else known)
     paths: list[str] = []
     for rec in ctx.extraction.records:
         paths.extend(_rp(rec, n) for n in required_fields(rec))
     for check in ctx.checks:
         if check.status in ("pass", "fail"):
             paths.extend(check.inputs)
-    return list(dict.fromkeys(p for p in paths if p in ctx.support))
+    return list(dict.fromkeys(p for p in paths if p in known))
 
 
 def _record_of(path: str) -> list[str]:
@@ -2273,7 +2509,9 @@ def _document_flags(ctx: _Ctx, rejected_bundles: list[str]) -> None:
                 explanation=f"The extractor declares its record list {ext.records_complete}.",
             )
         )
-    if rejected_bundles:
+    if ctx.prior is not None:
+        ctx.flags.extend(ctx.prior.code_flags(FLAG_EVIDENCE_BUNDLE_MISMATCH))
+    elif rejected_bundles:
         ctx.flags.append(
             s.Flag(
                 code=FLAG_EVIDENCE_BUNDLE_MISMATCH,
@@ -2313,6 +2551,9 @@ def _looks_like_injection(text: str) -> bool:
 
 def _injection_flag(ctx: _Ctx) -> None:
     """Flag text that addresses an AI or gives instructions. Never acted on."""
+    if ctx.prior is not None:
+        ctx.flags.extend(ctx.prior.code_flags(FLAG_PROMPT_INJECTION))  # about the source text
+        return
     refs = sorted(
         ev.evidence_id for ev in ctx.evidence.values() if ev.text and _looks_like_injection(ev.text)
     )
@@ -2339,22 +2580,8 @@ def _injection_flag(ctx: _Ctx) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def verify(
-    extraction: s.ExtractionResult,
-    evidence_bundles: Sequence[s.EvidenceBundle],
-    *,
-    rules_version: str = RULES_VERSION,
-    batch_policy: BatchPolicy | None = None,
-) -> s.VerifiedDocument:
-    """Verify one extraction and route it under both policies."""
-    from intake_engine import route as routing  # route.py imports this module's constants
-
-    index, used, rejected, gaps = _build_index(extraction, evidence_bundles)
-    ctx = _Ctx(extraction, rules_version, batch_policy, index, gaps)
-    for path, obs in s.iter_observations(extraction):
-        ctx.support[path] = _assess_support(ctx, path, obs)
-    _assess_bank_support(ctx)
-
+def _run_checks(ctx: _Ctx) -> None:
+    extraction = ctx.extraction
     for rec in extraction.records:
         if rec.record_type in ("receipt", "invoice"):
             _sales_checks(ctx, rec)
@@ -2371,12 +2598,8 @@ def verify(
             fail_text="The verifier could not confirm that the source holds no transactions.",
         )
 
-    verdicts = {path: _verdict(sup, ctx.derived.get(path)) for path, sup in ctx.support.items()}
-    for rec in extraction.records:
-        _required_flags(ctx, rec)
-    _support_flags(ctx, verdicts)
-    _document_flags(ctx, rejected)
-    _injection_flag(ctx)
+
+def _failed_check_flags(ctx: _Ctx) -> None:
     for check in ctx.checks:
         if check.status == "fail":
             ctx.flags.append(
@@ -2389,14 +2612,319 @@ def verify(
                 )
             )
 
-    unrouted = s.VerifiedDocument(
-        extraction=extraction,
-        evidence_bundle_ids=used,
-        rules_version=rules_version,
-        field_verdicts=verdicts,
-        checks=ctx.checks,
-        flags=ctx.flags,
-        assumptions=ctx.assumptions,
-    )
+
+def _routed(unrouted: s.VerifiedDocument) -> s.VerifiedDocument:
+    from intake_engine import route as routing  # route.py imports this module's constants
+
     routings = [d for policy in routing.POLICIES for d in routing.route(unrouted, policy)]
     return s.VerifiedDocument(**{**dict(unrouted), "routings": routings})
+
+
+def verify(
+    extraction: s.ExtractionResult,
+    evidence_bundles: Sequence[s.EvidenceBundle],
+    *,
+    rules_version: str = RULES_VERSION,
+    batch_policy: BatchPolicy | None = None,
+) -> s.VerifiedDocument:
+    """Verify one extraction and route it under both policies."""
+    index, used, rejected, gaps = _build_index(extraction, evidence_bundles)
+    ctx = _Ctx(extraction, rules_version, batch_policy, index, gaps)
+    for path, obs in s.iter_observations(extraction):
+        ctx.support[path] = _assess_support(ctx, path, obs)
+    _assess_bank_support(ctx)
+    _run_checks(ctx)
+
+    verdicts = {path: _verdict(sup, ctx.derived.get(path)) for path, sup in ctx.support.items()}
+    for rec in extraction.records:
+        _required_flags(ctx, rec)
+    _support_flags(ctx, verdicts)
+    _document_flags(ctx, rejected)
+    _injection_flag(ctx)
+    _failed_check_flags(ctx)
+
+    return _routed(
+        s.VerifiedDocument(
+            extraction=extraction,
+            evidence_bundle_ids=used,
+            rules_version=rules_version,
+            field_verdicts=verdicts,
+            checks=ctx.checks,
+            flags=ctx.flags,
+            assumptions=ctx.assumptions,
+        )
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Re-verification after human corrections
+# --------------------------------------------------------------------------- #
+
+_VERIFY_FLAGS = frozenset(
+    {
+        FLAG_REQUIRED_ABSENT,
+        FLAG_REQUIRED_UNREADABLE,
+        FLAG_REQUIRED_UNKNOWN,
+        FLAG_REQUIRED_AMBIGUOUS,
+        FLAG_REQUIRED_NORMALIZATION_FAILED,
+        FLAG_DERIVED_TOTAL,
+        FLAG_INCOMPLETE_RECORD_LIST,
+        FLAG_EXTRACTION_ERROR,
+        FLAG_UNSUPPORTED_MATERIAL_VALUE,
+        FLAG_EVIDENCE_REF_UNRESOLVED,
+        FLAG_EVIDENCE_BUNDLE_MISMATCH,
+        FLAG_DATE_ORDER_UNCONFIRMED,
+        FLAG_DATE_YEAR_NOT_PRINTED,
+        FLAG_PROMPT_INJECTION,
+        FLAG_SPLIT_TENDER,
+        FLAG_PARTIAL_PAYMENT,
+        FLAG_CURRENCY_DIFFERS_FROM_BATCH,
+    }
+)
+
+
+def _written_by_verify(flag: s.Flag) -> bool:
+    return flag.code in _VERIFY_FLAGS or flag.code.startswith(
+        (f"{FLAG_CHECK_FAILED}:", FLAG_GROUNDING_GAP_PREFIX)
+    )
+
+
+def _record_currency_assumption(a: s.AppliedAssumption) -> str | None:
+    """The record ID when this is one record's currency assumption, as verify writes it."""
+    if a.kind == "currency" and len(a.record_ids) == 1:
+        if a.fields == [f"records/{a.record_ids[0]}/currency"]:
+            return a.record_ids[0]
+    return None
+
+
+def _prior_of(document: s.VerifiedDocument) -> _Prior:
+    corrected = {
+        path: v.resolution
+        for path, v in sorted(document.field_verdicts.items())
+        if v.resolution.origin == "human_corrected"
+    }
+    kept, per_record = [], {}
+    for a in document.assumptions:
+        rid = _record_currency_assumption(a)
+        if rid is not None:
+            per_record.setdefault(rid, []).append(a)
+        elif a.policy_id != ASM_NO_UNLISTED_ADJUSTMENTS:
+            kept.append(a)
+    return _Prior(document, corrected, kept, per_record)
+
+
+def _recovered_policy(document: s.VerifiedDocument) -> BatchPolicy | None:
+    """The declared batch currency, recovered from an assumption that applied it."""
+    for a in document.assumptions:
+        if a.kind == "currency" and a.authority == "batch_policy":
+            unscoped = any(
+                f.code == FLAG_GROUNDING_GAP_PREFIX + CHK_CURRENCY for f in document.flags
+            )
+            scope = None if unscoped else frozenset({document.extraction.source_id})
+            return BatchPolicy(a.policy_id, a.value, scope)
+    return None
+
+
+def _unknown(cls: type[s.Observation[Any]]) -> s.Observation[Any]:
+    return cls(value=None, status="unknown")
+
+
+def _new_child(list_name: str, child_id: str) -> Any:
+    """A line, adjustment or other amount a person added. Nothing about it is known
+    except the fields the person sets; an adjustment's effect stays unknown."""
+    if list_name == "line_items":
+        return s.LineItem(
+            line_id=child_id,
+            description=_unknown(s.TextObservation),
+            amount=_unknown(s.AmountObservation),
+            quantity=_unknown(s.AmountObservation),
+            unit_price=_unknown(s.AmountObservation),
+        )
+    if list_name == "adjustments":
+        return s.Adjustment(
+            adjustment_id=child_id,
+            kind="other",
+            label=_unknown(s.TextObservation),
+            amount=_unknown(s.AmountObservation),
+            effect="unknown",
+            scope="unknown",
+        )
+    return s.AdditionalAmount(
+        amount_id=child_id,
+        role="other",
+        label=_unknown(s.TextObservation),
+        amount=_unknown(s.AmountObservation),
+        currency=_unknown(s.CurrencyObservation),
+    )
+
+
+_CHILD_ID_FIELDS = {
+    "line_items": "line_id",
+    "adjustments": "adjustment_id",
+    "additional_amounts": "amount_id",
+}
+
+
+def _effective_observation(
+    original: s.Observation[Any], resolution: s.Resolution
+) -> s.Observation[Any]:
+    """The human value as a read observation. "No value" keeps an unread status, or
+    becomes ``unknown`` when the extractor had read something."""
+    cls = type(original)
+    if resolution.value is not None:
+        return cls(value=resolution.value, status="read")
+    status = original.status if original.status != "read" else "unknown"
+    return cls(value=None, status=status, evidence_refs=list(original.evidence_refs))
+
+
+def _effective_record(record: Any, corrections: list[tuple[list[str], s.Resolution]]) -> Any:
+    updates: dict[str, Any] = {}
+    children = {
+        name: list(getattr(record, name)) for name in _CHILD_ID_FIELDS if hasattr(record, name)
+    }
+    for rest, resolution in corrections:
+        if len(rest) == 1:
+            original = getattr(record, rest[0], None)
+            if isinstance(original, s.Observation):
+                updates[rest[0]] = _effective_observation(original, resolution)
+            continue
+        list_name, child_id, name = rest
+        if list_name not in children:
+            continue
+        items = children[list_name]
+        id_field = _CHILD_ID_FIELDS[list_name]
+        index = next((i for i, c in enumerate(items) if getattr(c, id_field) == child_id), None)
+        if index is None:
+            items.append(_new_child(list_name, child_id))
+            index = len(items) - 1
+        child = items[index]
+        original = getattr(child, name, None)
+        if isinstance(original, s.Observation):
+            items[index] = child.model_copy(
+                update={name: _effective_observation(original, resolution)}
+            )
+    return record.model_copy(update={**updates, **children})
+
+
+def _effective_extraction(
+    extraction: s.ExtractionResult, corrected: dict[str, s.Resolution]
+) -> s.ExtractionResult:
+    """A working copy in which every human-corrected field reads as the human value.
+
+    Used only to compute checks. The VerifiedDocument keeps the original extraction.
+    """
+    by_record: dict[str, list[tuple[list[str], s.Resolution]]] = {}
+    for path, resolution in corrected.items():
+        parts = path.split("/")
+        if parts[0] == "records":
+            by_record.setdefault(parts[1], []).append((parts[2:], resolution))
+    if not by_record:
+        return extraction
+    records = [
+        _effective_record(r, by_record[r.record_id]) if r.record_id in by_record else r
+        for r in extraction.records
+    ]
+    return extraction.model_copy(update={"records": records})
+
+
+def _reverified_verdicts(
+    ctx: _Ctx, document: s.VerifiedDocument, observed: dict[str, s.Observation[Any]]
+) -> dict[str, s.FieldVerdict]:
+    """Corrected verdicts are kept, derivations recomputed, the rest carried over.
+
+    A field with no earlier verdict (a document not written by ``verify``) gets the
+    verdict ``verify`` gives a value with no evidence.
+    """
+    old = document.field_verdicts
+    verdicts: dict[str, s.FieldVerdict] = {}
+    for path, obs in observed.items():
+        prior = old.get(path)
+        bare = _Support(path=path, obs=obs, kind=_kind(obs))
+        if prior is not None and prior.resolution.origin == "human_corrected":
+            verdicts[path] = prior
+        elif path in ctx.derived:
+            verdicts[path] = _verdict(bare, ctx.derived[path])
+        elif prior is None or prior.resolution.origin == "derived":
+            verdicts[path] = _verdict(bare, None)
+        else:
+            verdicts[path] = prior
+    for path, prior in old.items():
+        verdicts.setdefault(path, prior)  # a line or adjustment a person added
+    return verdicts
+
+
+def _carried_support_flags(
+    ctx: _Ctx, verdicts: dict[str, s.FieldVerdict], observed: dict[str, s.Observation[Any]]
+) -> None:
+    """The support flags of ``verify``, from verdicts and earlier flags. A corrected
+    field needs no evidence support and carries none of these flags."""
+    assert ctx.prior is not None
+    corrected = ctx.prior.corrected
+    material = _material_paths(ctx, observed)
+    for path in material:
+        obs = observed[path]
+        if path in corrected or obs.value is None:
+            continue
+        if verdicts[path].support == "unsupported" and _kind(obs) != "enum":
+            ctx.flags.append(
+                s.Flag(
+                    code=FLAG_UNSUPPORTED_MATERIAL_VALUE,
+                    severity="review",
+                    record_ids=_record_of(path),
+                    fields=[path],
+                    evidence_refs=list(obs.evidence_refs),
+                    explanation="No cited evidence contains this value as a whole token.",
+                )
+            )
+        ctx.flags.extend(ctx.prior.field_flags(FLAG_DATE_ORDER_UNCONFIRMED, path))
+        rid = _record_of(path)
+        if not (rid and ctx.status(rid[0], CHK_DATE_IN_PERIOD) == "pass"):
+            ctx.flags.extend(ctx.prior.field_flags(FLAG_DATE_YEAR_NOT_PRINTED, path))
+    material_set = set(material) - set(corrected)
+    for path in observed:
+        for flag in ctx.prior.field_flags(FLAG_EVIDENCE_REF_UNRESOLVED, path):
+            severity = "review" if path in material_set else "info"
+            ctx.flags.append(flag.model_copy(update={"severity": severity}))
+
+
+def reverify(document: s.VerifiedDocument) -> s.VerifiedDocument:
+    """Re-verify a verified document after review, without its evidence bundles.
+
+    The effective value of a field is the human-corrected resolution where one
+    exists, otherwise what the verifier resolved before. The extraction is not
+    changed. Value-only checks (arithmetic, dates, balances, currency) and the
+    bounded total derivation are recomputed from effective values; a corrected
+    total is never overwritten. Evidence-based checks keep their earlier result
+    unless an input was corrected, in which case they are unverifiable. Verdicts
+    of uncorrected, non-derived fields and the assumptions the verifier does not
+    recompute are carried over. Flags and both routings are recomputed.
+
+    For a document with no corrections the result equals what ``verify`` wrote.
+    """
+    prior = _prior_of(document)
+    effective = _effective_extraction(document.extraction, prior.corrected)
+    ctx = _Ctx(effective, document.rules_version, _recovered_policy(document), {}, [], prior=prior)
+    ctx.assumptions.extend(prior.kept_assumptions)
+    ctx.flags.extend(f for f in document.flags if not _written_by_verify(f))
+    _run_checks(ctx)
+
+    observed = dict(s.iter_observations(document.extraction))
+    verdicts = _reverified_verdicts(ctx, document, observed)
+    for rec in effective.records:
+        _required_flags(ctx, rec)
+    _carried_support_flags(ctx, verdicts, observed)
+    _document_flags(ctx, [])
+    _injection_flag(ctx)
+    _failed_check_flags(ctx)
+
+    return _routed(
+        s.VerifiedDocument(
+            extraction=document.extraction,
+            evidence_bundle_ids=document.evidence_bundle_ids,
+            rules_version=document.rules_version,
+            field_verdicts=verdicts,
+            checks=ctx.checks,
+            flags=ctx.flags,
+            assumptions=ctx.assumptions,
+        )
+    )

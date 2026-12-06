@@ -5,6 +5,7 @@ change one thing at a time.
 """
 
 import json
+import sys
 from datetime import date
 from decimal import Decimal
 
@@ -29,6 +30,7 @@ from intake_engine.verify import (
     _match_date,
     _match_period_bound,
     _match_value,
+    reverify,
     verify,
 )
 from tests import contract_examples as ex
@@ -36,6 +38,40 @@ from tests import contract_examples as ex
 OCR = s.Producer(kind="ocr", name="test-ocr", version="0")
 PARSER = s.Producer(kind="parser", name="test-parser", version="0")
 VLM = s.Producer(kind="vlm", name="test-vlm", version="0")
+
+
+# --------------------------------------------------------------------------- reverify equality
+
+_VERIFIED: list[s.VerifiedDocument] = []
+
+
+def assert_reverify_is_identity(doc: s.VerifiedDocument) -> None:
+    """With no correction, re-verifying from the document alone changes nothing."""
+    again = reverify(doc)
+    assert again.checks == doc.checks
+    assert again.flags == doc.flags
+    assert again.assumptions == doc.assumptions
+    assert again.routings == doc.routings
+    assert again.field_verdicts == doc.field_verdicts
+    assert s.canonical_json(again) == s.canonical_json(doc)
+
+
+def checked_verify(module):
+    """Wrap a test module's ``verify`` so every document it produces is also re-verified."""
+    original = module.verify
+
+    def wrapper(*args, **kwargs):
+        doc = original(*args, **kwargs)
+        assert_reverify_is_identity(doc)
+        _VERIFIED.append(doc)
+        return doc
+
+    return wrapper
+
+
+@pytest.fixture(autouse=True)
+def _reverify_every_fixture(monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "verify", checked_verify(sys.modules[__name__]))
 
 
 # --------------------------------------------------------------------------- builders
@@ -1333,3 +1369,173 @@ def test_line_sum_reads_not_itemized_adjustments_the_same_way():
     doc = verify(ext, [bundle])
     assert check(doc, "LINE_SUM").status == "fail"  # no adjustment can explain the gap
     assert routes(doc) == ("exception", "exception")
+
+
+# ------------------------------------------------------------------ reverify (verify-0.3.0)
+
+
+def corrected(doc, path, value, event_id="ev-c1"):
+    """What review does: the human value becomes the field's resolution, then reverify."""
+    verdicts = dict(doc.field_verdicts)
+    verdicts[path] = s.FieldVerdict(
+        support="not_applicable",
+        resolution=s.Resolution(
+            value=value, origin="human_corrected", correction_event_id=event_id
+        ),
+    )
+    return assert_valid(reverify(s.VerifiedDocument(**{**dict(doc), "field_verdicts": verdicts})))
+
+
+def ambiguous_date_receipt():
+    """The clean receipt, except that its date prints as 03/04/2026 (two readings)."""
+    ext, bundle = clean_receipt()
+    date_obs = s.DateObservation(
+        value=None,
+        status="read",
+        evidence_refs=["ocr-run-01:l1"],
+        raw_text="03/04/2026",
+        normalization=s.Normalization(outcome="ambiguous", candidates=["2026-03-04", "2026-04-03"]),
+    )
+    ext = with_record(ext, "r1", document_date=date_obs)
+    items = [
+        i.model_copy(update={"text": "03/04/2026 10:42"}) if i.evidence_id.endswith(":l1") else i
+        for i in bundle.items
+    ]
+    return ext, rebuild(bundle.model_copy(update={"items": items}))
+
+
+def itemless_receipt():
+    """The receipt example (unreadable total, read subtotal, one tax line) without items."""
+    ext = with_record(ex.receipt_extraction(), "r1", line_items=[], items_complete="not_itemized")
+    return verify(ext, [ex.receipt_evidence()])
+
+
+def test_reverify_without_corrections_reproduces_verify_for_named_fixtures():
+    # Every verify() call in this module and in test_route.py is checked the same way
+    # by the autouse fixture above; this names the main fixtures explicitly.
+    receipt, receipt_bundle = clean_receipt()
+    invoice, invoice_bundle = invoice_with_ocr()
+    bank_ext, bank_bundle = bank_case(with_balances=True, lines_complete="complete")
+    for doc in (
+        verify(ex.receipt_extraction(), [ex.receipt_evidence()]),
+        verify(receipt, [receipt_bundle]),
+        verify(ex.invoice_extraction(), []),
+        verify(invoice, [invoice_bundle]),
+        verify(ex.bank_extraction(), [ex.bank_evidence()]),
+        verify(
+            ex.bank_extraction(),
+            [ex.bank_evidence()],
+            batch_policy=BatchPolicy("batch-usd", "USD", frozenset({ex.BANK_SOURCE_ID})),
+        ),
+        verify(bank_ext, [bank_bundle]),
+        verify(ex.failed_extraction(), []),
+        itemless_receipt(),
+    ):
+        assert_reverify_is_identity(doc)
+
+
+def test_corrected_ambiguous_date_leaves_exception():
+    ext, bundle = ambiguous_date_receipt()
+    doc = verify(ext, [bundle])
+    assert routes(doc) == ("exception", "exception")
+    assert {"REQUIRED_AMBIGUOUS", "DATE_ORDER_UNCONFIRMED"} & flag_codes(doc)
+    fixed = corrected(doc, "records/r1/document_date", "2026-03-04")
+    verdict = fixed.field_verdicts["records/r1/document_date"]
+    assert (verdict.resolution.origin, verdict.resolution.correction_event_id) == (
+        "human_corrected",
+        "ev-c1",
+    )
+    assert fixed.extraction == doc.extraction  # the observation stays as it was read
+    assert not {"REQUIRED_AMBIGUOUS", "DATE_ORDER_UNCONFIRMED"} & flag_codes(fixed)
+    assert check(fixed, "TOTAL").status == "pass"
+    assert check(fixed, "AMOUNT_ROLE").status == "pass"  # its inputs were not corrected
+    # Nothing unresolved and no failed check: clean under both policies. Posting still
+    # needs a person's approval on the worksheet.
+    assert routes(fixed) == ("clean", "clean")
+
+
+def test_correction_to_no_value_leaves_a_required_field_unresolved():
+    ext, bundle = clean_receipt()
+    doc = corrected(verify(ext, [bundle]), "records/r1/merchant", None)
+    assert "REQUIRED_UNKNOWN" in flag_codes(doc)
+    assert "REQUIRED_UNRESOLVED:merchant" in reasons(doc, "evidence_neutral")
+    assert routes(doc) == ("exception", "exception")
+
+
+def test_derived_total_follows_a_corrected_input_and_yields_to_a_corrected_total():
+    doc = itemless_receipt()
+    total = doc.field_verdicts["records/r1/total"].resolution
+    assert (total.origin, total.value) == ("derived", "35.87")
+
+    # A person corrects the subtotal: the total is derived again, from the new value.
+    doc = corrected(doc, "records/r1/subtotal", "34.25", "ev-1")
+    total = doc.field_verdicts["records/r1/total"].resolution
+    assert total == s.Resolution(
+        value="36.87",
+        origin="derived",
+        formula_id=FORMULA_SUBTOTAL_PLUS_ADJUSTMENTS,
+        input_fields=["records/r1/subtotal", "records/r1/adjustments/a1/amount"],
+    )
+    assert check(doc, "TOTAL").expected == "36.87"
+    assert "human_corrected:records/r1/subtotal" in check(doc, "TOTAL").assumptions
+    assert "records/r1/subtotal" in check(doc, "TOTAL").explanation
+    assert "DERIVED_TOTAL" in flag_codes(doc)
+    assert "DERIVED:total" in reasons(doc, "evidence_neutral")
+    assert routes(doc) != ("clean", "clean")  # a derived value never routes clean
+
+    # A person then sets the total itself to a value that disagrees: the human value
+    # wins, the check fails visibly, and nothing else is adjusted to make it hold.
+    doc = corrected(doc, "records/r1/total", "36.00", "ev-2")
+    total = doc.field_verdicts["records/r1/total"].resolution
+    assert (total.origin, total.value) == ("human_corrected", "36.00")
+    result = check(doc, "TOTAL")
+    assert (result.status, result.observed, result.expected) == ("fail", "36.00", "36.87")
+    assert doc.field_verdicts["records/r1/subtotal"].resolution.value == "34.25"
+    assert "CHECK_FAILED:TOTAL" in flag_codes(doc)
+    assert "DERIVED_TOTAL" not in flag_codes(doc)
+    assert routes(doc) == ("exception", "exception")
+
+    doc = corrected(doc, "records/r1/total", "36.87", "ev-3")
+    assert check(doc, "TOTAL").status == "pass"
+    assert routes(doc)[1] == "review"  # the corrected total's role is not evidenced
+
+
+def test_corrected_input_of_an_evidence_check_is_unverifiable_not_passed():
+    ext, bundle = clean_receipt()
+    doc = verify(ext, [bundle])
+    assert check(doc, "AMOUNT_ROLE").status == "pass"
+    doc = corrected(doc, "records/r1/total", "35.87")
+    role = check(doc, "AMOUNT_ROLE")
+    assert (role.status, role.reason_code) == ("unverifiable", "input_human_corrected")
+    assert check(doc, "TOTAL").status == "pass"  # value-only checks are recomputed
+    assert routes(doc) == ("review", "review")
+
+    bank_ext, bank_bundle = bank_case()
+    bank = verify(bank_ext, [bank_bundle])
+    assert check(bank, "BANK_ROW", "b2").status == "pass"
+    bank = corrected(bank, "records/b2/description", "ACH PRINT SHOP")
+    row = check(bank, "BANK_ROW", "b2")
+    assert (row.status, row.reason_code) == ("unverifiable", "input_human_corrected")
+    assert check(bank, "BANK_ROW", "b1").status == "pass"  # untouched line keeps its result
+
+
+def test_corrected_balance_rechecks_the_running_balance_chain():
+    ext, bundle = bank_case(with_balances=True, lines_complete="complete")
+    doc = verify(ext, [bundle])
+    assert {check(doc, "BANK_BALANCE", r).status for r in ("b1", "b2", "b3")} == {"pass"}
+    doc = corrected(doc, "records/b2/amount", "-12.00")
+    assert check(doc, "BANK_BALANCE", "b2").status == "fail"
+    assert check(doc, "BANK_OPENING_CLOSING", None).status == "fail"
+    direction = check(doc, "BANK_DIRECTION", "b2")
+    assert (direction.status, direction.reason_code) == ("unverifiable", "input_human_corrected")
+    assert routes(doc, "b2") == ("exception", "exception")
+
+
+def test_corrected_currency_is_checked_against_the_statement_header():
+    ext, bundle = bank_case()
+    doc = verify(ext, [bundle])
+    assert [a.policy_id for a in doc.assumptions] == [ASM_CURRENCY_FROM_HEADER] * 3
+    doc = corrected(doc, "records/b1/currency", "EUR")
+    assert check(doc, "CURRENCY", "b1").status == "fail"
+    assert check(doc, "CURRENCY", "b2").status == "pass"
+    assert [a.record_ids for a in doc.assumptions] == [["b2"], ["b3"]]

@@ -16,8 +16,12 @@
         1
       ],
       "eligible": false,
-      "ineligibility_reason": "No currency is printed; currency treatment needs review.",
-      "currency_assumption": "USD",
+      "ineligibility_reason": "The synthetic payload has no independently audited bank row and column mapping.",
+      "currency_assumption": {
+        "value": "USD",
+        "authority": "batch_policy",
+        "policy_id": "batch-currency-usd"
+      },
       "fields": {
         "posting_date": {
           "status": "read",
@@ -60,8 +64,12 @@
         1
       ],
       "eligible": false,
-      "ineligibility_reason": "No currency is printed; currency treatment needs review.",
-      "currency_assumption": "USD",
+      "ineligibility_reason": "The synthetic payload has no independently audited bank row and column mapping.",
+      "currency_assumption": {
+        "value": "USD",
+        "authority": "batch_policy",
+        "policy_id": "batch-currency-usd"
+      },
       "fields": {
         "posting_date": {
           "status": "read",
@@ -104,8 +112,12 @@
         1
       ],
       "eligible": false,
-      "ineligibility_reason": "No currency is printed; currency treatment needs review.",
-      "currency_assumption": "USD",
+      "ineligibility_reason": "The synthetic payload has no independently audited bank row and column mapping.",
+      "currency_assumption": {
+        "value": "USD",
+        "authority": "batch_policy",
+        "policy_id": "batch-currency-usd"
+      },
       "fields": {
         "posting_date": {
           "status": "read",

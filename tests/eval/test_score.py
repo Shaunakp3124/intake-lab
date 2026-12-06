@@ -56,7 +56,7 @@ def eligible_bank(labels):
     )
     document = examples.bank_verified()
     records = [
-        record.model_copy(update={"currency": s.TextObservation(status="read", value="usd")})
+        record.model_copy(update={"currency": s.CurrencyObservation(status="read", value="USD")})
         for record in document.extraction.records
     ]
     routings = [
@@ -73,6 +73,8 @@ def eligible_bank(labels):
         update={
             "extraction": document.extraction.model_copy(update={"records": records}),
             "routings": routings,
+            "assumptions": [],
+            "flags": [],
         }
     )
     return LabelSet(dataset_version="explicit-bank-currency", fixtures=(bank,)), document
@@ -612,3 +614,79 @@ def test_proposals_touching_exchangeable_predictions_get_no_truth_credit(labels,
     assert result["correct_proposed_links"]["numerator"] == 1
     assert result["false_proposed_links"]["numerator"] == 0
     assert result["proposal_recall"]["numerator"] == 1
+
+
+@pytest.mark.parametrize("authority", ["batch_policy", "document_context"])
+def test_eligible_bank_currency_requires_correct_scoped_assumption(labels, documents, authority):
+    bank = documents[2]
+    expected = {"value": "USD", "authority": authority, "policy_id": "frozen-currency"}
+    fixture = labels.fixtures[2].model_dump()
+    for row in fixture["records"]:
+        row.update(eligible=True, ineligibility_reason=None, currency_assumption=expected)
+    labelled_bank = FixtureLabel.model_validate(fixture)
+    labels = LabelSet(dataset_version="bank-context-currency", fixtures=(labelled_bank,))
+    assumptions = [
+        s.AppliedAssumption(
+            kind="currency",
+            **expected,
+            fields=[f"records/{record.record_id}/currency"],
+            explanation="Synthetic fixture currency scope",
+        )
+        for record in bank.extraction.records
+    ]
+    statement = bank.extraction.statement
+    if authority == "document_context":
+        statement = statement.model_copy(
+            update={"currency": s.CurrencyObservation(status="read", value="USD")}
+        )
+    bank = bank.model_copy(
+        update={
+            "extraction": bank.extraction.model_copy(update={"statement": statement}),
+            "assumptions": assumptions,
+            "routings": [r.model_copy(update={"route": "clean"}) for r in bank.routings],
+        }
+    )
+    result = score(labels, [bank])
+    metric(result, "safe_automation_coverage", 3, 3)
+    metric(result, "required_field_correctness", 12, 12)
+    metric(result, "currency_assumption_correctness", 3, 3)
+    assert bank.extraction.records[0].currency.status == "absent"
+
+    for changes in ({"value": "EUR"}, {"fields": []}, {"policy_id": "unknown-policy"}):
+        wrong = [assumptions[0].model_copy(update=changes), *assumptions[1:]]
+        result = score(labels, [bank.model_copy(update={"assumptions": wrong})])
+        metric(result, "wrong_accepted", 1, 3)
+        metric(result, "currency_assumption_correctness", 2, 3)
+
+    conflicting_header = statement.model_copy(
+        update={"currency": s.CurrencyObservation(status="read", value="EUR")}
+    )
+    result = score(
+        labels,
+        [
+            bank.model_copy(
+                update={
+                    "extraction": bank.extraction.model_copy(
+                        update={"statement": conflicting_header}
+                    )
+                }
+            )
+        ],
+    )
+    metric(result, "wrong_accepted", 3, 3)
+    metric(result, "currency_assumption_correctness", 0, 3)
+
+
+def test_report_lists_defined_metrics_pending_automation():
+    report = score(LabelSet(dataset_version="empty", fixtures=()), [])
+    assert {
+        "document_level_paired_outcomes",
+        "stratum_breakdowns",
+        "evidence_text_availability",
+        "unexpected_derivations",
+        "post_review_scoring",
+        "statement_context",
+        "item_and_adjustment_completeness",
+        "additional_amounts",
+        "failure_taxonomy",
+    } <= report["unavailable_metrics"].keys()

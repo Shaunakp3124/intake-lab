@@ -108,13 +108,24 @@ class FieldLabel(LabelModel):
         return self
 
 
+class CurrencyAssumptionLabel(LabelModel):
+    value: str
+    authority: Literal["batch_policy", "document_context"]
+    policy_id: Ident
+
+    @model_validator(mode="after")
+    def _currency_code(self) -> "CurrencyAssumptionLabel":
+        schema.CurrencyObservation(status="read", value=self.value)
+        return self
+
+
 class RecordLabel(LabelModel):
     record_id: Ident
     record_type: RecordType
     pages: tuple[int, ...] = ()
     fields: dict[str, FieldLabel]
     invoice_amount_role: Literal["total", "amount_due"] | None = None
-    currency_assumption: str | None = None
+    currency_assumption: CurrencyAssumptionLabel | None = None
     eligible: bool
     ineligibility_reason: str | None = None
     line_items: dict[Ident, dict[str, FieldLabel]] | None = None
@@ -151,15 +162,15 @@ class RecordLabel(LabelModel):
                     raise ValueError("only a sales record's grand total is derivable in v0.1")
                 canonical_value("decimal", label.derived.value)
         if self.currency_assumption is not None:
-            canonical_value("currency", self.currency_assumption)
-            if self.fields["currency"].status != "absent":
-                raise ValueError("a currency assumption requires an absent printed currency")
+            if self.record_type != "bank_line" or self.fields["currency"].status != "absent":
+                raise ValueError("a bank currency assumption needs an absent line currency")
         if self.eligible == bool(self.ineligibility_reason):
             raise ValueError("ineligible records need a reason, eligible records have none")
         if self.eligible and any(
             label.allow_null
             for name, label in self.fields.items()
-            if name in self.required_fields or label.material
+            if (name in self.required_fields or label.material)
+            and (name != "currency" or self.currency_assumption is None)
         ):
             raise ValueError("eligible records need readable, resolvable required/material fields")
         return self

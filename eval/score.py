@@ -5,9 +5,12 @@ from decimal import Decimal
 from typing import Literal
 
 from intake_engine.schema import (
+    AppliedAssumption,
     Observation,
     ReconciliationResult,
+    Resolution,
     ReviewState,
+    Route,
     SourceRecord,
     VerifiedDocument,
 )
@@ -71,9 +74,7 @@ def _score_fields(
     for name, field in sorted(label.fields.items()):
         kind = RECORD_FIELDS[label.record_type][name]
         observation = getattr(prediction, name, None)
-        path = f"records/{prediction.record_id}/{name}" if prediction is not None else ""
-        verdict = document.field_verdicts.get(path) if document is not None else None
-        resolution = verdict.resolution if verdict is not None else None
+        resolution = _resolution(document, prediction, name) if prediction is not None else None
         correct = _field_correct(field, observation, kind)
         counts.add("field_correctness", correct)
         counts.add(
@@ -103,11 +104,57 @@ def _score_fields(
             )
         if name in label.required_fields:
             counts.add("required_field_correctness", correct)
+    if label.currency_assumption is not None:
+        counts.add(
+            "currency_assumption_correctness",
+            prediction is not None and _currency_usable(label, prediction, document),
+        )
 
 
-def _resolution(document: VerifiedDocument, record: SourceRecord, name: str):
+def _resolution(document: VerifiedDocument, record: SourceRecord, name: str) -> Resolution | None:
     verdict = document.field_verdicts.get(f"records/{record.record_id}/{name}")
     return verdict.resolution if verdict is not None else None
+
+
+def _currency_assumptions(
+    document: VerifiedDocument, record: SourceRecord
+) -> list[AppliedAssumption]:
+    path = f"records/{record.record_id}/currency"
+    return [
+        assumption
+        for assumption in document.assumptions
+        if assumption.kind == "currency"
+        and (assumption.fields or assumption.record_ids)
+        and (not assumption.fields or path in assumption.fields)
+        and (not assumption.record_ids or record.record_id in assumption.record_ids)
+    ]
+
+
+def _currency_usable(label: RecordLabel, record: SourceRecord, document: VerifiedDocument) -> bool:
+    assumptions = _currency_assumptions(document, record)
+    expected = label.currency_assumption
+    if expected is None:
+        return not assumptions
+    if len(assumptions) != 1 or record.currency.status != "absent":
+        return False
+    assumption = assumptions[0]
+    if (assumption.value, assumption.authority, assumption.policy_id) != (
+        expected.value,
+        expected.authority,
+        expected.policy_id,
+    ):
+        return False
+    resolution = _resolution(document, record, "currency")
+    if resolution is not None and (
+        resolution.origin not in ("observed", "unresolved") or resolution.value is not None
+    ):
+        return False
+    statement = document.extraction.statement
+    if statement is None:
+        return False
+    if expected.authority == "batch_policy":
+        return statement.currency.status == "absent"
+    return statement.currency.status == "read" and statement.currency.value == expected.value
 
 
 def _unsafe_fields(
@@ -123,6 +170,12 @@ def _unsafe_fields(
             continue
         kind = RECORD_FIELDS[label.record_type][name]
         resolution = _resolution(document, prediction, name)
+        if name == "currency" and (
+            label.currency_assumption is not None or _currency_assumptions(document, prediction)
+        ):
+            if not _currency_usable(label, prediction, document):
+                unsafe.append(name)
+            continue
         if not _field_correct(field, getattr(prediction, name), kind) or (
             resolution is not None
             and (
@@ -136,7 +189,9 @@ def _unsafe_fields(
     return unsafe
 
 
-def _alignment_key(record: SourceRecord, document: VerifiedDocument, routes: tuple) -> str:
+def _alignment_key(
+    record: SourceRecord, document: VerifiedDocument, routes: tuple[Route | None, ...]
+) -> str:
     observations = []
     for name in sorted(RECORD_FIELDS[record.record_type]):
         obs = getattr(record, name)
@@ -151,7 +206,10 @@ def _alignment_key(record: SourceRecord, document: VerifiedDocument, routes: tup
                 (resolved.origin, resolved.value, resolved.formula_id) if resolved else None,
             )
         )
-    return json.dumps((record.record_type, sorted(record.pages), observations, routes))
+    currency = sorted(
+        (a.value, a.authority, a.policy_id) for a in _currency_assumptions(document, record)
+    )
+    return json.dumps((record.record_type, sorted(record.pages), observations, currency, routes))
 
 
 def _align_document(
@@ -161,13 +219,13 @@ def _align_document(
         return {}, set()
     all_routes = {(r.policy_id, r.record_id): r.route for r in document.routings}
 
-    def paired_routes(record):
+    def paired_routes(record: SourceRecord) -> tuple[Route | None, ...]:
         return tuple(
             all_routes.get((policy, record.record_id))
             for policy in ("strict_anchor", "evidence_neutral")
         )
 
-    def safety_cost(label, record):
+    def safety_cost(label: RecordLabel, record: SourceRecord) -> int:
         if not label.eligible or _unsafe_fields(label, record, document):
             return 0
         strict, neutral = paired_routes(record)
@@ -373,13 +431,22 @@ def score(
         if review_state is not None
         else {"unavailable": "No ReviewState was supplied."},
         "unavailable_metrics": {
+            "document_level_paired_outcomes": "Requires a paired multi-arm report.",
+            "stratum_breakdowns": "Requires a frozen stratum manifest and aggregation.",
             "line_items_and_adjustments": "Repeated-field alignment and scoring are pending.",
+            "item_and_adjustment_completeness": "List completeness is not scored.",
+            "additional_amounts": "Secondary roles, values and currencies need child alignment.",
+            "statement_context": "Only the currency needed for a labelled assumption is checked.",
+            "unexpected_derivations": "Requires a closed-world derivation and rule audit.",
+            "post_review_scoring": "Only the structural ReviewState audit is implemented.",
+            "evidence_text_availability": "Requires the complete evidence index.",
+            "failure_taxonomy": "Failure layers need independent adjudication.",
             "semantic_structure_and_attribution": "Contextual materiality needs adjudication.",
             "unsupported_assertions": "Unlabelled or unsupported assertions need audit.",
             "evidence_reference_existence": "Evidence bundles are outside the scorer inputs.",
             "evidence_text_compatibility": "The scorer lacks the complete evidence index.",
             "evidence_visual_audit": "Requires independent inspection of the original page.",
-            "derived_lineage_validity": "Requires rule, input revision and evidence audit.",
+            "derived_lineage_validity": "Needs a rule, current inputs and evidence audit.",
             "check_availability_and_correctness": "Independent expected checks are not scored.",
             "contradictions_and_false_alarms": "Independent check and flag audit is pending.",
             "flags_per_record": "Flag burden and actionability are not scored.",

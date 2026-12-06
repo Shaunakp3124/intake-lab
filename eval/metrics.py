@@ -8,6 +8,7 @@ METRIC_NAMES = (
     "observation_status_accuracy",
     "observed_value_exactness",
     "derived_value_correctness",
+    "currency_assumption_correctness",
     "wrong_accepted",
     "silent_omissions",
     "omitted_records",

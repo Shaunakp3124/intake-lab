@@ -1,6 +1,6 @@
 """One-to-one record alignment using only fixture-local source observations."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -158,9 +158,9 @@ def align_records(
     predictions: list[SourceRecord],
     order_key: Callable[[SourceRecord], str],
     safety_cost: Callable[[RecordLabel, SourceRecord], int],
-) -> tuple[dict[str, Alignment], set[str]]:
+) -> tuple[dict[str, Alignment], dict[str, set[str]]]:
     if not labels or not predictions:
-        return {}, set()
+        return {}, {}
     ordered_labels = sorted(labels, key=lambda record: record.record_id)
     ordered_predictions = sorted(predictions, key=lambda r: (order_key(r), r.record_id))
     pairs = _pairs(ordered_labels, ordered_predictions)
@@ -172,7 +172,7 @@ def align_records(
     ]
     optimal = _optimal_columns(costs)
     prediction_count = len(predictions)
-    ambiguous_predictions = set()
+    ambiguous_predictions: dict[str, set[str]] = defaultdict(set)
     tied = []
     # The safety cost encodes two policy counts with a strict-first priority.
     # Multiplying the primary cost by this bound keeps both ahead of safety.
@@ -182,7 +182,10 @@ def align_records(
         is_tied = len(real) + bool(choices - real) > 1
         tied.append(is_tied)
         if is_tied:
-            ambiguous_predictions.update(ordered_predictions[col].record_id for col in real)
+            for col in real:
+                ambiguous_predictions[ordered_predictions[col].record_id].add(
+                    ordered_labels[row].record_id
+                )
         costs[row] = [cost * safety_bound for cost in costs[row]]
         if is_tied:
             for col in real:

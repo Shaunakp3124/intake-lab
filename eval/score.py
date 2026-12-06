@@ -214,9 +214,9 @@ def _alignment_key(
 
 def _align_document(
     labels: tuple[RecordLabel, ...], document: VerifiedDocument | None
-) -> tuple[dict[str, Alignment], set[str]]:
+) -> tuple[dict[str, Alignment], dict[str, set[str]]]:
     if document is None:
-        return {}, set()
+        return {}, {}
     all_routes = {(r.policy_id, r.record_id): r.route for r in document.routings}
 
     def paired_routes(record: SourceRecord) -> tuple[Route | None, ...]:
@@ -255,7 +255,7 @@ def score(
         raise ValueError("score one run per source; score repeats independently")
     counts = Counts()
     assigned: dict[str, tuple[str, str]] = {}
-    ambiguous_refs: set[str] = set()
+    ambiguous_refs: dict[str, set[tuple[str, str]]] = {}
     document_rows = []
     invalid_reasons = []
     route_versions: set[str] = set()
@@ -299,7 +299,14 @@ def score(
         pairs, ambiguous = _align_document(fixture.records, doc)
         if doc is not None:
             prefix = f"{fixture.source_id}/{doc.extraction.run.run_id}"
-            ambiguous_refs.update(f"{prefix}/{record_id}" for record_id in ambiguous)
+            ambiguous_refs.update(
+                {
+                    f"{prefix}/{record_id}": {
+                        (fixture.fixture_id, label_id) for label_id in label_ids
+                    }
+                    for record_id, label_ids in ambiguous.items()
+                }
+            )
         matched_ids = {alignment.prediction.record_id for alignment in pairs.values()}
         rows = []
         for label in sorted(fixture.records, key=lambda label: label.record_id):

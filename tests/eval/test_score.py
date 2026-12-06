@@ -602,17 +602,25 @@ def test_alignment_reports_weak_singleton(labels, documents):
     }
 
 
-def test_proposals_touching_exchangeable_predictions_get_no_truth_credit(labels, documents):
+@pytest.mark.parametrize(
+    ("relation", "indeterminate", "false"),
+    [("payment_of", ["lk-1"], 0), ("other", [], 1)],
+)
+def test_proposals_touching_exchangeable_predictions_get_no_truth_credit(
+    labels, documents, relation, indeterminate, false
+):
     bank = documents[2]
     first, second, third = bank.extraction.records
     duplicate = first.model_copy(update={"record_id": third.record_id})
     bank = replace_records(bank, [first, second, duplicate])
-    result = score(
-        labels, [*documents[:2], bank, documents[3]], examples.reconciliation_proposed()
-    )["reconciliation"]
-    assert result["indeterminate_proposed_link_ids"] == ["lk-1"]
+    batch = examples.reconciliation_proposed()
+    batch = batch.model_copy(
+        update={"links": [batch.links[0].model_copy(update={"relation": relation}), batch.links[1]]}
+    )
+    result = score(labels, [*documents[:2], bank, documents[3]], batch)["reconciliation"]
+    assert result["indeterminate_proposed_link_ids"] == indeterminate
     assert result["correct_proposed_links"]["numerator"] == 1
-    assert result["false_proposed_links"]["numerator"] == 0
+    assert result["false_proposed_links"]["numerator"] == false
     assert result["proposal_recall"]["numerator"] == 1
 
 

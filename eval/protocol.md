@@ -161,9 +161,9 @@ remaining tie, use pages, scalar observations, effective resolutions,
 applicable currency assumptions and routes in a fixed order. Candidate IDs
 can order interchangeable display references after those inputs are identical.
 They cannot settle link truth. Proposals touching an exchangeable endpoint
-receive no truth credit and are marked indeterminate, including when an
-extra prediction could have been matched under an equally strong assignment.
-Design benchmark link targets with distinguishable source occurrences.
+receive no truth credit. They are indeterminate if the possible endpoints
+and relation allow a true pair, including when an extra prediction might
+have matched. Design benchmark link targets with distinguishable occurrences.
 Inspect blind samples of weak and tied alignments. Preserve the primary
 result and version any later adjudication.
 
@@ -343,9 +343,9 @@ labelled denominator includes links involving a missed extraction record.
 
 Translate a predicted full record reference through the evaluation alignment.
 Credit a labelled pair and relation at most once. A proposal with a wrong
-relation, definitely unaligned endpoint or duplicate credit is false. An
-exchangeable endpoint makes the proposal indeterminate. It receives no recall
-credit and remains in the proposal denominator. Count ambiguous and rejected
+relation, definitely unaligned endpoint or duplicate credit is false. A
+possibly true proposal with an exchangeable endpoint is indeterminate.
+It earns no recall credit and stays in the denominator. Count ambiguous and rejected
 links separately. Always use the archived pre-review snapshot for proposal
 metrics. Every system-confirmed link breaches D009 and receives no credit.
 
@@ -353,7 +353,7 @@ metrics. Every system-confirmed link breaches D009 and receives no credit.
 |---|---|---|
 | Correct proposed links | Distinct labelled eligible pairs correctly proposed with the right relation | All proposed links |
 | False proposed links | Proposals with no correct pair after alignment, excluding indeterminate endpoints | All proposed links |
-| Indeterminate proposed links | Proposals with an exchangeable endpoint | All proposed links |
+| Indeterminate proposed links | Possibly true proposals with an exchangeable endpoint | All proposed links |
 | Proposal recall | Distinct labelled pairs with a correct proposal | All labelled linkable pairs |
 | Missed proposed links | Labelled pairs without a correct proposal | All labelled linkable pairs |
 | Rows suppressed without authorized confirmation | Missing input records plus unsupported grouping reductions | All expected record rows before confirmation |

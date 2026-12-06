@@ -61,7 +61,7 @@ from intake_engine.review import apply_event, initial_review_state
 from intake_engine.route import POLICY_NEUTRAL
 from intake_engine.runtime import ModelClient
 from intake_engine.store import LocalStore, StoreError
-from intake_engine.verify import RULES_VERSION, BatchPolicy, invoice_amount_role, required_fields
+from intake_engine.verify import RULES_VERSION, BatchPolicy, required_fields
 from intake_engine.verify import verify as run_verify
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1048,7 +1048,9 @@ class BatchService:
             "recordless_sources": [],
             "history": {"applied": [], "rejected": [], "settings": []},
             "revisions": {},
-            "ready": state is not None,
+            # Both must hold: the state is written just before the batch is marked
+            # ready, and review actions are refused until it is.
+            "ready": state is not None and meta.get("status") == "ready",
         }
         by_source = {}
         if state is not None:
@@ -1242,7 +1244,7 @@ def _field_row(
         kind = "human_corrected"
     elif resolution is not None and resolution.origin == "derived":
         kind = "derived"
-    elif unresolved_read:
+    elif unresolved_read and current[1] != "assumed":
         kind = "ambiguous"
     elif (
         resolution is not None
@@ -1251,9 +1253,11 @@ def _field_row(
         and observation.value is not None
     ):
         kind = "unresolved"
-    elif observation.status == "read":
+    elif observation.status == "read" and current[1] != "assumed":
         kind = "observed"
     elif current[1] == "assumed":
+        # Also an ambiguous printed symbol that a declared batch currency settled:
+        # the page must show the value the worksheet and the exports use.
         declared = any(a["authority"] != "document_context" for a in assumptions)
         kind = "assumed" if declared or not assumptions else "inherited"
     else:
@@ -1324,11 +1328,11 @@ def _record_view(
             fields.append(row)
         else:
             list_name, child_id, name = parts
-            if events:
-                last = events[-1]
-                current = (last["new_value"], "human_corrected")
-            else:
-                current = _child_current(document, path, obs)
+            # The re-verified verdict holds the normalised corrected value, the same
+            # one the exports use. The typed text is only a fallback.
+            current = _child_current(document, path, obs)
+            if events and current[1] != "human_corrected":
+                current = (events[-1]["new_value"], "human_corrected")
             row = _field_row(
                 path=path,
                 name=name,
@@ -1530,7 +1534,16 @@ def _record_summary(view: RecordView, filenames: dict[str, str]) -> dict:
             date_name = "transaction_date"
     else:
         date_name, party_name = "document_date", "merchant"
-        amount_name = invoice_amount_role(record) if record.record_type == "invoice" else "total"
+        # The amount a payment is matched on, in the reconciler's order: what was
+        # paid, else the total, else an amount due printed with no total. A paid
+        # invoice's 0.00 balance is never shown as its amount.
+        paid = view.amount("amount_paid")
+        if paid is not None and paid != 0:
+            amount_name = "amount_paid"
+        elif view.amount("total") is not None or view.amount("amount_due") is None:
+            amount_name = "total"
+        else:
+            amount_name = "amount_due"
     date_value, amount, party = view.get(date_name), view.get(amount_name), view.get(party_name)
     return {
         "key": view.ref.key,

@@ -392,10 +392,16 @@ function renderPanel(doc) {
 
 function renderStatement(doc) {
   const table = fieldTable(doc, null, doc.statement.fields);
+  // A statement field opens the same detail panel as a record field (support,
+  // normalisation, assumptions); it has no correction form.
+  const detail = h("div", { class: "field-detail-slot" });
+  const field = ctx.selection.recordKey === null ? doc.statement.fields.find((f) => f.path === ctx.selection.fieldPath) : null;
+  if (field) detail.append(renderFieldDetail(doc, null, field));
   return section(
     "Statement",
     h("p", { class: "muted small" }, "Facts printed once for the whole statement. Lines complete: ", code(doc.statement.lines_complete)),
     table,
+    detail,
   );
 }
 
@@ -608,7 +614,7 @@ function renderFieldDetail(doc, record, field) {
     const resolution = verdict.resolution;
     if (resolution.origin === "derived") {
       const inputs = resolution.input_fields.map((path) => {
-        const input = allFields(record).find((f) => f.path === path);
+        const input = (record ? allFields(record) : doc.statement ? doc.statement.fields : []).find((f) => f.path === path);
         return h("li", {}, input ? `${fieldLabel(input.name)} = ${fmtValue(input.current.value)}` : path, " ", code(path));
       });
       add("Formula", describeFormula(resolution.formula_id) || "", " ", code(resolution.formula_id), h("ul", { class: "plain-list" }, inputs));

@@ -19,6 +19,7 @@ import json
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -63,6 +64,12 @@ def _error(code: str, message: str, status: int) -> JSONResponse:
     return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
 
 
+def _same_origin(origin: str, request: Request) -> bool:
+    """The Origin header names the host this request was sent to. "null" never does."""
+    host = request.headers.get("host", "")
+    return bool(host) and urlsplit(origin).netloc.lower() == host.lower()
+
+
 def _chunks(upload: UploadFile, size: int = 1 << 20) -> Iterator[bytes]:
     stream = upload.file
     stream.seek(0)
@@ -84,9 +91,15 @@ def create_app(
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        if request.method not in ("GET", "HEAD") and request.headers.get(CLIENT_HEADER) != "1":
+        changing = request.method not in ("GET", "HEAD")
+        origin = request.headers.get("origin")
+        if changing and request.headers.get(CLIENT_HEADER) != "1":
             response = _error(
                 "missing_client_header", f"State-changing requests need {CLIENT_HEADER}: 1.", 403
+            )
+        elif changing and origin is not None and not _same_origin(origin, request):
+            response = _error(
+                "cross_origin", "State-changing requests must come from this application.", 403
             )
         else:
             response = await call_next(request)

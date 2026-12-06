@@ -129,7 +129,10 @@ def _prepare_image(data: bytes) -> Image.Image:
     """
     with Image.open(io.BytesIO(data)) as opened:
         opened.load()
-        if "A" in opened.getbands() or "transparency" in opened.info:
+        if opened.mode.startswith("I;16"):
+            # Pillow clips rather than rescales 16-bit gray, which erases soft strokes.
+            image = opened.convert("I").point(lambda value: value * (1 / 256)).convert("L")
+        elif "A" in opened.getbands() or "transparency" in opened.info:
             rgba = opened.convert("RGBA")
             image = Image.new("RGB", rgba.size, "white")
             image.paste(rgba, mask=rgba.getchannel("A"))
@@ -254,7 +257,7 @@ class TesseractProducer:
         name = rep.representation_id
         try:
             image = _prepare_image(representations.read(source.source_id, name))
-        except (KeyError, OSError, ValueError, Image.DecompressionBombError) as error:
+        except (KeyError, OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
             out.gap(page, f"could not read image representation {name}: {type(error).__name__}")
             return
         producer = Producer(kind="ocr", name=self.producer_id, version=self.producer_version)
@@ -609,7 +612,7 @@ class NativeTextProducer:
 
 # --------------------------------------------------------------------------- views
 
-_BREAKS_AND_CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f  ]")
+_BREAKS_AND_CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def spans_as_prompt_text(bundle: EvidenceBundle) -> str:

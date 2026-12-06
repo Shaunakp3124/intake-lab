@@ -7,6 +7,8 @@ from intake_engine.reconcile import reconcile
 from intake_engine.review import apply_event, initial_review_state
 from tests import contract_examples as ex
 from tests.test_reconcile import (
+    BAKERY,
+    DAY,
     POLICIES,
     assert_valid,
     bank,
@@ -282,13 +284,69 @@ def test_rejecting_one_ambiguous_link_never_confirms_the_other():
     assert [x.status for x in state.reconciliation.links] == ["rejected", "proposed"]
 
 
+def link_to(state, record_id):
+    return next(x for x in state.reconciliation.links if x.b.record_id == record_id)
+
+
 def test_confirming_an_alternative_withdraws_the_other_proposal():
-    undated = bank_record("b2", day=None, text="POS MAPLE STREET")
-    state = start(sale(), bank(bank_record("b1", day=date(2026, 5, 4)), undated))
-    proposed, other = state.reconciliation.links
-    assert (proposed.status, other.status) == ("proposed", "ambiguous")
-    state = step(state, decision(state, other, "ev-1", "confirm"))
-    assert [x.status for x in state.reconciliation.links] == ["ambiguous", "confirmed"]
+    # b2 is supported but its statement owner is not the payer, so it cannot be
+    # proposed and, scoring well below b1, does not block b1's proposal.
+    conflicting = bank(
+        bank_record("b2", day=None, text="POS MAPLE STREET"),
+        source_id="src-bank-2",
+        owner="Tidewater Studio",
+    )
+    state = start(sale(party="Juniper Labs"), bank(bank_record("b1", day=DAY)), conflicting)
+    assert (link_to(state, "b1").status, link_to(state, "b2").status) == (
+        "proposed",
+        "ambiguous",
+    )
+    state = step(state, decision(state, link_to(state, "b2"), "ev-1", "confirm"))
+    demoted = link_to(state, "b1")
+    assert (demoted.status, link_to(state, "b2").status) == ("ambiguous", "confirmed")
+    assert demoted.explanation.startswith("No longer the only plausible link")
+    assert "Dates: bank date 2026-05-04" in demoted.explanation
+
+
+def test_date_conflict_link_confirms_once_rejects_and_corrects_as_usual():
+    early = bank(bank_record(day=date(2026, 4, 30)))
+    state = start(sale(), early)
+    [link] = state.reconciliation.links
+    assert (link.status, link.features["date_check"]) == ("proposed", "bank_before_document")
+    assert len(state.reconciliation.entries) == 2
+    for entry in state.reconciliation.entries:
+        assert {"POSSIBLE_DOUBLE_COUNT", "DATE_CONFLICT_BANK_BEFORE_DOCUMENT"} <= set(entry.flags)
+
+    confirmed = step(state, decision(state, link, "ev-1", "confirm"))
+    [merged] = confirmed.reconciliation.entries
+    assert str(merged.signed_amount) == "-12.40"  # the payment is counted once
+    assert len(merged.source_records) == 2
+    assert "POSSIBLE_DOUBLE_COUNT" not in merged.flags
+    assert confirmed.reconciliation.flags == []
+
+    # A correction to a confirmed record withdraws the confirmation and splits the row.
+    corrected = step(
+        confirmed,
+        correction(confirmed, "src-sale", "document_date", "2026-05-04", "2026-04-29", "ev-2"),
+    )
+    [kept] = corrected.reconciliation.links
+    assert kept.status == "proposed"  # proposed afresh; never confirmed by the system
+    assert kept.features["date_check"] == "in_window"
+    assert kept.features["confirmation"] == "invalidated_by_correction"
+    assert len(corrected.reconciliation.entries) == 2
+    assert all("POSSIBLE_DOUBLE_COUNT" in e.flags for e in corrected.reconciliation.entries)
+
+    rejected = step(state, decision(state, link, "ev-3", "reject"))
+    assert [x.status for x in rejected.reconciliation.links] == ["rejected"]
+    for entry in rejected.reconciliation.entries:
+        assert not {"POSSIBLE_DOUBLE_COUNT", "DATE_CONFLICT_BANK_BEFORE_DOCUMENT"} & set(
+            entry.flags
+        )
+    again = step(
+        rejected, correction(rejected, "src-sale", "merchant", BAKERY, "Maple Bakery", "ev-4")
+    )
+    assert [x.status for x in again.reconciliation.links] == ["rejected"]
+    assert len(again.reconciliation.entries) == 2
 
 
 def add_event(source_id, record, event_id="ev-add"):
@@ -348,8 +406,12 @@ def test_externally_built_state_keeps_untouched_rows_verbatim():
     assert rows["e-receipt-b1"] == before["e-receipt-b1"]
     assert rows["e-b4"] == before["e-b4"]
     assert rows["e-b3"].description == "ANNUAL FEE"
-    # Unconfirmed links are recomputed from current values: 14 days is outside the window.
-    assert [x.link_id for x in after.reconciliation.links] == ["lk-1"]
+    # Unconfirmed links are recomputed from current values. The invoice link is 14 days
+    # outside the window: it stays, under its old ID, with the gap named.
+    assert sorted(x.link_id for x in after.reconciliation.links) == ["lk-1", "lk-2"]
+    invoice = next(x for x in after.reconciliation.links if x.link_id == "lk-2")
+    assert (invoice.status, invoice.features["date_check"]) == ("proposed", "gap_exceeds_window")
+    assert invoice.features["days_apart"] == "14"
 
 
 def test_functions_do_not_mutate_the_input_state():

@@ -2,6 +2,7 @@
 
 import csv
 import io
+from datetime import date
 
 import pytest
 
@@ -44,6 +45,33 @@ def test_proposed_link_annotates_and_confirmed_link_merges():
         "12.40",
         "-12.40",
     )
+
+
+def test_unconfirmed_link_warnings_and_double_count_are_visible():
+    state = start(sale(), bank(bank_record(day=date(2026, 5, 20))))
+    [link] = state.reconciliation.links
+    found = rows(state)
+    assert len(found) == 2
+    for item in found:
+        assert "POSSIBLE_DOUBLE_COUNT" in item["flags"]
+        assert "DATE_GAP_EXCEEDS_WINDOW" in item["flags"]
+        assert item["link_warnings"] == (
+            f"{link.link_id} proposed: POSSIBLE_DOUBLE_COUNT DATE_GAP_EXCEEDS_WINDOW "
+            "ATTRIBUTION_UNRESOLVED (document_role=payment_record, days_apart=16)"
+        )
+    [merged] = rows(step(state, decision(state, link, "ev-1", "confirm")))
+    assert merged["link_warnings"] == ""
+    assert "POSSIBLE_DOUBLE_COUNT" not in merged["flags"]
+    assert merged["amount"] == "-12.40"
+
+
+def test_ambiguous_invoice_date_shows_every_reading():
+    state = start(*contract_batch())
+    invoice = by_source(state, ex.INVOICE_SOURCE_ID)
+    assert "DATE_AMBIGUOUS_FOR_LINK" in invoice["link_warnings"]
+    assert "document_role=obligation" in invoice["link_warnings"]
+    assert "days_apart_candidates=2026-03-04:14 2026-04-03:-16" in invoice["link_warnings"]
+    assert invoice["amount"] == ""  # an obligation is not a cash movement
 
 
 def test_origins_of_derived_assumed_and_corrected_values():

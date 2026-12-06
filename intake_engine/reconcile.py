@@ -9,6 +9,14 @@ The only relation proposed here is ``payment_of`` between a sales record
 keeps its own row until a human confirms the link (D009). This module never
 emits a confirmed link.
 
+Date distance is scored, not used as a filter. A same-amount pair with real
+support (merchant tokens or a document reference) is surfaced at any date gap up
+to an outer limit; a gap outside the normal window, a bank date before the
+document date, an ambiguous or a missing date is named on the link
+(``date_check``) and flagged on both records. The link feature
+``document_role`` says whether the document is an obligation the bank line would
+pay (an unpaid or state-unknown invoice) or a record of the same payment.
+
 ``review`` and ``export`` reuse the record views and the projection below, so a
 worksheet row means the same thing before and after review.
 """
@@ -35,7 +43,9 @@ from intake_engine.schema import (
     VerifiedDocument,
 )
 
-POLICY_VERSION = "0.1.0"
+POLICY_VERSION = "0.2.0"
+PROPOSED_LEAD = "Only supported candidate for both records. Awaiting human confirmation."
+"""First sentence of a proposed link's explanation; the date and attribution notes follow."""
 
 
 @dataclass(frozen=True)
@@ -49,7 +59,14 @@ class ReconcileConfig:
 
     date_window_min_days: int = 0
     date_window_max_days: int = 7
-    """Bank date minus document date, inclusive."""
+    """The normal window: bank date minus document date, inclusive. It must contain 0.
+    Inside it the date adds to the score; outside it the pair is still surfaced
+    when supported, with a named date warning. Untuned default."""
+    date_outer_limit_days: int = 45
+    """A supported pair is surfaced up to this many days either side of the
+    document date; beyond it, the pair is dropped. Untuned default."""
+    date_conflict_penalty: Decimal = Decimal("0.05")
+    """Subtracted from the score when the gap is outside the normal window. Untuned default."""
     min_merchant_overlap: Decimal = Decimal("0.6")
     """Share of the merchant's name tokens that must appear in the bank description."""
     close_margin: Decimal = Decimal("0.15")
@@ -59,8 +76,13 @@ class ReconcileConfig:
     """Derived from the documents when not given."""
 
     def __post_init__(self) -> None:
-        if self.date_window_min_days > self.date_window_max_days:
-            raise ValueError("the date window is empty")
+        if not self.date_window_min_days <= 0 <= self.date_window_max_days:
+            raise ValueError("the date window must contain 0")
+        furthest = max(-self.date_window_min_days, self.date_window_max_days)
+        if self.date_outer_limit_days < furthest:
+            raise ValueError("date_outer_limit_days must cover the date window")
+        if self.date_conflict_penalty < 0:
+            raise ValueError("date_conflict_penalty cannot be negative")
         if not Decimal(0) < self.min_merchant_overlap <= Decimal(1):
             raise ValueError("min_merchant_overlap must be above 0 and at most 1")
         if self.close_margin < 0:
@@ -185,6 +207,34 @@ class RecordView:
         except ValueError:
             return None
 
+    def date_candidates(self, name: str) -> tuple[date, ...]:
+        """The readings of an ambiguous date whose value is unresolved. None is chosen.
+
+        Empty when the date has a value, or when a human set the field.
+        """
+        observation = getattr(self.record, name, None)
+        if observation is None or self.day(name) is not None:
+            return ()
+        path = f"records/{self.ref.record_id}/{name}"
+        if self.added:
+            if path in self.corrections:
+                return ()
+        else:
+            verdict = self.document.field_verdicts.get(path)
+            if verdict is not None and verdict.resolution.origin == "human_corrected":
+                return ()
+        normalization = observation.normalization
+        if normalization is None or normalization.outcome != "ambiguous":
+            return ()
+        found = set()
+        for text in normalization.candidates:
+            if _DATE_RE.fullmatch(text):
+                try:
+                    found.add(date.fromisoformat(text))
+                except ValueError:
+                    continue
+        return tuple(sorted(found))
+
     def currency(self) -> str | None:
         text = self.get("currency").value
         return text if text is not None and _CURRENCY_RE.fullmatch(text) else None
@@ -287,12 +337,25 @@ class _Scope:
     """Positive amounts a counterpart could equal, mapped to the field they come from."""
     match_amount: Decimal | None
     match_field: str
+    cash: bool = False
+    """Paid in cash: never linked, never a rival, but a same-amount bank line is flagged."""
+
+
+def _paid_in_cash(view: RecordView) -> bool:
+    """Payment method cash, or tendered and change both printed with no non-cash method."""
+    method = view.text("payment_method")
+    if method == "cash":
+        return True
+    if method in ("card", "transfer", "split"):
+        return False
+    return view.amount("tendered") is not None and view.amount("change") is not None
 
 
 def _sales_scope(view: RecordView) -> _Scope:
     total, paid = view.amount("total"), view.amount("amount_paid")
     due = view.amount("amount_due")
     state, method = view.text("payment_state"), view.text("payment_method")
+    cash = _paid_in_cash(view)
     other_roles = {a.role for a in view.record.additional_amounts}
     flags: set[str] = set()
 
@@ -323,15 +386,15 @@ def _sales_scope(view: RecordView) -> _Scope:
     if "charged_in_other_currency" in other_roles:
         flags.add("CURRENCY_AMBIGUOUS")
 
-    linkable = not flags and method != "cash"
+    linkable = not flags and not cash
     amounts: dict[Decimal, str] = {}
-    if method == "cash":
+    if cash:
         flags.add("CASH_NO_BANK_MATCH_EXPECTED")
-    elif "REFUND_OR_CREDIT" not in flags:
+    if "REFUND_OR_CREDIT" not in flags:
         for amount, name in ((total, "total"), (paid, "amount_paid")):
             if amount is not None and amount > 0:
                 amounts[amount] = name
-    return _Scope(tuple(sorted(flags)), linkable, amounts, match_amount, match_field)
+    return _Scope(tuple(sorted(flags)), linkable, amounts, match_amount, match_field, cash)
 
 
 def _bank_scope(view: RecordView) -> _Scope:
@@ -354,6 +417,119 @@ def _scope(view: RecordView) -> _Scope:
     return _bank_scope(view) if view.is_bank else _sales_scope(view)
 
 
+# --------------------------------------------------------------------------- dates
+
+_DATE_FLAGS = {
+    "bank_before_document": "DATE_CONFLICT_BANK_BEFORE_DOCUMENT",
+    "gap_exceeds_window": "DATE_GAP_EXCEEDS_WINDOW",
+    "document_date_ambiguous": "DATE_AMBIGUOUS_FOR_LINK",
+    "date_unavailable": "DATE_UNAVAILABLE_FOR_LINK",
+}
+
+
+def _days(count: int) -> str:
+    return f"{abs(count)} day" if abs(count) == 1 else f"{abs(count)} days"
+
+
+def _relative(gap: int) -> str:
+    """Where the bank date falls relative to the document date, in words."""
+    if gap == 0:
+        return "the same day as"
+    return f"{_days(gap)} {'after' if gap > 0 else 'before'}"
+
+
+@dataclass(frozen=True)
+class _Dates:
+    """The date relation of a sale and a bank line. Never resolves an ambiguous date."""
+
+    check: str
+    """in_window, bank_before_document, gap_exceeds_window, document_date_ambiguous or
+    date_unavailable."""
+    document_day: date | None
+    bank_day: date | None
+    candidates: tuple[date, ...]
+    readings: tuple[tuple[date, int], ...]
+    """Each usable document date with the bank date minus it, in days."""
+
+    def inside(self, config: ReconcileConfig) -> list[date]:
+        low, high = config.date_window_min_days, config.date_window_max_days
+        return [day for day, gap in self.readings if low <= gap <= high]
+
+    def beyond_outer_limit(self, config: ReconcileConfig) -> bool:
+        limit = config.date_outer_limit_days
+        return bool(self.readings) and all(abs(gap) > limit for _, gap in self.readings)
+
+    def sentence(self, config: ReconcileConfig) -> str:
+        low, high = config.date_window_min_days, config.date_window_max_days
+        window = f"the normal {low}..{high} day window"
+        if self.check in ("in_window", "bank_before_document", "gap_exceeds_window"):
+            gap = self.readings[0][1]
+            where = (
+                f"bank date {self.bank_day} is {_relative(gap)} the document date "
+                f"{self.document_day}"
+            )
+            if self.check == "in_window":
+                return f"Dates: {where}, inside {window}."
+            if self.check == "bank_before_document":
+                return (
+                    f"Date conflict: {where} ({gap} days apart). This can happen, for "
+                    "example when a receipt is dated or printed later, but needs review."
+                )
+            return (
+                f"Date gap: {where}, outside {window} "
+                f"(outer limit {config.date_outer_limit_days} days)."
+            )
+        if self.check == "document_date_ambiguous":
+            readings = ", ".join(str(day) for day in self.candidates)
+            if self.bank_day is None:
+                return (
+                    f"Document date is ambiguous (readings {readings}) and the bank line has "
+                    "no date, so no gap can be computed."
+                )
+            gaps = "; ".join(
+                f"reading {day} puts bank date {self.bank_day} {_relative(gap)} it"
+                for day, gap in self.readings
+            )
+            inside = self.inside(config)
+            if len(inside) == 1:
+                hint = (
+                    f" Only the reading {inside[0]} falls inside {window}: a hint for the "
+                    "reviewer, not a resolution of the date."
+                )
+            elif inside:
+                hint = f" More than one reading falls inside {window}."
+            else:
+                hint = f" No reading falls inside {window}."
+            return f"Document date is ambiguous and is not resolved here: {gaps}.{hint}"
+        missing = []
+        if self.document_day is None:
+            missing.append("the document date is missing or unreadable")
+        if self.bank_day is None:
+            missing.append("the bank line has no date")
+        return f"Date gap cannot be checked: {' and '.join(missing)}."
+
+
+def _dates(sale: RecordView, bank: RecordView, config: ReconcileConfig) -> _Dates:
+    document_day = sale.day("document_date")
+    bank_day = bank.day("posting_date") or bank.day("transaction_date")
+    candidates = () if document_day else sale.date_candidates("document_date")
+    days = (document_day,) if document_day else candidates
+    readings = tuple((d, (bank_day - d).days) for d in days) if bank_day else ()
+    if document_day and bank_day:
+        gap = readings[0][1]
+        if gap < config.date_window_min_days:
+            check = "bank_before_document"
+        elif gap > config.date_window_max_days:
+            check = "gap_exceeds_window"
+        else:
+            check = "in_window"
+    elif candidates:
+        check = "document_date_ambiguous"
+    else:
+        check = "date_unavailable"
+    return _Dates(check, document_day, bank_day, candidates, readings)
+
+
 # --------------------------------------------------------------------------- candidates
 
 
@@ -366,8 +542,51 @@ class _Candidate:
     linkable: bool
     """Both sides in scope and something besides the amount supports the pair."""
     passes: bool
-    """Linkable, the date window was checked and attribution does not conflict."""
+    """Linkable and attribution does not conflict. A date warning does not block."""
     reason: str
+    """What is wrong with the pair, for a rival's entry in ``competing``."""
+    problems: str
+    """Only what keeps the pair from being proposed on its own."""
+    notes: str
+    """Plain sentences on dates, attribution and what the link would mean."""
+    cash: bool = False
+
+
+def _attribution(sale: RecordView, bank: RecordView) -> tuple[str, str]:
+    party_text = sale.text("bill_to") or sale.text("payer")
+    owner_text = bank.statement("account_owner").value
+    party, owner = _name_tokens(party_text), _name_tokens(owner_text)
+    if party and owner:
+        if party & owner:
+            return "consistent", ""
+        return "conflict", (
+            f"Attribution conflict: the billed party ({party_text}) differs from the account "
+            f"owner ({owner_text}). Not resolved here."
+        )
+    if not owner:
+        return "owner_unknown", (
+            "Attribution unresolved: the statement does not name the account owner, so whose "
+            "payment this is has not been checked."
+        )
+    return "party_not_stated", ""
+
+
+def _document_role(sale: RecordView) -> tuple[str, str]:
+    state = sale.text("payment_state")
+    if sale.record.record_type == "invoice" and state != "paid":
+        return "obligation", (
+            "The invoice is an obligation, not a cash movement; the bank line would be its "
+            "payment. Both stay separate rows until a human confirms."
+        )
+    if state == "paid":
+        return "payment_record", (
+            "Both records describe one payment: summing both rows would count it twice "
+            "until a human confirms the link."
+        )
+    return "payment_state_unknown", (
+        "The document does not say it was paid; the bank line may be its payment. Both "
+        "rows are kept until a human confirms."
+    )
 
 
 def _evaluate(
@@ -394,13 +613,12 @@ def _evaluate(
         pair_flags.setdefault(sale.ref.key, set()).add(code)
         pair_flags.setdefault(bank.ref.key, set()).add(code)
 
-    sale_day = sale.day("document_date")
-    bank_day = bank.day("posting_date") or bank.day("transaction_date")
-    days = (bank_day - sale_day).days if sale_day and bank_day else None
-    in_window = (
-        days is not None and config.date_window_min_days <= days <= config.date_window_max_days
-    )
-    if days is not None and not in_window:
+    # Date distance is a feature. A supported pair survives any gap up to the outer
+    # limit; a pair with nothing but the amount must sit inside the normal window.
+    dates = _dates(sale, bank, config)
+    if dates.beyond_outer_limit(config):
+        return None
+    if not supported and dates.readings and not dates.inside(config):
         return None
 
     if debit not in sale_scope.amounts:
@@ -418,53 +636,91 @@ def _evaluate(
             mark("CROSS_SCOPE_AMOUNT_MATCH")
         return None
 
-    party = _name_tokens(sale.text("bill_to") or sale.text("payer"))
-    owner = _name_tokens(bank.statement("account_owner").value)
-    conflict = bool(party and owner) and not party & owner
+    attribution, attribution_note = _attribution(sale, bank)
+    role, role_note = _document_role(sale)
 
     score = Decimal("0.40") + Decimal("0.35") * overlap
-    if in_window:
-        furthest = max(abs(config.date_window_min_days), abs(config.date_window_max_days))
-        distance = Decimal(abs(days)) / Decimal(furthest + 1)
+    if dates.check == "in_window":
+        furthest = max(-config.date_window_min_days, config.date_window_max_days)
+        distance = Decimal(abs(dates.readings[0][1])) / Decimal(furthest + 1)
         score += Decimal("0.15") * (1 - distance)
+    elif dates.check in ("bank_before_document", "gap_exceeds_window"):
+        score -= config.date_conflict_penalty
     if reference_ok:
         score += Decimal("0.07")
     if card == "match":
         score += Decimal("0.03")
     score = score.quantize(Decimal("0.0001"))
 
-    basis = sale_scope.amounts[debit]
+    warnings = []
+    if dates.check != "in_window":
+        warnings.append(_DATE_FLAGS[dates.check])
+    if attribution == "conflict":
+        warnings.append("ATTRIBUTION_CONFLICT")
+    elif attribution == "owner_unknown":
+        warnings.append("ATTRIBUTION_UNRESOLVED")
+
+    exact = dates.document_day is not None and dates.readings
     features = {
         "amount": "exact",
-        "amount_basis": basis,
+        "amount_basis": sale_scope.amounts[debit],
         "currency": sale_currency if sale_currency and bank_currency else "unresolved",
-        "days_apart": "unavailable" if days is None else str(days),
+        "date_check": dates.check,
+        "document_date": (
+            str(dates.document_day)
+            if dates.document_day
+            else ("ambiguous" if dates.candidates else "unavailable")
+        ),
+        "bank_date": str(dates.bank_day) if dates.bank_day else "unavailable",
+        "days_apart": str(dates.readings[0][1]) if exact else "unavailable",
         "date_window_days": f"{config.date_window_min_days}..{config.date_window_max_days}",
+        "date_outer_limit_days": str(config.date_outer_limit_days),
         "merchant_token_overlap": format(overlap.quantize(Decimal("0.01")), "f"),
         "merchant_tokens_matched": " ".join(sorted(shared)),
         "reference": "match" if reference_ok else "no_match",
         "card_last4": card,
-        "attribution": "conflict" if conflict else "no_conflict_seen",
+        "attribution": attribution,
+        "document_role": role,
+        "warnings": " ".join(warnings),
     }
+    if dates.candidates:
+        features["document_date_candidates"] = " ".join(str(d) for d in dates.candidates)
+        features["days_apart_candidates"] = (
+            " ".join(f"{day}:{gap}" for day, gap in dates.readings) or "unavailable"
+        )
 
     in_scope = sale_scope.linkable and bank_scope.linkable and debit == sale_scope.match_amount
     linkable = in_scope and supported
-    passes = linkable and in_window and not conflict
+    passes = linkable and attribution != "conflict"
     problems = []
-    if not in_scope:
+    if sale_scope.cash:
+        problems.append("paid in cash; no bank match expected")
+    elif not in_scope:
         problems.append("a record is outside one-to-one scope")
     if card == "mismatch":
         problems.append("card suffix differs")
     if not (merchant_ok or reference_ok):
         problems.append("same amount, no merchant or reference support")
-    if days is None:
-        problems.append("date window cannot be checked")
-    if conflict:
+    if attribution == "conflict":
         problems.append("account owner and billed party differ")
-    reason = "; ".join(problems) or "same amount, supported, inside the date window"
-    if conflict and linkable:
-        mark("ATTRIBUTION_CONFLICT")
-    return _Candidate(sale, bank, score, features, linkable, passes, reason)
+    date_problem = [] if dates.check == "in_window" else [f"date: {dates.check}"]
+    reason = "; ".join(problems + date_problem) or "same amount, supported, inside the date window"
+    notes = " ".join(n for n in (dates.sentence(config), attribution_note, role_note) if n)
+    if linkable:
+        for code in warnings:
+            mark(code)
+    return _Candidate(
+        sale,
+        bank,
+        score,
+        features,
+        linkable,
+        passes,
+        reason,
+        "; ".join(problems),
+        notes,
+        cash=sale_scope.cash,
+    )
 
 
 @dataclass(frozen=True)
@@ -521,7 +777,7 @@ def analyse(
             other
             for key in (item.sale.ref.key, item.bank.ref.key)
             for other in by_record[key]
-            if other is not item
+            if other is not item and not other.cash
         ]
         close = [r for r in rivals if r.score >= item.score - config.close_margin]
         unique = item.passes and not close and not any(r.passes for r in rivals)
@@ -534,11 +790,14 @@ def analyse(
             )
         competing.sort(key=lambda c: (-c.score, c.record.key))
         if unique:
-            explanation = "Only supported candidate for both records. Awaiting human confirmation."
+            lead = PROPOSED_LEAD
         elif rivals:
-            explanation = f"Not the only plausible candidate or not fully checked: {item.reason}."
+            lead = f"Not the only plausible candidate: {len(rivals)} competing."
+            if item.problems:
+                lead = f"{lead} Also: {item.problems}."
         else:
-            explanation = f"Cannot be proposed: {item.reason}."
+            lead = f"Cannot be proposed on its own: {item.problems}."
+        explanation = f"{lead} {item.notes}"
         links.append(
             MatchLink(
                 link_id=link_id_for(item.sale.ref, item.bank.ref),
@@ -800,6 +1059,12 @@ def project_entries(
             flags.add("PROPOSED_LINK")
         if "ambiguous" in statuses:
             flags.add("AMBIGUOUS_LINK")
+        if any(
+            link.relation == "payment_of" and link.status in ("proposed", "ambiguous")
+            for link in touching
+        ):
+            # A row summer would count the payment twice until a human confirms.
+            flags.add("POSSIBLE_DOUBLE_COUNT")
         cells = project_cells(members)
         if len(members) == 1 and not statuses - {"rejected"}:
             view = members[0]

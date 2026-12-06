@@ -812,8 +812,8 @@ def test_shared_request_parts_are_typed():
 @pytest.mark.parametrize(
     ("returned", "expected"),
     [
-        ("+1200.00", "1200.00"),
-        ("+1,200.00", "1200.00"),
+        ("+3450.00", "3450.00"),
+        ("+3,450.00", "3450.00"),
         ("-1,234,567.89", "-1234567.89"),
         ("1,200", None),  # could be a decimal comma: not accepted
         ("1.200,00", None),

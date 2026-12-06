@@ -99,8 +99,8 @@ Keep the sign and currency, apply no exchange rate or rounding tolerance,
 and accept only plain decimal strings in truth/serialized numeric resolution.
 Arithmetic checks can separately apply the frozen rule tolerance. ISO dates
 are exact calendar dates with no locale guessing, arbitrary year or role
-substitution. Uppercase three-letter currency codes; validate ISO 4217 and
-explicit source support in the label audit. Text uses Unicode NFC, casefolding
+substitution. Uppercase three-letter currency codes and validate ISO 4217
+and explicit source support in the label audit. Text uses Unicode NFC, casefolding
 and whitespace collapse. Identifiers use Unicode NFC and trim outer
 whitespace, preserving case, punctuation and leading zeros. Enum strings
 are exact. Keep accents, suffixes and token order. Ambiguity alternatives
@@ -121,7 +121,7 @@ For bank lines they are description, reference, posting date and signed amount.
 Compare only observed, non-null values with the normalization above. A pair
 is admissible when the merchant, document reference, bank description or
 bank reference agrees, or when at least two anchors agree, or when the type
-occurs exactly once on each side and the known pages do not conflict. A
+occurs exactly once on each side and the pages overlap or are unspecified. A
 singleton may therefore align despite a wrong value and be penalized at field
 level. Multi-record cases with wholly damaged identity may yield an omission
 and an extra, which is reported.
@@ -173,8 +173,8 @@ document-level exception decisions distinct from record routing.
 - `evidence_neutral` ignores evidence producer and anchor tier as routing
   prerequisites. It permits consideration for clean based on the same required
   material values, known contradictions, uncertainty, applicability and
-  check rules. A known source contradiction still matters. An absent pointer
-  or a model-reported quote alone does not lower this policy's routing.
+  check rules. A known source contradiction still matters. Missing pointers
+  and model-reported quotes have no independent routing effect.
   For types lacking arithmetic checks, apply the same domain checks and
   waive only the independent anchor requirement. This is an evaluation policy
   only. Use strict anchoring in the product scope.
@@ -187,7 +187,7 @@ projection is policy-independent. If projection consumes routing, use paired
 reconciliation artifacts with the appropriate policy ID on worksheet entries.
 Report worksheet checks for each corresponding snapshot. A raw baseline
 without routing needs an explicit accepted-by-default comparison with its
-coverage displayed. It does not qualify as either named policy.
+coverage displayed as a separate baseline condition.
 
 | Automated metric | Numerator | Denominator |
 |---|---|---|
@@ -210,18 +210,17 @@ coverage displayed. It does not qualify as either named policy.
 | Surfaced source failures | Returned sources with zero records and a typed extraction error or document-level exception | All manifest sources |
 | Expected source failures surfaced | Deliberately failing labelled sources with a surfaced source failure | All deliberately failing labelled sources |
 
-A general error on a partial document does not identify which transaction
-is missing. Its unaligned transactions count as silent under this draft.
-Use the visible document result for the whole-source rule. A reconciliation
-failure entry is useful corroboration but does not repair a missing extraction
-artifact. A missing observation is a field miss and never an explicit
+With a general error on a partial document, count its unaligned transactions
+as silent because the error lacks a transaction scope. Apply the whole-source
+rule to the visible document result. Use reconciliation failure entries as
+corroboration. A missing observation is a field miss and never an explicit
 abstention. A correct `derived` value earns separate derivation credit.
 For a correct, materially usable record, required and material scalar
 observations must be correct, and any explicit resolution for these fields
 must agree with the source value and retain observed origin. When a verdict is
 absent, use the original observation as the effective value for scalar scoring.
 That fallback conveys no evidence support. Human corrections get their own
-post-review analysis. They do not earn pre-review credit. Adjudicate
+post-review analysis. Adjudicate
 unexpected derivations and bad lineage separately.
 
 ### Evidence, verification and operational metrics
@@ -350,8 +349,7 @@ describes the sample.
 
 Publish wrong-accepted and silent-omission counts separately with their
 respective denominators. Never combine them. D016 gives at least 50% safe
-review-free coverage as a provisional product hypothesis, not an empirical
-result. Show it together with safety, including zero-clean and zero-eligible
+review-free coverage as a provisional product hypothesis. Show it together with safety, including zero-clean and zero-eligible
 runs. Require surfaced/appropriate handling of seeded blockers and investigate
 known contextual misses before an acceptance claim. Compare evidence quality,
 review burden and actual cost after safety and coverage. Preserve trade-offs
@@ -376,8 +374,8 @@ the three-arm OCR comparison.
 
 Alignment/location metadata, layout cues, OCR errors, modality capabilities
 and token consumption necessarily differ. The C model can receive duplicated
-and complementary information. Do not equalize tokens by silently truncating
-an arm. Preregister input handling, expose all truncations and score their
+and complementary information. Preserve the complete inputs where feasible.
+Preregister input handling, expose all truncations and score their
 failures under the same manifest. Report actual bytes, page counts,
 resolution, OCR output size/span count, modality-specific input tokens when
 reported, output tokens, staged latency and actual live cost, distinguishing
@@ -411,7 +409,7 @@ Proposed practical margins for owner approval before runs:
 | Any wrong accepted on the document | All primary benchmark documents in the paired split, planned 18 on holdout | Zero discordant documents and zero events in either arm to call the safety outcome acceptable/equivalent |
 | Any silent omission on the document | The same all-document denominator, reported separately | Zero discordant documents and zero events in either arm |
 | Any unauthorized reconciliation effect | All preregistered reconciliation-exposed documents, count frozen with the batch manifest | Zero affected and zero discordant documents |
-| Fully safe review-free handling of eligible records on the document | Primary documents with at least one eligible record, exact paired denominator frozen per split | Up to 1 discordant document on calibration and up to 2 on holdout, with both arms meeting the provisional record-level 50% coverage floor |
+| Fully safe review-free handling of eligible records on the document | Primary documents with at least one eligible record, exact paired denominator frozen per split | Zero discordant documents for eligible denominator below 10. Allow 1 at 10 or more, and 2 on holdout at 16 or more, with both arms meeting the provisional record-level 50% coverage floor. |
 
 For the last outcome, require every eligible record on that document to be
 correctly clean and the document to have no wrong accepted records or silent
@@ -420,11 +418,8 @@ from being hidden by a small net difference. The count margins are judgement
 calls. D016 motivates no budget for losing an entire document to a silent
 failure. One calibration document and two holdout documents are about a
 tenth of the planned split if most documents are eligible, a proposed
-tolerable difference in manual handling at this research scale. A much smaller
-eligible denominator merits fewer discordant documents or an inconclusive
-finding, with the final cap decided before output. These are empirical
-decision tolerances for this suite, separate from formal population-equivalence
-claims. Say **inconclusive** when evidence is sparse, discordance exceeds the
+tolerable difference in manual handling at this research scale. The caps tighten when fewer documents qualify and are decision tolerances
+for this suite. Population equivalence would require separate evidence. Say **inconclusive** when evidence is sparse, discordance exceeds the
 registered limits without a clear trade-off, or failure/cost constraints
 prevent a fair paired comparison. Avoid claims based on narrow apparent
 differences. Even zero events in 18 independent Bernoulli trials would yield
@@ -475,8 +470,8 @@ labels directly from those parameters and semantic role assignments.
 Deterministic transformations update the label for what they cover. Keep the
 generator commit, seeds, template IDs, fonts, raster settings, transformation
 parameters, bytes/hashes and generated label version. Human audit validates
-the recipe's assertions against the released fixture. It does not recreate
-nominal truth from OCR/model output. Record real reconstruction, if ever
+the recipe's assertions against the released fixture, using the generated
+truth as the audit starting point. Record real reconstruction, if ever
 authorized, apart from independently synthetic generation.
 
 Generate structured templates with deterministic wrapping and varied layouts.
@@ -558,8 +553,8 @@ file permissions and prompt rules cannot enforce secrecy here.
 4. Owner retains the sealed package, raw predictions and score audit. Agents
    get aggregate counts and approved sanitized findings after freeze.
    Publish the commitment and reproduction metadata alongside the report.
-   Do not release case-level diagnostics to builders while claiming that same
-   holdout as untouched for a repair. If off-machine isolation and a controlled
+   Reuse for an independent repair evaluation requires a fresh sealed set
+   once builders receive case-level diagnostics. If off-machine isolation and a controlled
    run cannot be arranged, hold the corpus encrypted with an owner-only key
    off the agent host, postpone the independent run, and report the limitation.
 
@@ -639,11 +634,11 @@ and owner approval before a shared contract change.
 
 | Gap in draft contract or scorer inputs | Minimal proposal |
 |---|---|
-| VerifiedDocument identifies external evidence bundles but does not include their evidence items. References lack an explicit bundle namespace when the same ID exists in multiple bundles. | Add companion scorer input containing versioned bundles keyed by source/run. Require IDs to be unique within the per-source scoring index or use an explicit bundle-qualified reference when collisions are allowed. Keep core extraction unchanged when source-wide uniqueness is guaranteed. |
+| VerifiedDocument carries external bundle IDs. The scorer needs the corresponding evidence items. References lack an explicit bundle namespace when the same ID exists in multiple bundles. | Add companion scorer input containing versioned bundles keyed by source/run. Require IDs to be unique within the per-source scoring index or use an explicit bundle-qualified reference when collisions are allowed. Keep core extraction unchanged when source-wide uniqueness is guaranteed. |
 | Predicted rows and children have run-scoped IDs, optional pages and optional evidence. There is no common source occurrence locator to distinguish same-value rows. | Add an optional typed occurrence locator (representation plus page and line/row/text or region) when the representation provides it. Leave unsupported geometry unknown. |
 | Whole-source failure and flags cannot say which absent row(s) a partial result raised for review. | Add an optional structured coverage/omission notice with page or row/region scope, completeness and visibility in the review artifact. Keep partial unverifiable scope explicit. |
-| Currency assumption in a status or explanation does not carry a typed applied value and authority. | Add a typed effective currency assumption with code, scope and policy/provenance while preserving the absent observation. |
-| Routing uniqueness exists, but policy completeness does not. The example bank result has strict decisions only. | Add expected policy IDs to the evaluation run manifest and validate one versioned decision per record for each in evaluation mode. No need to require both policies in production. |
+| Currency assumptions appear as free-form status or explanation. Evaluation needs the typed applied value and authority. | Add a typed effective currency assumption with code, scope and policy/provenance while preserving the absent observation. |
+| Routing uniqueness exists. The example bank result has strict decisions only, and evaluation needs complete policy coverage. | Add expected policy IDs to the evaluation run manifest and validate one versioned decision per record for each in evaluation mode.  |
 | MatchLink status lacks proof that a confirmation followed an accepted human event. LinkDecisionEvent and revisions exist in ReviewState, outside the scorer inputs. Current snapshots can also lose original proposal status. | Require companion initial/final snapshots plus accepted review events and revision checks for the authority audit. Bind the confirmed link revision to its human event with an optional confirmation event reference if that association cannot be proved from the event trail. |
 | Resolution records formula and field paths but no input revisions. | Attach optional input revision references or a revision-pinned verification artifact to derivations whose inputs can be corrected. |
 | RunMeta exposes aggregate usage and time but cannot prove which attempts were billed, cache/hidden retry behavior or stage duration. | Add immutable companion attempt telemetry with attempt ID, cache origin, stage, timings, usage, cost basis and failure code. |

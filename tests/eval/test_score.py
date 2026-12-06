@@ -1,0 +1,327 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from eval.labels import FieldLabel, FixtureLabel, LabelSet
+from eval.score import score
+from intake_engine import schema as s
+from tests import contract_examples as examples
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def labels():
+    return LabelSet(
+        dataset_version="contract-smoke-v1",
+        fixtures=tuple(
+            FixtureLabel.model_validate_json((FIXTURES / f"{name}.json").read_text())
+            for name in ("receipt", "invoice", "bank", "corrupt")
+        ),
+        expected_links=json.loads((FIXTURES / "links.json").read_text()),
+    )
+
+
+@pytest.fixture
+def documents():
+    return [
+        examples.receipt_verified(),
+        examples.invoice_verified(),
+        examples.bank_verified(),
+        s.VerifiedDocument(extraction=examples.failed_extraction(), rules_version="rules-0.0"),
+    ]
+
+
+@pytest.fixture
+def eligible_bank(labels):
+    bank = next(fixture for fixture in labels.fixtures if fixture.fixture_id == "bank")
+    bank = FixtureLabel.model_validate(
+        {
+            **bank.model_dump(mode="json"),
+            "records": [
+                {
+                    **record.model_dump(mode="json"),
+                    "eligible": True,
+                    "ineligibility_reason": None,
+                    "currency_assumption": None,
+                    "fields": {
+                        **record.model_dump(mode="json")["fields"],
+                        "currency": {"status": "read", "value": "USD"},
+                    },
+                }
+                for record in bank.records
+            ],
+        }
+    )
+    document = examples.bank_verified()
+    records = [
+        record.model_copy(update={"currency": s.TextObservation(status="read", value="usd")})
+        for record in document.extraction.records
+    ]
+    routings = [
+        s.RoutingDecision(
+            record_id=record.record_id,
+            policy_id=policy,
+            policy_version="0.0",
+            route=route,
+        )
+        for policy, route in (("strict_anchor", "review"), ("evidence_neutral", "clean"))
+        for record in records
+    ]
+    document = document.model_copy(
+        update={
+            "extraction": document.extraction.model_copy(update={"records": records}),
+            "routings": routings,
+        }
+    )
+    return LabelSet(dataset_version="explicit-bank-currency", fixtures=(bank,)), document
+
+
+def metric(report, name, numerator, denominator):
+    assert report["metrics"][name] == {
+        "numerator": numerator,
+        "denominator": denominator,
+        "rate": numerator / denominator if denominator else None,
+    }
+
+
+def replace_records(document, records):
+    return document.model_copy(
+        update={
+            "extraction": document.extraction.model_copy(update={"records": records}),
+            "routings": [
+                route
+                for route in document.routings
+                if route.record_id is None
+                or route.record_id in {record.record_id for record in records}
+            ],
+        }
+    )
+
+
+def test_existing_batch_scores_labels_and_links(labels, documents):
+    report = score(labels, documents, examples.reconciliation_proposed())
+    metric(report, "required_field_correctness", 20, 20)
+    metric(report, "omitted_records", 0, 5)
+    metric(report, "extra_records", 0, 5)
+    metric(report, "expected_source_failures_surfaced", 1, 1)
+    assert report["reconciliation"]["proposal_recall"]["numerator"] == 2
+
+
+def test_missing_bank_row_penalizes_required_fields_even_with_partial_error(labels, documents):
+    bank = replace_records(documents[2], documents[2].extraction.records[1:])
+    bank.extraction.errors.append(s.ExtractionError(code="truncated", message="partial output"))
+    report = score(labels, [*documents[:2], bank, documents[3]])
+    metric(report, "silent_omissions", 1, 5)
+    metric(report, "omitted_records", 1, 5)
+    metric(report, "required_field_correctness", 16, 20)
+
+
+def test_full_source_failure_surfaces_omission_without_passing_fields(labels, documents):
+    bank = replace_records(documents[2], [])
+    bank.extraction.errors.append(s.ExtractionError(code="timeout", message="no response"))
+    report = score(labels, [*documents[:2], bank, documents[3]])
+    metric(report, "omitted_records", 3, 5)
+    metric(report, "silent_omissions", 0, 5)
+    metric(report, "required_field_correctness", 8, 20)
+
+
+def test_extra_and_duplicate_records_count(labels, documents):
+    bank = documents[2]
+    duplicate = bank.extraction.records[0].model_copy(update={"record_id": "zz-copy"})
+    bank = replace_records(bank, [*bank.extraction.records, duplicate])
+    report = score(labels, [*documents[:2], bank, documents[3]])
+    metric(report, "extra_records", 1, 6)
+    metric(report, "omitted_records", 0, 5)
+    metric(report, "missing_record_routes", 1, 6)
+    assert report["documents"][0]["extras"][0]["prediction_ref"].endswith("/zz-copy")
+
+
+def test_wrong_material_value_on_clean_record_counts(eligible_bank):
+    labels, bank = eligible_bank
+    first, *others = bank.extraction.records
+    wrong = first.model_copy(update={"amount": s.AmountObservation(value="-35.78", status="read")})
+    report = score(
+        labels, [replace_records(bank, [wrong, *others])], routing_policy_id="evidence_neutral"
+    )
+    metric(report, "wrong_accepted", 1, 3)
+    metric(report, "safe_automation_coverage", 2, 3)
+
+
+def test_false_proposal_and_missed_link_are_counted(labels, documents):
+    proposal = examples.reconciliation_proposed()
+    wrong = proposal.links[0].model_copy(update={"b": examples.BANK_REFS["b3"]})
+    payload = {**proposal.model_dump(), "links": [wrong, proposal.links[1]]}
+    # Contract 0.1.0-rc1 requires each entry to list exactly the links that touch it.
+    for entry in payload["entries"]:
+        if entry["entry_id"] == "e-b1":
+            entry["link_ids"] = []
+        if entry["entry_id"] == "e-b3":
+            entry["link_ids"] = ["lk-1"]
+    result = s.ReconciliationResult.model_validate(payload)
+    report = score(labels, documents, result)["reconciliation"]
+    assert report["false_proposed_links"] == {"numerator": 1, "denominator": 2, "rate": 0.5}
+    assert report["missed_proposed_links"] == {"numerator": 1, "denominator": 2, "rate": 0.5}
+    assert report["suppressed_rows_without_confirmed_link"]["numerator"] == 0
+
+
+def test_worksheet_suppression_detected_even_if_row_is_dropped_from_inputs(labels, documents):
+    proposal = examples.reconciliation_proposed()
+    fee = examples.BANK_REFS["b3"]
+    result = s.ReconciliationResult.model_validate(
+        {
+            **proposal.model_dump(),
+            # Contract 0.1.0-rc1 rejects a competing candidate that is not an input.
+            "links": [link.model_copy(update={"competing": []}) for link in proposal.links],
+            "inputs": [ref for ref in proposal.inputs if ref != fee],
+            "entries": [entry for entry in proposal.entries if fee not in entry.source_records],
+        }
+    )
+    report = score(labels, documents, result)["reconciliation"]
+    assert report["suppressed_rows_without_confirmed_link"] == {
+        "numerator": 1,
+        "denominator": 5,
+        "rate": 0.2,
+    }
+    assert report["missing_input_records"] == [fee.key]
+
+
+def test_proposal_cannot_collapse_rows_and_confirmation_can(labels, documents):
+    confirmed = examples.reconciliation_confirmed()
+    permitted = score(labels, documents, confirmed)["reconciliation"]
+    assert permitted["suppressed_rows_without_confirmed_link"]["numerator"] == 0
+    assert "proposal_recall_unavailable" in permitted
+    # Intentionally bypass the schema validator to simulate a malformed worksheet.
+    invalid = confirmed.model_copy(update={"links": examples.reconciliation_proposed().links})
+    impermissible = score(labels, documents, invalid)["reconciliation"]
+    assert impermissible["suppressed_rows_without_confirmed_link"]["numerator"] == 1
+
+
+def test_review_all_shows_zero_wrong_accepted_count_and_zero_coverage(eligible_bank):
+    labels, bank = eligible_bank
+    report = score(labels, [bank])
+    metric(report, "wrong_accepted", 0, 0)
+    metric(report, "safe_automation_coverage", 0, 3)
+    metric(report, "unnecessary_review", 3, 3)
+
+
+def test_derived_value_does_not_count_as_observed_success(labels, documents):
+    report = score(labels, documents)
+    metric(report, "derived_value_correctness", 1, 1)
+    unknown_total = s.AmountObservation(status="unknown", value=None)
+    receipt = documents[0]
+    record = receipt.extraction.records[0].model_copy(update={"total": unknown_total})
+    mutated = score(labels, [replace_records(receipt, [record]), *documents[1:]])
+    metric(mutated, "derived_value_correctness", 1, 1)
+    metric(mutated, "required_field_correctness", 19, 20)
+    metric(report, "observed_value_exactness", 22, 22)
+    metric(mutated, "observed_value_exactness", 22, 22)
+    metric(report, "field_correctness", 29, 29)
+    metric(mutated, "field_correctness", 28, 29)
+
+
+def test_null_only_correct_where_explicitly_allowed(eligible_bank):
+    labels, bank = eligible_bank
+    first, *others = bank.extraction.records
+    missing = first.model_copy(update={"amount": s.AmountObservation(value=None, status="absent")})
+    report = score(labels, [replace_records(bank, [missing, *others])])
+    metric(report, "required_field_correctness", 11, 12)
+    metric(report, "unnecessary_abstentions", 1, 12)
+    with pytest.raises(ValueError, match="explicitly allow null"):
+        FieldLabel(status="absent")
+
+
+def test_order_independence_across_labels_records_links_and_documents(labels, documents):
+    result = examples.reconciliation_proposed()
+    report = score(labels, documents, result)
+    shuffled_labels = labels.model_copy(
+        update={
+            "fixtures": tuple(
+                fixture.model_copy(update={"records": tuple(reversed(fixture.records))})
+                for fixture in reversed(labels.fixtures)
+            ),
+            "expected_links": tuple(reversed(labels.expected_links)),
+        }
+    )
+    shuffled_docs = [
+        replace_records(doc, list(reversed(doc.extraction.records))) for doc in reversed(documents)
+    ]
+    shuffled_reconciliation = result.model_copy(
+        update={
+            "entries": list(reversed(result.entries)),
+            "inputs": list(reversed(result.inputs)),
+            "links": list(reversed(result.links)),
+        }
+    )
+    assert json.dumps(score(shuffled_labels, shuffled_docs, shuffled_reconciliation)) == json.dumps(
+        report
+    )
+
+
+def test_empty_denominators_are_undefined_not_zero_or_one():
+    report = score(LabelSet(dataset_version="empty", fixtures=()), [])
+    assert report["unavailable_metrics"]["evidence_reference_existence"]
+    assert all(
+        counts == {"numerator": 0, "denominator": 0, "rate": None}
+        for counts in report["metrics"].values()
+    )
+
+
+def test_same_extraction_has_different_policy_coverage(eligible_bank):
+    labels, bank = eligible_bank
+    strict = score(labels, [bank], routing_policy_id="strict_anchor")
+    neutral = score(labels, [bank], routing_policy_id="evidence_neutral")
+    metric(strict, "safe_automation_coverage", 0, 3)
+    metric(neutral, "safe_automation_coverage", 3, 3)
+    metric(neutral, "wrong_accepted", 0, 3)
+    assert (
+        strict["metrics"]["required_field_correctness"]
+        == neutral["metrics"]["required_field_correctness"]
+    )
+
+
+def test_rejected_candidate_does_not_hide_missed_proposal(labels, documents):
+    proposal = examples.reconciliation_proposed()
+    rejected = proposal.links[0].model_copy(update={"status": "rejected"})
+    result = proposal.model_copy(update={"links": [rejected, proposal.links[1]]})
+    report = score(labels, documents, result)["reconciliation"]
+    assert report["link_status_counts"]["rejected"] == 1
+    assert report["missed_proposed_links"]["numerator"] == 1
+
+
+def test_alignment_can_find_both_pairs_when_greedy_identity_match_cannot(eligible_bank):
+    labels, bank = eligible_bank
+    fixture = labels.fixtures[0]
+    labelled = {record.record_id: record for record in fixture.records}
+    coffee = labelled["coffee-debit"]
+    fee = labelled["platform-fee"]
+    first, _, last = bank.extraction.records
+    # The first prediction can match either label: same description/date/amount as
+    # the coffee debit, and the platform fee's distinct reference. The other
+    # prediction only qualifies for the coffee debit. Both pairs are possible.
+    reference = s.TextObservation(value="fee-ref", status="read")
+    first = first.model_copy(update={"reference": reference})
+    last = last.model_copy(
+        update={
+            "description": first.description,
+            "posting_date": first.posting_date,
+        }
+    )
+    fee = fee.model_copy(
+        update={"fields": {**fee.fields, "reference": FieldLabel(status="read", value="fee-ref")}}
+    )
+    labels = labels.model_copy(
+        update={
+            "fixtures": (
+                fixture.model_copy(
+                    update={"records": (coffee, fee)},
+                ),
+            )
+        }
+    )
+    report = score(labels, [replace_records(bank, [first, last])])
+    metric(report, "omitted_records", 0, 2)
+    assert [
+        row["prediction_ref"].rsplit("/", 1)[1] for row in report["documents"][0]["records"]
+    ] == ["b3", "b1"]

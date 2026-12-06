@@ -1,0 +1,101 @@
+{
+  "fixture_id": "receipt",
+  "source_id": "src-receipt-01",
+  "content_sha256": "8be6613680da4bdeac56af2dcce24f966695ab7fe99da4345ca13533d203bd57",
+  "origin": "synthetic",
+  "document_group": "receipt",
+  "template_family": "receipt-layout",
+  "vendor_group": "receipt-issuer",
+  "split_group": "smoke-batch-01",
+  "split": "development",
+  "records": [
+    {
+      "record_id": "receipt-gold",
+      "record_type": "receipt",
+      "pages": [
+        1
+      ],
+      "eligible": false,
+      "ineligibility_reason": "The printed total is unreadable and the usable total is derived.",
+      "fields": {
+        "merchant": {
+          "status": "read",
+          "value": "Harbor Lane Coffee"
+        },
+        "document_date": {
+          "status": "read",
+          "value": "2026-03-14"
+        },
+        "currency": {
+          "status": "read",
+          "value": "USD"
+        },
+        "total": {
+          "status": "unreadable",
+          "allow_null": true,
+          "derived": {
+            "value": "35.87",
+            "formula_id": "subtotal_plus_adjustments"
+          }
+        },
+        "subtotal": {
+          "status": "read",
+          "value": "33.25",
+          "material": true
+        },
+        "payment_state": {
+          "status": "read",
+          "value": "paid",
+          "material": true
+        },
+        "payment_method": {
+          "status": "read",
+          "value": "card",
+          "material": true
+        },
+        "card_last4": {
+          "status": "read",
+          "value": "4417",
+          "material": true
+        }
+      },
+      "line_items": {
+        "coffee": {
+          "description": {
+            "status": "read",
+            "value": "House blend 1kg"
+          },
+          "amount": {
+            "status": "read",
+            "value": "24.00"
+          }
+        },
+        "filters": {
+          "description": {
+            "status": "read",
+            "value": "Paper filters"
+          },
+          "amount": {
+            "status": "read",
+            "value": "9.25"
+          }
+        }
+      },
+      "adjustments": {
+        "sales-tax": {
+          "label": {
+            "status": "read",
+            "value": "SALES TAX"
+          },
+          "amount": {
+            "status": "read",
+            "value": "2.62"
+          }
+        }
+      }
+    }
+  ],
+  "transformation": [
+    "photo-like illustrative smudge"
+  ]
+}

@@ -1,0 +1,272 @@
+"""Deterministic scoring of one prediction per source for one routing policy."""
+
+from decimal import Decimal
+from typing import Literal
+
+from intake_engine.schema import Observation, ReconciliationResult, SourceRecord, VerifiedDocument
+
+from .alignment import align_records, value_matches
+from .labels import (
+    RECORD_FIELDS,
+    FieldLabel,
+    LabelSet,
+    RecordLabel,
+    ValueKind,
+    canonical_value,
+)
+from .metrics import Counts
+from .reconciliation import score_reconciliation
+
+RoutingPolicy = Literal["strict_anchor", "evidence_neutral"]
+
+
+def _string_value(value: object) -> str:
+    return format(value, "f") if isinstance(value, Decimal) else str(value)
+
+
+def _field_correct(label: FieldLabel, observation: Observation | None, kind: ValueKind) -> bool:
+    if observation is None or label.status != observation.status:
+        return False
+    if label.value is not None:
+        return observation.value is not None and value_matches(
+            label.value, _string_value(observation.value), kind
+        )
+    if observation.value is not None or not label.allow_null:
+        return False
+    if label.status != "read":
+        return True
+    if (
+        not label.raw_text
+        or not observation.raw_text
+        or not value_matches(label.raw_text, observation.raw_text, "text")
+        or observation.normalization is None
+    ):
+        return False
+    expected_outcome = "ambiguous" if label.ambiguity_candidates else "failed"
+    if observation.normalization.outcome != expected_outcome:
+        return False
+    try:
+        candidates = [
+            canonical_value(kind, value) for value in observation.normalization.candidates
+        ]
+    except ValueError:
+        return False
+    expected = {canonical_value(kind, value) for value in label.ambiguity_candidates}
+    return len(candidates) == len(expected) and set(candidates) == expected
+
+
+def _score_fields(
+    counts: Counts,
+    label: RecordLabel,
+    prediction: SourceRecord | None,
+    document: VerifiedDocument | None,
+) -> list[str]:
+    unsafe_fields = []
+    for name, field in sorted(label.fields.items()):
+        kind = RECORD_FIELDS[label.record_type][name]
+        observation = getattr(prediction, name, None)
+        path = f"records/{prediction.record_id}/{name}" if prediction is not None else ""
+        verdict = document.field_verdicts.get(path) if document is not None else None
+        resolution = verdict.resolution if verdict is not None else None
+        correct = _field_correct(field, observation, kind)
+        counts.add("field_correctness", correct)
+        counts.add(
+            "observation_status_accuracy",
+            observation is not None and observation.status == field.status,
+        )
+        if field.value is not None:
+            counts.add("observed_value_exactness", correct)
+            counts.add(
+                "unnecessary_abstentions", observation is not None and observation.value is None
+            )
+        else:
+            counts.add("correct_abstentions", correct)
+        if field.status == "unreadable":
+            counts.add(
+                "false_reads_of_unreadable",
+                observation is not None and observation.status == "read",
+            )
+        if field.derived is not None:
+            counts.add(
+                "derived_value_correctness",
+                resolution is not None
+                and resolution.origin == "derived"
+                and resolution.formula_id == field.derived.formula_id
+                and resolution.value is not None
+                and value_matches(field.derived.value, resolution.value, kind),
+            )
+        required = name in label.required_fields
+        if required:
+            counts.add("required_field_correctness", correct)
+        if required or field.material:
+            usable = correct and (
+                resolution is None
+                or (
+                    resolution.origin == "observed"
+                    and field.value is not None
+                    and resolution.value is not None
+                    and value_matches(field.value, resolution.value, kind)
+                )
+            )
+            if not usable:
+                unsafe_fields.append(name)
+    return unsafe_fields
+
+
+def score(
+    labels: LabelSet,
+    documents: list[VerifiedDocument],
+    reconciliation: ReconciliationResult | None = None,
+    routing_policy_id: RoutingPolicy = "strict_anchor",
+) -> dict:
+    """Score one labelled manifest/run, with JSON-native data and stable ordering."""
+    if routing_policy_id not in ("strict_anchor", "evidence_neutral"):
+        raise ValueError(f"unknown routing policy: {routing_policy_id}")
+    docs = {doc.extraction.source_id: doc for doc in documents}
+    if len(docs) != len(documents):
+        raise ValueError("score one run per source; score repeats independently")
+    counts = Counts()
+    assigned: dict[str, tuple[str, str]] = {}
+    document_rows = []
+    route_versions: set[str] = set()
+    all_refs: set[str] = set()
+
+    for fixture in sorted(labels.fixtures, key=lambda fixture: fixture.fixture_id):
+        doc = docs.pop(fixture.source_id, None)
+        if doc is not None and doc.extraction.content_sha256 != fixture.content_sha256:
+            raise ValueError(f"prediction hash differs from manifest for {fixture.fixture_id}")
+        predictions = [] if doc is None else doc.extraction.records
+        decisions = {
+            item.record_id: item
+            for item in ([] if doc is None else doc.routings)
+            if item.policy_id == routing_policy_id
+        }
+        route_versions.update(item.policy_version for item in decisions.values())
+        surfaced = (
+            doc is not None
+            and not predictions
+            and (
+                bool(doc.extraction.errors)
+                or (None in decisions and decisions[None].route == "exception")
+            )
+        )
+        counts.add("missing_sources", doc is None)
+        counts.add("surfaced_source_failures", surfaced)
+        if fixture.expected_source_failure:
+            counts.add("expected_source_failures_surfaced", surfaced)
+
+        pairs = align_records(fixture.records, predictions)
+        matched_ids = {prediction.record_id for prediction in pairs.values()}
+        rows = []
+        for label in sorted(fixture.records, key=lambda label: label.record_id):
+            prediction = pairs.get(label.record_id)
+            unsafe = _score_fields(counts, label, prediction, doc)
+            omitted = prediction is None
+            counts.add("omitted_records", omitted)
+            counts.add("silent_omissions", omitted and not surfaced)
+            ref = None
+            decision = None
+            if prediction is not None:
+                ref = f"{fixture.source_id}/{doc.extraction.run.run_id}/{prediction.record_id}"
+                all_refs.add(ref)
+                assigned[ref] = fixture.fixture_id, label.record_id
+                decision = decisions.get(prediction.record_id)
+                counts.add("missing_record_routes", decision is None)
+                counts.add("extra_records", False)
+            route = decision.route if decision else None
+            clean = route == "clean"
+            safely_usable = label.eligible and not unsafe
+            if clean:
+                counts.add("wrong_accepted", not safely_usable)
+            if label.eligible:
+                counts.add("safe_automation_coverage", clean and safely_usable)
+            if safely_usable:
+                counts.add("unnecessary_review", route in ("review", "exception"))
+            rows.append(
+                {
+                    "label_id": label.record_id,
+                    "prediction_ref": ref,
+                    "route": route,
+                    "wrong_accepted": clean and not safely_usable,
+                    "silent_omission": omitted and not surfaced,
+                    "safe_clean": clean and safely_usable,
+                    "eligible": label.eligible,
+                    "unsafe_fields": unsafe,
+                }
+            )
+        extras = _score_extras(
+            doc, matched_ids, routing_policy_id, counts, all_refs, route_versions
+        )
+        document_rows.append(
+            {
+                "fixture_id": fixture.fixture_id,
+                "document_group": fixture.document_group,
+                "origin": fixture.origin,
+                "split": fixture.split,
+                "source_failure_surfaced": surfaced,
+                "source_returned": doc is not None,
+                "records": rows,
+                "extras": extras,
+            }
+        )
+
+    unexpected_sources = {
+        source_id: _score_extras(doc, set(), routing_policy_id, counts, all_refs, route_versions)
+        for source_id, doc in sorted(docs.items())
+    }
+    if len(route_versions) > 1:
+        raise ValueError("a run cannot mix versions of the selected routing policy")
+    return {
+        "protocol_version": labels.schema_version,
+        "dataset_version": labels.dataset_version,
+        "routing_policy_id": routing_policy_id,
+        "routing_policy_version": next(iter(route_versions), None),
+        "metrics": counts.report(),
+        "documents": document_rows,
+        "unexpected_sources": unexpected_sources,
+        "reconciliation": score_reconciliation(labels, reconciliation, assigned, all_refs),
+        "unavailable_metrics": {
+            "line_items_and_adjustments": "Repeated-field alignment and scoring are pending.",
+            "semantic_structure_and_attribution": "Contextual materiality needs adjudication.",
+            "unsupported_assertions": "Unlabelled or unsupported assertions need audit.",
+            "evidence_reference_existence": "Evidence bundles are outside the scorer inputs.",
+            "evidence_text_compatibility": "The scorer lacks the complete evidence index.",
+            "evidence_visual_audit": "Requires independent inspection of the original page.",
+            "derived_lineage_validity": "Requires rule, input revision and evidence audit.",
+            "check_availability_and_correctness": "Independent expected checks are not scored.",
+            "contradictions_and_false_alarms": "Independent check and flag audit is pending.",
+            "flags_per_record": "Flag burden and actionability are not scored.",
+            "operational_and_workflow": "Requires live-run telemetry or human study observations.",
+        },
+    }
+
+
+def _score_extras(
+    document: VerifiedDocument | None,
+    matched_ids: set[str],
+    routing_policy_id: RoutingPolicy,
+    counts: Counts,
+    all_refs: set[str],
+    route_versions: set[str],
+) -> list[dict]:
+    if document is None:
+        return []
+    extraction = document.extraction
+    decisions = {
+        item.record_id: item for item in document.routings if item.policy_id == routing_policy_id
+    }
+    route_versions.update(item.policy_version for item in decisions.values())
+    rows = []
+    for prediction in sorted(extraction.records, key=lambda record: record.record_id):
+        if prediction.record_id in matched_ids:
+            continue
+        ref = f"{extraction.source_id}/{extraction.run.run_id}/{prediction.record_id}"
+        all_refs.add(ref)
+        decision = decisions.get(prediction.record_id)
+        route = decision.route if decision else None
+        counts.add("missing_record_routes", decision is None)
+        counts.add("extra_records", True)
+        if route == "clean":
+            counts.add("wrong_accepted", True)
+        rows.append({"prediction_ref": ref, "route": route, "wrong_accepted": route == "clean"})
+    return rows

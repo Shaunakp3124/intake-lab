@@ -1,0 +1,69 @@
+{
+  "fixture_id": "invoice",
+  "source_id": "src-invoice-01",
+  "content_sha256": "c805d94774022f4946f65c0fbee3a685ca9cf7c0f56c1e7d267a0a9ceff383c9",
+  "origin": "synthetic",
+  "document_group": "invoice",
+  "template_family": "invoice-layout",
+  "vendor_group": "invoice-issuer",
+  "split_group": "smoke-batch-01",
+  "split": "development",
+  "records": [
+    {
+      "record_id": "invoice-gold",
+      "record_type": "invoice",
+      "pages": [
+        1
+      ],
+      "invoice_amount_role": "amount_due",
+      "eligible": false,
+      "ineligibility_reason": "The printed date has two legitimate readings.",
+      "fields": {
+        "merchant": {
+          "status": "read",
+          "value": "Brightwater Print Co"
+        },
+        "document_date": {
+          "status": "read",
+          "allow_null": true,
+          "raw_text": "03/04/2026",
+          "ambiguity_candidates": [
+            "2026-03-04",
+            "2026-04-03"
+          ]
+        },
+        "currency": {
+          "status": "read",
+          "value": "USD"
+        },
+        "document_ref": {
+          "status": "read",
+          "value": "INV-2041",
+          "material": true
+        },
+        "total": {
+          "status": "read",
+          "value": "11.00",
+          "material": true
+        },
+        "amount_due": {
+          "status": "read",
+          "value": "11.00"
+        },
+        "payment_state": {
+          "status": "read",
+          "value": "unpaid",
+          "material": true
+        },
+        "payment_method": {
+          "status": "absent",
+          "allow_null": true
+        },
+        "due_date": {
+          "status": "absent",
+          "allow_null": true
+        }
+      }
+    }
+  ]
+}

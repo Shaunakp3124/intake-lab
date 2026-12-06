@@ -1,0 +1,13 @@
+{
+  "fixture_id": "corrupt",
+  "source_id": "src-corrupt-01",
+  "content_sha256": "0ea91bc93da1a8dd6e53236a0d85290e3b6abd8e6f8f5aae096bb38a3201b8ca",
+  "origin": "synthetic",
+  "document_group": "corrupt",
+  "template_family": "corrupt-layout",
+  "vendor_group": "corrupt-issuer",
+  "split_group": "smoke-batch-01",
+  "split": "development",
+  "records": [],
+  "expected_source_failure": true
+}

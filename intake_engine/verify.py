@@ -1049,8 +1049,8 @@ def _amount_role_status(ctx: _Ctx, rec: Any, independent_only: bool) -> tuple[st
         for a in rec.additional_amounts
         if a.role in ("total_before_tip", "charged_in_other_currency")
     }
-    if rec.record_type == "receipt":
-        confusable.add(_val(rec.tendered))
+    if rec.record_type == "receipt" and ctx.status(rec.record_id, CHK_CASH_CHANGE) != "pass":
+        confusable.add(_val(rec.tendered))  # exact tender is fine once change arithmetic holds
     if value in confusable:
         return "unverifiable", "total_equals_other_printed_amount"
     words = _DUE_ROLE_WORDS if target == "amount_due" else _TOTAL_ROLE_WORDS

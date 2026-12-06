@@ -13,16 +13,21 @@ import pytest
 from intake_engine import schema as s
 from intake_engine.verify import (
     ASM_CURRENCY_FROM_HEADER,
+    ASM_NO_UNLISTED_ADJUSTMENTS,
     FORMULA_SUBTOTAL_PLUS_ADJUSTMENTS,
     SUP_AMOUNT_MAGNITUDE,
     SUP_AMOUNT_TOKEN,
+    SUP_DATE_MONTH_PERIOD,
+    SUP_DATE_PERIOD,
     SUP_DATE_TOKEN,
     SUP_DATE_YEARLESS,
     SUP_NO_MATCH,
+    SUP_TEXT_ROW_LINES,
     SUP_TEXT_TOKEN,
     BatchPolicy,
     _match_amount,
     _match_date,
+    _match_period_bound,
     _match_value,
     verify,
 )
@@ -489,18 +494,25 @@ def test_mutation_required_field_unreadable_is_an_exception():
     assert "REQUIRED_UNRESOLVED:merchant" in reasons(doc, "evidence_neutral")
 
 
-def test_unreadable_total_without_complete_adjustments_is_not_derived():
-    ext = with_record(ex.receipt_extraction(), "r1", adjustments_complete="unknown")
+def test_unreadable_total_with_partial_adjustments_is_not_derived():
+    ext = with_record(ex.receipt_extraction(), "r1", adjustments_complete="partial")
     doc = assert_valid(verify(ext, [ex.receipt_evidence()]))
     assert doc.field_verdicts["records/r1/total"].resolution.origin == "unresolved"
     assert check(doc, "TOTAL").reason_code == "adjustments_not_complete"
     assert routes(doc) == ("exception", "exception")
 
 
-def test_unknown_total_is_not_derived():
+def test_unknown_total_is_derived_like_an_unreadable_one():
+    # verify-0.2.0: "unknown" (absent or unreadable, cannot tell) is treated like
+    # "unreadable" for the bounded derivation; "absent" is never derived.
     total = s.AmountObservation(value=None, status="unknown")
     doc = verify(with_record(ex.receipt_extraction(), "r1", total=total), [ex.receipt_evidence()])
-    assert doc.field_verdicts["records/r1/total"].resolution.origin == "unresolved"
+    assert doc.field_verdicts["records/r1/total"].resolution.origin == "derived"
+    assert doc.assumptions == []  # the adjustments are declared complete
+    assert routes(doc) == ("review", "review")
+    gone = with_record(ex.receipt_extraction(), "r1", total=absent(s.AmountObservation))
+    doc = verify(gone, [ex.receipt_evidence()])
+    assert doc.field_verdicts["records/r1/total"].resolution.origin == "observed"
     assert routes(doc) == ("exception", "exception")
 
 
@@ -667,7 +679,9 @@ def test_bank_header_currency_assumption_and_clean_route():
     ] == ("USD", "document_context", ASM_CURRENCY_FROM_HEADER, ["b1"], ["records/b1/currency"])
     assert doc.field_verdicts["statement/currency"].resolution.value == "USD"
     assert doc.field_verdicts["statement/currency"].support == "anchored"
-    assert doc.field_verdicts["records/b1/posting_date"].support_rule_id == SUP_DATE_YEARLESS
+    # verify-0.2.0: the supported statement period fixes the year of "03/16".
+    assert doc.field_verdicts["records/b1/posting_date"].support_rule_id == SUP_DATE_PERIOD
+    assert "DATE_YEAR_NOT_PRINTED" not in flag_codes(doc)
 
 
 def test_mutation_dropped_statement_currency():
@@ -804,3 +818,518 @@ def test_exact_cash_tender_keeps_the_total_role():
     unexplained = with_record(ext, "r1", tendered=cash["tendered"])
     doc = verify(unexplained, [bundle])
     assert check(doc, "AMOUNT_ROLE").reason_code == "total_equals_other_printed_amount"
+
+
+# --------------------------------------------------------------------------- correction round
+# verify-0.2.0: wrapped bank descriptions, period-fixed line dates, declared batch
+# currency for every record type, a total derived under a stated assumption, and
+# "not_itemized" adjustments with an empty list. All data below is invented.
+
+TEXT_RUN = "native-stmt"
+NATIVE = s.Producer(kind="native_text", name="test-text-layer", version="0")
+
+
+def text_statement(
+    lines,
+    rows,
+    *,
+    period_text="Statement period 1 Mar 2026 to 31 Mar 2026",
+    period=(date(2026, 3, 1), date(2026, 3, 31)),
+    header_currency="USD",
+):
+    """A statement read from a native text layer: one span per printed line.
+
+    ``lines`` are the body lines (numbered from 3). ``rows`` are
+    (record_id, posted, description, amount, refs) with refs as body line indexes;
+    each row cites its own lines for date, description and amount, plus optional
+    ``reference`` and per-field ref overrides in a dict as a sixth element.
+    """
+    head = [period_text, f"All amounts in {header_currency}", "Date Description Amount"]
+    texts = head + list(lines)
+    items = [span(TEXT_RUN, f"l{n}", t, line=n, producer=NATIVE) for n, t in enumerate(texts)]
+    records = []
+    for row in rows:
+        rid, posted, desc, amt, refs, *extra = row
+        extra = extra[0] if extra else {}
+        ids = [f"{TEXT_RUN}:l{3 + i}" for i in refs]
+        first = ids[:1]
+        records.append(
+            s.BankLineRecord(
+                record_id=rid,
+                pages=[1],
+                currency=extra.get("currency", absent(s.CurrencyObservation)),
+                posting_date=read(s.DateObservation, posted, extra.get("date_refs", first)),
+                transaction_date=absent(s.DateObservation),
+                description=read(
+                    s.TextObservation,
+                    desc,
+                    extra.get("desc_refs", ids),
+                    raw_text=extra.get("raw"),
+                ),
+                amount=read(s.AmountObservation, Decimal(amt), first),
+                balance_after=absent(s.AmountObservation),
+                reference=extra.get("reference", absent()),
+                card_last4=absent(s.CardLast4Observation),
+            )
+        )
+    p_start, p_end = period
+    ext = s.ExtractionResult(
+        source_id="src-test-text-stmt",
+        content_sha256=ex._sha("synthetic native-text statement"),
+        run=s.RunMeta(
+            run_id="x-test-text-stmt",
+            extractor_id="test",
+            extractor_version="0",
+            mode="replay",
+            replay_of="x-test-text-stmt-0",
+            evidence_bundle_ids=[TEXT_RUN],
+            started_at=ex.T1,
+        ),
+        document_type="bank_statement",
+        records_complete="complete",
+        records=records,
+        statement=s.StatementContext(
+            account_id=absent(s.MaskedAccountObservation),
+            account_owner=absent(),
+            currency=read(s.CurrencyObservation, header_currency, [f"{TEXT_RUN}:l1"]),
+            period_start=read(s.DateObservation, p_start, [f"{TEXT_RUN}:l0"], raw_text=period_text),
+            period_end=read(s.DateObservation, p_end, [f"{TEXT_RUN}:l0"], raw_text=period_text),
+            opening_balance=absent(s.AmountObservation),
+            closing_balance=absent(s.AmountObservation),
+            lines_complete="partial",
+        ),
+    )
+    return ext, bundle_for(ext, TEXT_RUN, items)
+
+
+WRAPPED_LINES = [
+    "03/16 CARD PURCHASE TANSY MILL -35.87",  # l3, row b1
+    "GOODS AND SUNDRIES REF 88231",  # l4, continuation of b1
+    "03/18 TRANSFER OUT -11.00",  # l5, row b2
+    "03/20 OXBOW PAPER -4.50",  # l6, row b3
+    "CO 2214",  # l7, continuation of b3
+]
+
+
+def wrapped_rows(**b1_extra):
+    return [
+        (
+            "b1",
+            date(2026, 3, 16),
+            "CARD PURCHASE TANSY MILL GOODS AND SUNDRIES",
+            "-35.87",
+            [0, 1],
+            {"raw": "CARD PURCHASE TANSY MILL\nGOODS AND SUNDRIES", **b1_extra},
+        ),
+        ("b2", date(2026, 3, 18), "TRANSFER OUT", "-11.00", [2]),
+        ("b3", date(2026, 3, 20), "OXBOW PAPER CO", "-4.50", [3, 4]),
+    ]
+
+
+# 1. Wrapped bank descriptions ------------------------------------------------
+
+
+def test_wrapped_bank_description_is_supported_across_its_row_lines():
+    ref = read(s.TextObservation, "88231", ["native-stmt:l3"])
+    ext, bundle = text_statement(WRAPPED_LINES, wrapped_rows(reference=ref))
+    doc = assert_valid(verify(ext, [bundle]))
+    desc = doc.field_verdicts["records/b1/description"]
+    assert desc.support == "anchored"
+    assert desc.support_rule_id == SUP_TEXT_ROW_LINES
+    assert desc.supporting_evidence == ["native-stmt:l3", "native-stmt:l4"]
+    # The reference sits on the continuation line; the extractor cited only the row line.
+    assert doc.field_verdicts["records/b1/reference"].support == "anchored"
+    assert doc.field_verdicts["records/b3/description"].support == "anchored"
+    for rid in ("b1", "b2", "b3"):
+        assert check(doc, "BANK_ROW", rid).status == "pass"
+        assert "UNSUPPORTED_MATERIAL_VALUE" not in flag_codes(doc, rid)
+        assert routes(doc, rid) == ("clean", "clean")
+
+
+def test_wrapped_description_cited_only_on_its_row_line_is_still_supported():
+    ext, bundle = text_statement(WRAPPED_LINES, wrapped_rows(desc_refs=["native-stmt:l3"]))
+    doc = verify(ext, [bundle])
+    assert doc.field_verdicts["records/b1/description"].support == "anchored"
+    assert check(doc, "BANK_ROW", "b1").status == "pass"
+
+
+def test_wrapped_description_does_not_reach_into_the_next_row():
+    rows = wrapped_rows()
+    rows[0] = (
+        "b1",
+        date(2026, 3, 16),
+        "CARD PURCHASE TANSY MILL GOODS AND SUNDRIES TRANSFER OUT",
+        "-35.87",
+        [0, 1, 2],
+    )
+    doc = verify(*_one(text_statement(WRAPPED_LINES, rows)))
+    assert doc.field_verdicts["records/b1/description"].support == "unsupported"
+    assert check(doc, "BANK_ROW", "b1").reason_code == "description_not_located"
+    assert "UNSUPPORTED_MATERIAL_VALUE" in flag_codes(doc, "b1")
+
+
+def test_wrapped_description_tokens_must_appear_in_order():
+    rows = wrapped_rows()
+    rows[0] = ("b1", date(2026, 3, 16), "GOODS AND SUNDRIES CARD PURCHASE", "-35.87", [0, 1])
+    doc = verify(*_one(text_statement(WRAPPED_LINES, rows)))
+    assert doc.field_verdicts["records/b1/description"].support == "unsupported"
+    assert routes(doc, "b1") == ("review", "review")
+
+
+def _one(pair):
+    ext, bundle = pair
+    return ext, [bundle]
+
+
+# 2. Line dates fixed by the statement period ---------------------------------
+
+
+@pytest.mark.parametrize(
+    "printed,posted,rule",
+    [
+        ("03/16", date(2026, 3, 16), "SUP_DATE_PERIOD"),
+        ("3/18/26", date(2026, 3, 18), "SUP_DATE_TOKEN"),
+        ("3/4/26", date(2026, 3, 4), "SUP_DATE_PERIOD"),
+        ("Mar 20", date(2026, 3, 20), "SUP_DATE_PERIOD"),
+        ("March 22", date(2026, 3, 22), "SUP_DATE_PERIOD"),
+        ("2026-03-24", date(2026, 3, 24), "SUP_DATE_TOKEN"),
+        ("03/04", date(2026, 3, 4), "SUP_DATE_PERIOD"),  # 3 April lies outside the period
+        ("04/03", date(2026, 3, 4), "SUP_DATE_PERIOD"),  # 4 March is the only reading inside
+    ],
+)
+def test_line_date_formats_are_fixed_by_a_month_and_year_period(printed, posted, rule):
+    ext, bundle = text_statement(
+        [f"{printed} KESTREL FEED -9.10"],
+        [("b1", posted, "KESTREL FEED", "-9.10", [0])],
+        period_text="Period: March 2026",
+    )
+    doc = assert_valid(verify(ext, [bundle]))
+    for name in ("period_start", "period_end"):
+        verdict = doc.field_verdicts[f"statement/{name}"]
+        assert (verdict.support, verdict.support_rule_id) == ("anchored", SUP_DATE_MONTH_PERIOD)
+    verdict = doc.field_verdicts["records/b1/posting_date"]
+    assert (verdict.support, verdict.support_rule_id) == ("anchored", rule)
+    assert check(doc, "BANK_ROW", "b1").status == "pass"
+    assert check(doc, "DATE_IN_PERIOD", "b1").status == "pass"
+    codes = flag_codes(doc, "b1")
+    assert not codes & {"DATE_ORDER_UNCONFIRMED", "DATE_YEAR_NOT_PRINTED"}
+    assert routes(doc, "b1") == ("clean", "clean")
+
+
+def test_month_and_year_period_supports_only_its_first_and_last_day():
+    ext, bundle = text_statement(
+        ["03/16 KESTREL FEED -9.10"],
+        [("b1", date(2026, 3, 16), "KESTREL FEED", "-9.10", [0])],
+        period_text="Period: March 2026",
+        period=(date(2026, 3, 2), date(2026, 3, 30)),
+    )
+    doc = verify(ext, [bundle])
+    assert doc.field_verdicts["statement/period_start"].support == "unsupported"
+    assert doc.field_verdicts["statement/period_end"].support == "unsupported"
+    # No supported period: the yearless line date keeps today's handling.
+    assert doc.field_verdicts["records/b1/posting_date"].support_rule_id == SUP_DATE_YEARLESS
+
+
+def test_period_fixes_the_year_across_a_year_boundary():
+    ext, bundle = text_statement(
+        ["12/20 KESTREL FEED -9.10", "01/05 KESTREL FEED -2.00"],
+        [
+            ("b1", date(2025, 12, 20), "KESTREL FEED", "-9.10", [0]),
+            ("b2", date(2026, 1, 5), "KESTREL FEED", "-2.00", [1]),
+        ],
+        period_text="Statement period 15 Dec 2025 to 14 Jan 2026",
+        period=(date(2025, 12, 15), date(2026, 1, 14)),
+    )
+    doc = verify(ext, [bundle])
+    for rid in ("b1", "b2"):
+        assert doc.field_verdicts[f"records/{rid}/posting_date"].support_rule_id == SUP_DATE_PERIOD
+        assert routes(doc, rid) == ("clean", "clean")
+
+
+def test_two_readings_inside_the_period_keep_the_order_flag():
+    ext, bundle = text_statement(
+        ["03/04 KESTREL FEED -9.10"],
+        [("b1", date(2026, 3, 4), "KESTREL FEED", "-9.10", [0])],
+        period_text="Statement period 1 Mar 2026 to 30 Apr 2026",
+        period=(date(2026, 3, 1), date(2026, 4, 30)),
+    )
+    doc = verify(ext, [bundle])
+    assert "DATE_ORDER_UNCONFIRMED" in flag_codes(doc, "b1")
+    assert check(doc, "BANK_ROW", "b1").reason_code == "posting_date_not_located"
+    assert routes(doc, "b1") == ("review", "review")
+
+
+def test_unsupported_period_keeps_todays_date_flags():
+    ext, bundle = text_statement(
+        ["03/04 KESTREL FEED -9.10"],
+        [("b1", date(2026, 3, 4), "KESTREL FEED", "-9.10", [0])],
+        period_text="Statement of account",  # the period is not printed where cited
+    )
+    doc = verify(ext, [bundle])
+    assert doc.field_verdicts["statement/period_start"].support == "unsupported"
+    assert "DATE_ORDER_UNCONFIRMED" in flag_codes(doc, "b1")
+    assert routes(doc, "b1") == ("review", "review")
+
+
+def test_period_never_accepts_a_date_that_disagrees_with_the_printed_tokens():
+    # 03/04 inside March can only be 4 March; a value of 3 April lies outside it.
+    ext, bundle = text_statement(
+        ["03/04 KESTREL FEED -9.10"],
+        [("b1", date(2026, 4, 3), "KESTREL FEED", "-9.10", [0])],
+        period_text="Period: March 2026",
+    )
+    doc = verify(ext, [bundle])
+    assert doc.field_verdicts["records/b1/posting_date"].support_rule_id != SUP_DATE_PERIOD
+    assert check(doc, "DATE_IN_PERIOD", "b1").status == "fail"
+    assert routes(doc, "b1") == ("exception", "exception")
+    # A value that is no reading of the printed text at all is unsupported.
+    ext, bundle = text_statement(
+        ["03/04 KESTREL FEED -9.10"],
+        [("b1", date(2026, 3, 5), "KESTREL FEED", "-9.10", [0])],
+        period_text="Period: March 2026",
+    )
+    doc = verify(ext, [bundle])
+    assert doc.field_verdicts["records/b1/posting_date"].support == "unsupported"
+
+
+def test_match_date_with_a_period():
+    march = (date(2026, 3, 1), date(2026, 3, 31))
+    assert _match_date(date(2026, 3, 4), "03/04", period=march) == SUP_DATE_PERIOD
+    assert _match_date(date(2026, 3, 4), "04/03/2026", period=march) == SUP_DATE_PERIOD
+    assert _match_date(date(2026, 3, 4), "03/04/2025", period=march) is None
+    assert _match_date(date(2026, 3, 4), "03/04") == "AMBIGUOUS"
+    assert _match_date(date(2026, 3, 14), "14 MAR 2026", period=march) == SUP_DATE_TOKEN
+
+
+@pytest.mark.parametrize(
+    "text,value,bound,expected",
+    [
+        ("Period: December 2025", date(2025, 12, 1), "start", True),
+        ("Period: December 2025", date(2025, 12, 31), "end", True),
+        ("Period: 02/2024", date(2024, 2, 29), "end", True),
+        ("Period: Feb 2024", date(2024, 2, 28), "end", False),
+        ("Period: March 2026", date(2026, 3, 31), "start", False),
+        ("Closing date 1 March 2026", date(2026, 3, 1), "start", False),
+        ("Statement 03/14/2026", date(2026, 3, 1), "start", False),
+    ],
+)
+def test_month_and_year_bounds(text, value, bound, expected):
+    assert (_match_period_bound(value, text, bound) == SUP_DATE_MONTH_PERIOD) is expected
+
+
+# 3. Declared batch currency for every record type ----------------------------
+
+
+def receipt_with_currency(obs):
+    ext, bundle = clean_receipt()
+    return with_record(ext, "r1", currency=obs), bundle
+
+
+def scoped_usd(ext):
+    return BatchPolicy("owner-usd", "USD", frozenset({ext.source_id}))
+
+
+@pytest.mark.parametrize(
+    "obs",
+    [
+        absent(s.CurrencyObservation),
+        s.CurrencyObservation(value=None, status="unknown"),
+        s.CurrencyObservation(
+            value=None,
+            status="read",
+            raw_text="$",
+            normalization=s.Normalization(outcome="ambiguous", candidates=["USD", "CAD"]),
+        ),
+    ],
+)
+def test_batch_currency_applies_to_a_receipt_without_a_read_currency(obs):
+    ext, bundle = receipt_with_currency(obs)
+    without = verify(ext, [bundle])
+    assert routes(without) == ("exception", "exception")
+    assert not [c for c in without.checks if c.check_id == "CURRENCY"]
+
+    doc = assert_valid(verify(ext, [bundle], batch_policy=scoped_usd(ext)))
+    assert [(a.kind, a.value, a.authority, a.policy_id, a.fields) for a in doc.assumptions] == [
+        ("currency", "USD", "batch_policy", "owner-usd", ["records/r1/currency"])
+    ]
+    assert doc.extraction.records[0].currency == obs
+    assert doc.field_verdicts["records/r1/currency"].resolution.value is None
+    assert check(doc, "CURRENCY").status == "pass"
+    assert not {f.code for f in doc.flags} & {
+        "REQUIRED_ABSENT",
+        "REQUIRED_UNKNOWN",
+        "REQUIRED_AMBIGUOUS",
+    }
+    assert routes(doc) == ("clean", "clean")
+
+    unscoped = verify(ext, [bundle], batch_policy=BatchPolicy("owner-usd", "USD"))
+    assert routes(unscoped) == ("review", "clean")
+    assert "GROUNDING_GAP_CURRENCY" in reasons(unscoped, "strict_anchor")
+
+
+def test_batch_currency_never_overrides_a_read_currency():
+    ext, bundle = clean_receipt()  # the receipt prints USD
+    doc = verify(ext, [bundle], batch_policy=BatchPolicy("owner-eur", "EUR"))
+    assert doc.assumptions == []
+    assert doc.field_verdicts["records/r1/currency"].resolution.value == "USD"
+    assert check(doc, "CURRENCY").reason_code == "differs_from_batch_policy"
+    assert "CURRENCY_DIFFERS_FROM_BATCH_POLICY" in flag_codes(doc)
+    assert routes(doc) == ("review", "review")
+    same = verify(ext, [bundle], batch_policy=scoped_usd(ext))
+    assert check(same, "CURRENCY").status == "pass" and same.assumptions == []
+    assert routes(same) == ("clean", "clean")
+
+
+def test_batch_currency_is_not_applied_to_an_unreadable_or_foreign_ambiguous_currency():
+    unreadable = s.CurrencyObservation(value=None, status="unreadable", raw_text="?")
+    foreign = s.CurrencyObservation(
+        value=None,
+        status="read",
+        raw_text="$",
+        normalization=s.Normalization(outcome="ambiguous", candidates=["CAD", "AUD"]),
+    )
+    for obs in (unreadable, foreign):
+        ext, bundle = receipt_with_currency(obs)
+        doc = verify(ext, [bundle], batch_policy=scoped_usd(ext))
+        assert doc.assumptions == []
+        assert routes(doc) == ("exception", "exception")
+
+
+def test_batch_currency_applies_to_an_invoice():
+    ext, bundle = invoice_with_ocr()
+    ext = with_record(ext, "r1", currency=s.CurrencyObservation(value=None, status="unknown"))
+    assert routes(verify(ext, [bundle])) == ("exception", "exception")
+    doc = assert_valid(verify(ext, [bundle], batch_policy=scoped_usd(ext)))
+    assert [a.authority for a in doc.assumptions] == ["batch_policy"]
+    assert routes(doc) == ("clean", "clean")
+
+
+def test_batch_currency_applies_to_a_bank_line_with_unknown_currency():
+    ext, bundle = bank_case(header_currency=None)
+    ext = with_record(ext, "b1", currency=s.CurrencyObservation(value=None, status="unknown"))
+    doc = verify(ext, [bundle])
+    assert check(doc, "CURRENCY", "b1").reason_code == "line_currency_not_resolved"
+    doc = assert_valid(verify(ext, [bundle], batch_policy=scoped_usd(ext)))
+    assert check(doc, "CURRENCY", "b1").status == "pass"
+    assert {a.record_ids[0] for a in doc.assumptions} == {"b1", "b2", "b3"}
+    assert routes(doc, "b1") == ("clean", "clean")
+
+
+# 4. Total derived under a stated assumption ---------------------------------
+
+
+@pytest.mark.parametrize("status", ["unreadable", "unknown"])
+def test_total_is_derived_under_the_no_unlisted_adjustments_assumption(status):
+    total = s.AmountObservation(value=None, status=status, evidence_refs=["ocr-run-01:l6"])
+    ext = with_record(ex.receipt_extraction(), "r1", adjustments_complete="unknown", total=total)
+    doc = assert_valid(verify(ext, [ex.receipt_evidence()]))
+    resolution = doc.field_verdicts["records/r1/total"].resolution
+    assert (resolution.origin, resolution.value) == ("derived", "35.87")
+    assert resolution.formula_id == FORMULA_SUBTOTAL_PLUS_ADJUSTMENTS
+    assert [(a.policy_id, a.fields) for a in doc.assumptions] == [
+        (ASM_NO_UNLISTED_ADJUSTMENTS, ["records/r1/total"])
+    ]
+    total_check = check(doc, "TOTAL")
+    assert total_check.status == "unverifiable"
+    assert total_check.assumptions == [ASM_NO_UNLISTED_ADJUSTMENTS]
+    derived_flag = next(f for f in doc.flags if f.code == "DERIVED_TOTAL")
+    assert ASM_NO_UNLISTED_ADJUSTMENTS in derived_flag.explanation
+    assert routes(doc) == ("review", "review")
+    assert "DERIVED:total" in reasons(doc, "evidence_neutral")
+
+
+def test_total_is_not_derived_under_the_assumption_when_an_input_is_missing():
+    base = with_record(ex.receipt_extraction(), "r1", adjustments_complete="unknown")
+    tax = base.records[0].adjustments[0]
+    cases = {
+        "partial": with_record(ex.receipt_extraction(), "r1", adjustments_complete="partial"),
+        "unread tax": with_record(
+            base,
+            "r1",
+            adjustments=[
+                tax.model_copy(
+                    update={"amount": s.AmountObservation(value=None, status="unreadable")}
+                )
+            ],
+        ),
+        "unknown effect": with_record(
+            base, "r1", adjustments=[tax.model_copy(update={"effect": "unknown"})]
+        ),
+        "no adjustments listed": with_record(base, "r1", adjustments=[]),
+        "unread subtotal": with_record(
+            base, "r1", subtotal=s.AmountObservation(value=None, status="unreadable")
+        ),
+        "absent total": with_record(base, "r1", total=absent(s.AmountObservation)),
+    }
+    for name, ext in cases.items():
+        doc = verify(ext, [ex.receipt_evidence()])
+        assert doc.field_verdicts["records/r1/total"].resolution.origin != "derived", name
+        assert doc.assumptions == [], name
+        assert routes(doc)[1] == "exception", name
+
+
+def test_read_total_with_unknown_adjustments_is_not_compared_or_derived():
+    ext, bundle = clean_receipt()
+    doc = verify(with_record(ext, "r1", adjustments_complete="unknown"), [bundle])
+    assert check(doc, "TOTAL").reason_code == "adjustments_not_complete"
+    assert doc.field_verdicts["records/r1/total"].resolution.origin == "observed"
+    assert doc.assumptions == []
+
+
+# 5. A document that lists no adjustments -------------------------------------
+
+
+def no_adjustment_receipt(total="33.25", subtotal="33.25", **updates):
+    ext, _ = clean_receipt()
+    sub = (
+        amount(Decimal(subtotal), ["ocr-run-01:l4"])
+        if subtotal is not None
+        else absent(s.AmountObservation)
+    )
+    ext = with_record(
+        ext,
+        "r1",
+        adjustments=[],
+        adjustments_complete="not_itemized",
+        subtotal=sub,
+        total=amount(Decimal(total), ["ocr-run-01:l6"]),
+        **updates,
+    )
+    return ext, receipt_bundle(l5="THANK YOU", l6=f"TOTAL USD {total}")
+
+
+@pytest.mark.parametrize("subtotal", ["33.25", None])
+def test_total_is_compared_when_the_document_lists_no_adjustments(subtotal):
+    ext, bundle = no_adjustment_receipt(subtotal=subtotal)
+    doc = assert_valid(verify(ext, [bundle]))
+    assert check(doc, "TOTAL").status == "pass"
+    assert check(doc, "TOTAL").expected == "33.25"
+    assert routes(doc) == ("clean", "clean")
+    ext, bundle = no_adjustment_receipt(total="34.25", subtotal=subtotal)
+    doc = verify(ext, [bundle])
+    assert check(doc, "TOTAL").status == "fail"
+    assert routes(doc) == ("exception", "exception")
+
+
+def test_not_itemized_adjustments_need_a_complete_read_item_list():
+    ext, bundle = no_adjustment_receipt(items_complete="partial")
+    assert check(verify(ext, [bundle]), "TOTAL").reason_code == "adjustments_not_complete"
+    rec = ext.records[0]
+    unread = rec.line_items[0].model_copy(
+        update={"amount": s.AmountObservation(value=None, status="unreadable")}
+    )
+    ext, bundle = no_adjustment_receipt(line_items=[unread, rec.line_items[1]])
+    assert check(verify(ext, [bundle]), "TOTAL").status == "unverifiable"
+
+
+def test_not_itemized_with_listed_adjustments_is_not_complete():
+    ext, bundle = clean_receipt()
+    ext = with_record(ext, "r1", adjustments_complete="not_itemized")
+    assert check(verify(ext, [bundle]), "TOTAL").reason_code == "adjustments_not_complete"
+
+
+def test_line_sum_reads_not_itemized_adjustments_the_same_way():
+    ext, bundle = no_adjustment_receipt(subtotal="30.00", total="30.00")
+    doc = verify(ext, [bundle])
+    assert check(doc, "LINE_SUM").status == "fail"  # no adjustment can explain the gap
+    assert routes(doc) == ("exception", "exception")

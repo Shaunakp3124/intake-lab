@@ -22,6 +22,7 @@ from intake_engine.verify import (
     CHK_DATE_IN_PERIOD,
     CHK_RECORDLESS_SCAN,
     FLAG_GROUNDING_GAP_PREFIX,
+    SUP_DATE_PERIOD,
     SUP_DATE_YEARLESS,
     currency_assumptions_for,
     required_fields,
@@ -30,7 +31,7 @@ from intake_engine.verify import (
 POLICY_STRICT = "strict_anchor"
 POLICY_NEUTRAL = "evidence_neutral"
 POLICIES = (POLICY_STRICT, POLICY_NEUTRAL)
-POLICY_VERSION = "0.1.0"
+POLICY_VERSION = "0.2.0"
 
 # Reason codes (RoutingDecision.reasons). Flag codes are also used as reasons.
 RSN_CHECK_FAILED = "CHECK_FAILED"  # CHECK_FAILED:<check_id>
@@ -121,10 +122,10 @@ def _record_decision(doc: s.VerifiedDocument, record: Any, policy_id: str) -> s.
         if resolution.origin == "derived":
             out.review.append(f"{RSN_DERIVED}:{name}")
         elif resolution.value is None:
+            # A currency filled by the statement header or the declared batch
+            # currency (any record type); the verifier passes CURRENCY only then.
             assumed = (
                 name == "currency"
-                and record.record_type == "bank_line"
-                and record.currency.status == "absent"
                 and status.get(CHK_CURRENCY) == "pass"
                 and len(currency_assumptions_for(doc.assumptions, rid)) == 1
             )
@@ -136,7 +137,7 @@ def _record_decision(doc: s.VerifiedDocument, record: Any, policy_id: str) -> s.
             out.review.append(f"{RSN_NOT_ANCHORED}:{path}")
         if (
             strict
-            and verdict.support_rule_id == SUP_DATE_YEARLESS
+            and verdict.support_rule_id in (SUP_DATE_YEARLESS, SUP_DATE_PERIOD)
             and status.get(CHK_DATE_IN_PERIOD) != "pass"
         ):
             out.review.append(f"{RSN_YEAR_NOT_GROUNDED}:{path}")

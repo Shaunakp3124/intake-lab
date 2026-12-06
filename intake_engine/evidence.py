@@ -29,6 +29,7 @@ import pytesseract
 from PIL import Image, ImageDraw, ImageFont
 
 from intake_engine.extract import RepresentationStore
+from intake_engine.runtime import PDFIUM_LOCK
 from intake_engine.schema import (
     BBox,
     EvidenceBundle,
@@ -511,17 +512,18 @@ class NativeTextProducer:
         created_at: datetime,
     ) -> EvidenceBundle:
         out = _Collector(perception_run_id)
-        document = self._open_pdf(source, out)
-        try:
-            for page in range(1, source.page_count + 1):
-                texts = _text_representations(source, page)
-                if not texts:
-                    out.gap(page, "no text representation on this page")
-                for rep in texts:
-                    self._read_representation(source, representations, rep, document, out)
-        finally:
-            if document is not None:
-                document.close()
+        with PDFIUM_LOCK:
+            document = self._open_pdf(source, out)
+            try:
+                for page in range(1, source.page_count + 1):
+                    texts = _text_representations(source, page)
+                    if not texts:
+                        out.gap(page, "no text representation on this page")
+                    for rep in texts:
+                        self._read_representation(source, representations, rep, document, out)
+            finally:
+                if document is not None:
+                    document.close()
         return out.bundle(source)
 
     def _open_pdf(self, source: SourceDocument, out: _Collector) -> pdfium.PdfDocument | None:

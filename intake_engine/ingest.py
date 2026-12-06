@@ -22,7 +22,6 @@ Nothing is fetched. Links in documents and emails are never followed.
 import io
 import math
 import re
-import threading
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -38,6 +37,7 @@ import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from PIL import Image, ImageOps
 
+from intake_engine.runtime import PDFIUM_LOCK
 from intake_engine.schema import EmailEnvelope, PageRepresentation, SourceDocument, Transform
 from intake_engine.store import LocalStore, blob_ref, sha256_hex
 
@@ -298,12 +298,9 @@ def _check_pixels(width: float, height: float, limits: _Limits, page: int) -> No
 
 # --------------------------------------------------------------------------- PDF
 
-_PDFIUM_LOCK = threading.Lock()
-"""PDFium is not thread-safe."""
-
 
 def _parse_pdf(data: bytes, limits: _Limits) -> _Parsed:
-    with _PDFIUM_LOCK:
+    with PDFIUM_LOCK:
         try:
             document = pdfium.PdfDocument(data)
         except pdfium.PdfiumError as error:

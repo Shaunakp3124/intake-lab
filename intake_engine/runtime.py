@@ -14,6 +14,7 @@ Module ownership (one writer per file):
     pipeline.py, api.py      integration (coordinator)
 """
 
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -21,6 +22,9 @@ from typing import Literal, Protocol
 
 from intake_engine.extract import RepresentationStore
 from intake_engine.schema import EvidenceBundle, SourceDocument
+
+PDFIUM_LOCK = threading.RLock()
+"""PDFium is not thread-safe. Every module that calls it holds this one lock."""
 
 # --------------------------------------------------------------------------- model calls
 

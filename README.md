@@ -67,5 +67,5 @@ Project records: `SPEC.md` (charter; §0 is the current scope), `DECISIONS.md`, 
 - Everything tracked in this repository is synthetic. Real documents, their labels and raw model outputs live in git-ignored directories (`sample_docs/`, `private/`, `var/`).
 - No secrets in the repository. `.env.example` lists variable names only.
 - Live requests go to one provider with zero-retention and no-training routing required.
-- Nothing is pushed or deployed. See `docs/DEPLOYMENT.md` before changing that.
+- The repository is published on GitHub by the owner's decision (D085). The application itself is not deployed. See `docs/DEPLOYMENT.md` before changing that.
 - Changing the lockfile: edit `pyproject.toml`, then `.venv/bin/uv pip compile pyproject.toml --extra dev --generate-hashes --python-version 3.12 -o requirements.lock`.

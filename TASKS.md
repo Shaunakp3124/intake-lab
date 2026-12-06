@@ -33,7 +33,7 @@ Concurrency cap: three delegated workers at once.
 - A work packet lists the paths the child may write. Anything outside that list in its diff is a reason to reject the branch.
 - Children never merge, push, or touch `main`. The coordinator merges with `--no-ff` in dependency order after review, then reruns the tests.
 - Failed and rejected branches are kept, not deleted.
-- No remote exists. Nothing is pushed until the owner creates a private remote and says so.
+- Published to a public GitHub repository on 2026-12-06 at the owner's instruction (D085). Before that date nothing was pushed.
 
 ## 3. Handoffs
 

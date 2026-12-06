@@ -168,3 +168,13 @@ def test_pending_link_rows_are_never_posting_eligible_in_the_csv():
     for item in rows(state):
         assert (item["route"], item["posting_eligible"]) == ("review", "false")
         assert item["proposed_links"]
+
+
+def test_invoice_stated_only_as_amount_due_shows_that_amount_as_an_obligation():
+    """Found in the end-to-end run: such an invoice exported no amount at all."""
+    invoice = sale(kind="invoice", merchant="Lumen Glass", state="unpaid", total=None, due="88.10")
+    [row] = rows(start(invoice))
+    assert (row["document_amount"], row["document_amount_field"]) == ("88.10", "amount_due")
+    assert (row["amount"], row["transaction_kind"]) == ("", "obligation")
+    [row] = rows(start(sale(merchant="Lumen Glass", total="88.10")))
+    assert (row["document_amount"], row["document_amount_field"]) == ("88.10", "total")

@@ -44,6 +44,7 @@ CSV_COLUMNS = (
     "amount_origin",
     "document_amount",
     "document_amount_origin",
+    "document_amount_field",
     "bank_amount",
     "bank_amount_origin",
     "currency",
@@ -85,13 +86,19 @@ def _pair(value: Value) -> tuple[str, str]:
     return value.value, value.origin
 
 
-def _stated_amount(members: Sequence[RecordView], bank: bool) -> Value:
-    """The amount one record states for itself: a sale's total or a bank line's amount."""
+def _stated_amount(members: Sequence[RecordView], bank: bool) -> tuple[Value, str]:
+    """The amount one record states for itself, and the field it comes from.
+
+    A bank line's amount; a sale's total, or its amount due when no total is
+    stated (an invoice may print only the balance). Never a cash movement.
+    """
     found = [m for m in members if m.is_bank == bank]
     if len(found) != 1:
-        return UNRESOLVED
-    name = "amount" if bank else "total"
-    return found[0].get(name) if found[0].amount(name) is not None else UNRESOLVED
+        return UNRESOLVED, ""
+    for name in ("amount",) if bank else ("total", "amount_due"):
+        if found[0].amount(name) is not None:
+            return found[0].get(name), name
+    return UNRESOLVED, ""
 
 
 def _annotations(links: Sequence[MatchLink], status: str) -> str:
@@ -148,14 +155,15 @@ def _row(
         "confirmed_links": _annotations(links, "confirmed"),
         "link_warnings": _link_warnings(links),
     }
+    document_amount, row["document_amount_field"] = _stated_amount(members, bank=False)
     for column, value in (
         ("entry_date", when),
         ("document_date", cells.document_date),
         ("posting_date", cells.posting_date),
         ("counterparty", cells.counterparty),
         ("amount", cells.amount),
-        ("document_amount", _stated_amount(members, bank=False)),
-        ("bank_amount", _stated_amount(members, bank=True)),
+        ("document_amount", document_amount),
+        ("bank_amount", _stated_amount(members, bank=True)[0]),
         ("currency", cells.currency),
     ):
         row[column], row[f"{column}_origin"] = _pair(value)

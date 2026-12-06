@@ -141,12 +141,23 @@ Supersedes the remaining G1 plan in ยง8 and the benchmark and holdout items in ย
 
 | # | Task | Owner | State |
 |---|---|---|---|
-| P1 | Pipeline and harness; four approaches on the six case documents; read every failure | Coordinator | Running (first runs scored) |
-| P2 | Merge verifier and router (G1-05), reconciliation, review and export (G1-06) | Coordinator | Waiting for the two workers |
-| P3 | Reconciler correction: date distance scored, date conflicts flagged, candidates surfaced with warnings, nothing suppressed | Claude worker | After P2 |
-| P4 | Select the architecture and model from measured results; record in `DECISIONS.md` | Coordinator | After P1 repeats |
-| P5 | Batch API and reviewer UI: upload, process, fields beside source, checks and flags, relationships, corrections with history, JSON and CSV export, synthetic demo mode | Claude workers | After P2 |
-| P6 | One independent review of the integrated product (Codex or Gemini), one correction | Reviewer | After P5 |
+| P1 | Pipeline and harness; four approaches on the six case documents; read every failure | Coordinator | Done (`experiments/reports/E01-case-approach-comparison.md`) |
+| P2 | Merge verifier and router (G1-05), reconciliation, review and export (G1-06) | Coordinator | Done |
+| P3 | Verifier correction (P3a) and reconciler correction (P3b) from real output | Claude Opus workers | Done, merged |
+| P4 | Select the architecture and model from measured results; record in `DECISIONS.md` | Coordinator | Done (D070, D071) |
+| P5 | Batch API and reviewer UI: upload, process, fields beside source, checks and flags, relationships, corrections with history, JSON and CSV export, synthetic demo mode | Claude Opus worker | Running |
+| P6 | Independent review: financial path (P6a, Codex, running); application after P5 merges. One correction each | Reviewers | Running |
+| P6b | Re-verify and re-route after a human correction; a pending link blocks posting (P7 worker). Found from the G1-06 report: a corrected record stayed an exception for ever | Claude Opus worker | Running |
 | P7 | End-to-end run on the six documents; targeted regression tests for real bugs | Coordinator | After P5 |
 | P8 | Reports and delivery documents: results, architecture decision, limitations, run commands, interview guide, `OVERNIGHT_REPORT.md` | Coordinator | Last |
+
+Backlog added from worker reports (not blocking the six-document prototype):
+
+| Item | Class | Trigger to revisit |
+|---|---|---|
+| A reviewer cannot add a record to a source that extracted none, cannot create a link the system did not propose, and cannot correct statement-level fields or the document type (contract v0.1.0) | Important | Next contract version |
+| `ReviewState` does not store source file names or the matching configuration | Deferred | Next contract version |
+| Invoice stated as an amount due with no total: line items against the amount due is not checked | Important | A second invoice of that form |
+| Recurring same-amount charges at one merchant become ambiguous under the 45-day outer limit | Deferred | A batch with recurring charges |
+| English-only role and debit or credit keywords; decimal-comma amounts not recognised by the verifier | Deferred | A non-English or European document |
 

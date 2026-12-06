@@ -1,0 +1,27 @@
+{
+ "model": "openai/gpt-6.2-sol",
+ "arm": "R",
+ "temperature": null,
+ "max_output_tokens": 6000,
+ "seed": null,
+ "timeout_s": 180.0,
+ "recorded_at": "2026-12-06T02:11:36.244485Z",
+ "recorded_batch_id": "b-20261206-021057-a69c86",
+ "prompt_sha256": [
+  "2335952f2c20fa7d3d9592d7a71a22f6927fac09272f6ecaecc7a53583131966",
+  "8c8ab944895dcb5f38687759e26eb7191676fecdd598b8f05d56b3f003a11333"
+ ],
+ "documents": [
+  "bank-statement.pdf",
+  "corrupt-source.pdf",
+  "email-receipt-rendered.pdf",
+  "email-receipt.eml",
+  "invoice-discount.pdf",
+  "invoice-partial.pdf",
+  "marketing-letter.pdf",
+  "receipt-cash.pdf",
+  "receipt-itemized.pdf",
+  "receipt-photo.png",
+  "receipt-tip.pdf"
+ ]
+}

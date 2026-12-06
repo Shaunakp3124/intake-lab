@@ -4,28 +4,32 @@ Maintained by the coordinator. Updated at the end of every coordinator session. 
 
 ## Resume here (rewritten at every checkpoint)
 
-**Mandate:** owner's autonomous execution mandate, D052–D058 in `DECISIONS.md`. Operating rules: AGENTS.md §7. Final deliverable: working local prototype, experiment evidence, `OVERNIGHT_REPORT.md`.
+**Mandate:** autonomous execution (D052–D058) under the scope override (D063–D066, `SPEC.md` §0). Goal: best working prototype for the six case documents, with results documented. Priorities: `TASKS.md` §10. Final report: `OVERNIGHT_REPORT.md`.
 
-**State at 2026-12-05, commit `1c23889` + this file:** G0 approved and tagged (`g0`, `contract-v0.1`, `protocol-v0.1`). G1 wave 1 running: six workers, each in its own worktree, each writing only the paths listed.
+**State at 2026-12-05, about 21:00 local, commit `c651d61`:**
 
-| Task | Worker | Writes | State |
+- Merged on `main`: synthetic smoke set, ingest and store, model client with spend ledger, OCR and native-text evidence, adapters, verifier and router, reconciliation, review, export. `intake_engine/pipeline.py` (single document and batch) and `experiments/harness.py` (run, score with re-verification and reconciliation). 603 tests pass.
+- Selected (D070, D071): routed arm R with `openai/gpt-6.2-sol`. Prompt is v0.4.0.
+- Case runs so far are under `private/runs/` (git-ignored). Counts: `DECISIONS.md` D071 and `LEARNINGS.md` L014–L020.
+
+**Workers running (each in its own worktree; completion wakes the coordinator thread):**
+
+| Task | Worker | Writes | Then |
 |---|---|---|---|
-| G1-01 smoke dataset | Codex `gpt-6.2-sol` | `eval/synthetic/`, `data/synthetic/smoke-v1/`, `tests/eval/` | running |
-| G1-02 ingest, store, model client | Claude Sonnet 5.5 | `intake_engine/{store,ingest,llm}.py` + tests | running |
-| G1-03 OCR evidence | Claude Sonnet 5.5 | `intake_engine/evidence.py` + test | running |
-| G1-04 adapters A/B/C | Claude Opus 5.5 | `intake_engine/backends/` + test | running |
-| G1-05 verifier, router | Claude Opus 5.5 | `intake_engine/{verify,route}.py` + tests | running |
-| G1-06 reconcile, review, export | Claude Sonnet 5.5 | `intake_engine/{reconcile,review,export}.py` + tests | running |
+| P3a verifier correction (five items) | Claude Opus 5.5 | `intake_engine/{verify,route}.py`, their tests | Path-check, merge, suite |
+| P3b reconciler correction (date as scored feature, warnings, double counting) | Claude Opus 5.5 | `intake_engine/{reconcile,review,export}.py`, their tests | Path-check, merge, suite |
+| P5 batch API and reviewer UI | Claude Opus 5.5 | `intake_engine/{api,service}.py`, `intake_engine/web/`, `tests/test_{api,service}.py` | Path-check, merge, set default model to Sol, package static files |
 
 **Next steps, in order:**
-1. As each worker finishes: check its diff stays in its paths, merge `--no-ff`, run the full suite.
-2. Coordinator writes `intake_engine/pipeline.py` and `experiments/harness.py` (document × arm → extraction → verification → score under both policies), with replay.
-3. Paid pilot: 3 documents × 3 arms. Check key usage before and after (D059). Candidate models from the OpenRouter catalogue (support images, strict structured output, temperature and seed): `google/gemini-3.1-flash-lite` ($0.25/$1.50 per million tokens) and `google/gemini-3.8-flash` ($0.825/$4.125). Use the dated canonical slug.
-4. Full smoke run, score with `eval.score` (evidence-neutral for the comparison, D057), read the failures, write `experiments/reports/E01-E02-smoke.md`.
-5. One independent review of the merged runtime (Gemini), one correction round.
-6. Then: scorer extensions (line items, evidence grounding, checks) by Codex; benchmark expansion; targeted experiments only where failures justify them; architecture decision; API and reviewer UI; end-to-end test; docs; `OVERNIGHT_REPORT.md`.
+1. Merge the three branches as they finish (scratchpad `merge.sh` pattern: allowed-path check, `--no-ff`, ruff, pytest).
+2. Final runs with prompt v0.4.0 and the corrected verifier and reconciler: six case documents (arm R, Sol), synthetic smoke set. Score; check the three expected relationships in `private/case-v1/review/expected_findings.json` are surfaced with warnings and that no row is suppressed.
+3. Record the synthetic demo responses (`python -m intake_engine.api record-demo`), start the app, upload the six documents, review, correct, export. Fix what breaks, with a regression test for each real bug.
+4. One independent review of the integrated product (Codex or Gemini), one correction.
+5. Write `experiments/reports/E01-case-approach-comparison.md` (counts only), README run commands, architecture summary, limitations, interview guide, `OVERNIGHT_REPORT.md` (12 sections in the mandate).
 
-**Spend:** $0.00 of $10.00. Ledger will live at `runs/ledger.jsonl` (git-ignored run artefacts under `runs/`).
+**Spend:** ledger $1.00 of $10.00 (`experiments/ledger.jsonl`). The ledger overstates: one timeout is booked at its full $0.10 reservation. Provider-reported usage was $0.50 when the ledger stood at $0.69. About $0.004 of schema probe calls were made outside the ledger.
+
+**Do not:** push, add a remote, deploy, exceed the cap, put case content in Git, call any dataset a holdout, run `git stash` while an experiment is writing the ledger.
 
 ## Current gate
 

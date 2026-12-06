@@ -85,6 +85,17 @@ class ServiceError(Exception):
         self.status = status
 
 
+def _content_source_ids(batch_id: str, digests: list[str]) -> list[str]:
+    """One ID per file from its content hash; a repeated file gets a numbered suffix."""
+    seen: dict[str, int] = {}
+    ids = []
+    for digest in digests:
+        short = digest[:12]
+        seen[short] = seen.get(short, 0) + 1
+        ids.append(f"{batch_id}-{short}" + ("" if seen[short] == 1 else f"-{seen[short]}"))
+    return ids
+
+
 # --------------------------------------------------------------------------- settings
 
 
@@ -95,7 +106,7 @@ def _optional_float(text: str) -> float | None:
 @dataclass(frozen=True)
 class Settings:
     arm: str = "R"
-    model: str = "openai/gpt-6.1-terra"
+    model: str = "openai/gpt-6.2-sol"
     temperature: float | None = None
     """None: the parameter is not sent."""
     max_output_tokens: int = 6000
@@ -574,8 +585,10 @@ class BatchService:
             batch_id = _new_batch_id(now)
         mode: Literal["live", "replay"] = "replay" if kind == "demo" else "live"
         documents = []
-        for index, upload in enumerate(uploads, start=1):
-            source_id = f"{batch_id}-{index:02d}"
+        # Source IDs come from file content, so the same files in another order
+        # get the same record, link and worksheet IDs within a batch.
+        source_ids = _content_source_ids(batch_id, [upload.sha256 for upload in uploads])
+        for upload, source_id in zip(uploads, source_ids, strict=True):
             documents.append(
                 {
                     "source_id": source_id,

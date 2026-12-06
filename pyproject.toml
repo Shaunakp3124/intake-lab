@@ -44,3 +44,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.setuptools.package-data]
+intake_engine = ["web/*.html", "web/*.css", "web/js/*.js"]

@@ -45,7 +45,7 @@ Mistral Small, arm A: five of ten records omitted because the image-only bank st
 |---|---|---|---|---|
 | GPT-6 Luna (0.2.0), three runs | 96, 97, 98 | 56, 56, 56 | $0.0065 to $0.0067 | 8 to 9 s / 12 to 21 s |
 | GPT-6.1 Terra (0.2.0), three runs | 101, 100, 101 | 57, 57, 57 | $0.055 to $0.080 | 18 to 21 s / 26 to 31 s |
-| GPT-6.2 Sol (0.3.0 twice, 0.4.0 once) | 105, 103, 102 | 60, 59, 58 | $0.092 to $0.130 | 17 to 18 s / 20 to 25 s |
+| GPT-6.2 Sol (0.3.0 twice, 0.4.0 once) | 105, 103, 102 | 60, 59, 58 | $0.092 to $0.130 ($0.087 in the application run) | 17 to 18 s / 20 to 25 s |
 
 ## What the failures were
 
@@ -78,21 +78,24 @@ Eleven generated files: receipts, invoices, a two-page bank statement, an email 
 
 The synthetic set is at ceiling for every arm and does not separate the approaches. Clean generated documents are much easier than the case photographs. The corrupt PDF was reported as a typed source error in every run and the letter produced no records.
 
-With prompt 0.3.0 the model copied the statement's currency onto each bank line; the scorer counted eight clean-routed bank lines as wrongly accepted. Prompt 0.4.0 removed the copying. The eight still count as wrongly accepted for a naming reason only: the verifier and the synthetic labels use different identifiers for the same "currency from the statement header" assumption. See the routing section.
+With prompt 0.3.0 the model copied the statement's currency onto each bank line; the scorer counted eight clean-routed bank lines as wrongly accepted. Prompt 0.4.0 removed the copying. The eight were still counted until the verifier's identifier for the "currency from the statement header" assumption was aligned with the one the synthetic labels use. After that, none is wrongly accepted (routing section).
 
 ## Routing and reconciliation
 
-Verifier rules 0.2.0 and reconciliation policy 0.2.0, after one correction round each (plus two coordinator fixes with regression tests: an unprinted currency no longer hides a candidate link; an invoice stated only as an amount due can be matched). Re-scored from the stored extractions with no new model calls.
+Verifier rules 0.3.0 and reconciliation policy 0.3.0: one correction round each from real output, re-verification after a human correction, and the fixes for the nine findings of the independent review. Every figure in this section was re-scored from the stored extractions with the final rules and no new model calls. The tables below give the verifier's route for each record; the worksheet rows a reviewer sees are in the next section.
 
 **Case batch, GPT-6.2 Sol, routed arm, three runs. Ten records.**
 
 | | No declared currency | Reviewer declares the batch currency |
 |---|---|---|
-| Routed clean | 0, 0, 1 | 6, 6, 7 |
-| Routed review | 1, 1, 0 | 1, 1, 0 |
+| Routed clean (runs 1, 2, 3) | 1, 0, 0 | 7, 6, 6 |
+| Routed review | 0, 1, 1 | 0, 1, 1 |
 | Routed exception | 9, 9, 9 | 3, 3, 3 |
-| Checks passed / unverifiable / not applicable | 27–28 / 7–9 / 15–16 | 37–38 / 2–4 / 15–16 |
+| Checks passed | 28, 27, 27 | 38, 37, 37 |
+| Checks unverifiable | 7, 9, 9 | 2, 4, 4 |
+| Checks not applicable | 16, 15, 15 | 16, 15, 15 |
 | Checks failed | 0 | 0 |
+| Worksheet rows clean / review / exception (an undecided link holds a row in review) | 0 / 1 / 9 in each run | 2 / 5 / 3 in each run |
 
 No document in the batch prints a currency on the bank lines or the receipts, so without a declaration almost every record is an exception for that reason alone. With the declaration, the five bank lines and the emailed receipt route clean. The three records that remain exceptions are the three receipts whose numeric date has two readings or cannot be read; one of them also has an unreadable total, which the verifier derives from the subtotal and the printed tax under the stated assumption that no other adjustment is printed, labels as derived, and does not route clean. Strict and evidence-neutral routing gave the same routes on this batch.
 
@@ -114,9 +117,29 @@ Before the correction round the reconciler proposed no link on this batch.
 
 **Synthetic set, GPT-6.2 Sol, routed arm, 19 records (17 eligible):** 15 routed clean, none wrongly accepted, none sent to review unnecessarily; two links proposed, the two the labels expect, and none for the same-amount decoy.
 
+## Through the application
+
+One live batch: the six case documents uploaded together to the running application (GPT-6.2 Sol, routed arm, prompt 0.4.0, $0.087). This run was not scored against the labels. The acceptance check written from the independent reviewer's expected findings passed on the application's stored state: all three relationships proposed with their warnings, no link confirmed by the system, ten rows for ten records, the two stand-alone receipts unlinked, possible double counting flagged, the unreadable total derived, labelled derived and not routed clean.
+
+Worksheet rows, where a row touched by an undecided link cannot be clean or approved:
+
+| Step in a scripted reviewer walk-through | Rows | Clean | Review | Exception | Posting-eligible |
+|---|---|---|---|---|---|
+| As processed, no declared currency | 10 | 0 | 1 | 9 | 0 |
+| Batch currency declared | 10 | 2 | 5 | 3 | 0 |
+| One ambiguous date corrected (document re-verified: 4 checks pass, 2 not applicable) | 10 | 2 | 6 | 2 | 0 |
+| One link confirmed, one rejected | 9 | 5 | 2 | 2 | 0 |
+| Five approvals | 9 | 5 | 2 | 2 | 5 |
+
+Also observed: an approval on a row with an undecided link was refused; an event carrying an old revision was refused; the CSV had nine rows with the routes above; the JSON export held the full state with both rejected events. The walk-through chose the first reading of the ambiguous date and decided the links arbitrarily: it tests the mechanism, not the right answers.
+
+The remaining two exceptions are receipts with a required field that is unreadable or still ambiguous. The two rows still in review wait on the third link.
+
+**Synthetic demonstration.** The eleven generated documents were recorded once through the application ($0.109) and replayed: eleven documents, nineteen rows, two proposed links, the corrupt PDF reported as a source error, the ledger unchanged by the replay.
+
 ## Decisions taken from this
 
-Recorded in `DECISIONS.md` D067 to D073: routed arm R; default model GPT-6.2 Sol; text-only arms rejected; verifier and reconciler corrected once from real output.
+Recorded in `DECISIONS.md` D067 to D077: routed arm R; default model GPT-6.2 Sol; text-only arms rejected; verifier and reconciler corrected once from real output; re-verification after a correction; undecided links block approval; nine review findings fixed.
 
 ## Reproduce
 

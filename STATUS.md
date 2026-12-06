@@ -6,28 +6,22 @@ Maintained by the coordinator. Updated at the end of every coordinator session. 
 
 **Mandate:** autonomous execution (D052–D058) under the scope override (D063–D066, `SPEC.md` §0). Goal: best working prototype for the six case documents, with results documented. Priorities: `TASKS.md` §10. Final report: `OVERNIGHT_REPORT.md`.
 
-**State at 2026-12-05, about 21:00 local, commit `c651d61`:**
+**State at 2026-12-05, late evening local, after commit `2120bea`:**
 
-- Merged on `main`: synthetic smoke set, ingest and store, model client with spend ledger, OCR and native-text evidence, adapters, verifier and router, reconciliation, review, export. `intake_engine/pipeline.py` (single document and batch) and `experiments/harness.py` (run, score with re-verification and reconciliation). 603 tests pass.
-- Selected (D070, D071): routed arm R with `openai/gpt-6.2-sol`. Prompt is v0.4.0.
-- Case runs so far are under `private/runs/` (git-ignored). Counts: `DECISIONS.md` D071 and `LEARNINGS.md` L014–L020.
+- The prototype runs end to end. `python -m intake_engine.api serve` starts the local application; the synthetic demonstration replays recorded responses at no cost; a live batch needs `OPENROUTER_API_KEY` in `.env`.
+- Merged on `main`: everything in the engine, the batch API and reviewer page (P5), re-verification after a correction (P7, rules `verify-0.3.0`, reconciliation policy `0.3.0`), and fixes for all nine findings of the independent financial-path review (`tests/test_review_findings.py`). 710 tests pass; ruff is clean.
+- Selected (D070, D071): routed arm R with `openai/gpt-6.2-sol`, prompt v0.4.0.
+- The six case documents were processed through the application as one live batch ($0.087). The private acceptance check (`private/case-v1/check_batch.py --state`) passes on the application's stored state. A scripted reviewer walk-through (`private/app-run/walkthrough.py`) declared a currency, corrected an ambiguous date, confirmed one link, rejected one, approved five rows and downloaded both exports. Outputs are under `var/` and `private/app-run/` (git-ignored).
+- Results: `experiments/reports/E01-case-approach-comparison.md`. Final report for the owner: `OVERNIGHT_REPORT.md`.
 
-**Workers running (each in its own worktree; completion wakes the coordinator thread):**
-
-| Task | Worker | Writes | Then |
-|---|---|---|---|
-| P3a verifier correction (five items) | Claude Opus 5.5 | `intake_engine/{verify,route}.py`, their tests | Path-check, merge, suite |
-| P3b reconciler correction (date as scored feature, warnings, double counting) | Claude Opus 5.5 | `intake_engine/{reconcile,review,export}.py`, their tests | Path-check, merge, suite |
-| P5 batch API and reviewer UI | Claude Opus 5.5 | `intake_engine/{api,service}.py`, `intake_engine/web/`, `tests/test_{api,service}.py` | Path-check, merge, set default model to Sol, package static files |
+**Worker running:** P8b, independent review of the integrated application (Gemini, own worktree, no key, synthetic demo only). The first attempt (P8, Codex) failed at once: the provider's content filter refused the brief for its security-review wording; nothing was produced. It delivers failing tests in `tests/test_app_review_findings.py`. One correction round follows, by the coordinator.
 
 **Next steps, in order:**
-1. Merge the three branches as they finish (scratchpad `merge.sh` pattern: allowed-path check, `--no-ff`, ruff, pytest).
-2. Final runs with prompt v0.4.0 and the corrected verifier and reconciler: six case documents (arm R, Sol), synthetic smoke set. Score; check the three expected relationships in `private/case-v1/review/expected_findings.json` are surfaced with warnings and that no row is suppressed.
-3. Record the synthetic demo responses (`python -m intake_engine.api record-demo`), start the app, upload the six documents, review, correct, export. Fix what breaks, with a regression test for each real bug.
-4. One independent review of the integrated product (Codex or Gemini), one correction.
-5. Write `experiments/reports/E01-case-approach-comparison.md` (counts only), README run commands, architecture summary, limitations, interview guide, `OVERNIGHT_REPORT.md` (12 sections in the mandate).
+1. When P8 reports: cherry-pick its test file, fix what meets the blocking bar (AGENTS.md §7), record the rest in the backlog. No second review.
+2. Refresh `OVERNIGHT_REPORT.md` sections 7 and 10 with the outcome.
+3. Owner decisions listed in `OVERNIGHT_REPORT.md` section 11.
 
-**Spend:** ledger $1.00 of $10.00 (`experiments/ledger.jsonl`). The ledger overstates: one timeout is booked at its full $0.10 reservation. Provider-reported usage was $0.50 when the ledger stood at $0.69. About $0.004 of schema probe calls were made outside the ledger.
+**Spend:** ledger $1.58 of $10.00 (`experiments/ledger.jsonl`); the provider reports $1.49 for the key. The difference is one timed-out call booked at its full $0.10 reservation.
 
 **Do not:** push, add a remote, deploy, exceed the cap, put case content in Git, call any dataset a holdout, run `git stash` while an experiment is writing the ledger.
 

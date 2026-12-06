@@ -5,7 +5,7 @@ Stated plainly so that nothing here is discovered by a reviewer first.
 ## Evidence
 
 - **Small sample.** Six case documents and eleven synthetic files. No held-out data. The prompt and rules were adjusted after reading failures on the same documents. Accuracy on new documents is unmeasured.
-- **Few repeats.** Three runs of the selected configuration on the case documents (required fields 40, 40 and 39 of 40). The models accept no temperature setting; results vary between runs.
+- **Few repeats.** Three scored runs of the selected configuration on the case documents (required fields 40, 40 and 39 of 40), plus one unscored run through the application. The models accept no temperature setting; results vary between runs.
 - **Open label questions.** Six questions about label conventions are waiting for the owner (`private/case-v1/LABEL_REVIEW.md`). One of them (whether the invoice prints a total as well as an amount due) decides whether one run counts a wrongly accepted record.
 - **One provider, one model family** evaluated in depth. Two Gemini models and Claude Haiku 5.5 refuse the strict schema; one model has no zero-retention endpoint. None of these was evaluated.
 - **Review effort was not measured.** The product claim is reduced effort to a trustworthy record; only extraction correctness, routing and link surfacing were measured.
@@ -28,6 +28,8 @@ Stated plainly so that nothing here is discovered by a reviewer first.
 - Derivation is limited to one formula: total from subtotal plus printed adjustments, or from line items plus printed adjustments.
 - Date order (day first or month first) can be settled only by a statement period. There is no batch-level date-order setting; the reviewer corrects each ambiguous date.
 
+- After a human correction the document is re-verified without re-reading evidence. A check that needs evidence and had an input corrected is reported unverifiable, so a corrected total routes to review at best. A date-order or missing-year flag is not rebuilt for a field that only becomes material after a correction.
+
 ## Reconciliation
 
 - Only one relation is proposed: a bank debit paying a receipt or an invoice, one to one, same amount. Not handled: split payments, partial payments, several invoices paid at once, refunds, deposits against sales invoices, duplicates of the same document, transfers between accounts.
@@ -38,6 +40,9 @@ Stated plainly so that nothing here is discovered by a reviewer first.
 ## Application
 
 - Single user, local machine, files on disk. No accounts, no concurrent reviewers, no database.
+- The batch currency can be declared only before the first review action.
+- A reviewer cannot add a record, create a link the system did not propose, or correct statement-level fields or the document type. "Unreadable" and "absent" marks on a correction are stored as a prefix of the reason, because the contract has no field for them.
+- The page was exercised in a headless browser by its builder (with a fake model client) and through the API with real responses by the coordinator. No person has been timed using it.
 - No direct export to accounting software; the CSV is a review worksheet.
 - Synthetic demonstration mode replays recorded model responses keyed by a hash of the exact request, including rendered page images. On a machine that renders PDF pages differently, a recording may not be found; the application says so.
 - Not hardened for exposure to a network. It binds to the local interface.

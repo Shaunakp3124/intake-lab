@@ -145,11 +145,11 @@ Supersedes the remaining G1 plan in ยง8 and the benchmark and holdout items in ย
 | P2 | Merge verifier and router (G1-05), reconciliation, review and export (G1-06) | Coordinator | Done |
 | P3 | Verifier correction (P3a) and reconciler correction (P3b) from real output | Claude Opus workers | Done, merged |
 | P4 | Select the architecture and model from measured results; record in `DECISIONS.md` | Coordinator | Done (D070, D071) |
-| P5 | Batch API and reviewer UI: upload, process, fields beside source, checks and flags, relationships, corrections with history, JSON and CSV export, synthetic demo mode | Claude Opus worker | Running |
-| P6 | Independent review: financial path (P6a, Codex, running); application after P5 merges. One correction each | Reviewers | Running |
-| P6b | Re-verify and re-route after a human correction; a pending link blocks posting (P7 worker). Found from the G1-06 report: a corrected record stayed an exception for ever | Claude Opus worker | Running |
-| P7 | End-to-end run on the six documents; targeted regression tests for real bugs | Coordinator | After P5 |
-| P8 | Reports and delivery documents: results, architecture decision, limitations, run commands, interview guide, `OVERNIGHT_REPORT.md` | Coordinator | Last |
+| P5 | Batch API and reviewer UI: upload, process, fields beside source, checks and flags, relationships, corrections with history, JSON and CSV export, synthetic demo mode | Claude Opus worker | Done, merged `5c123e1` |
+| P6 | Independent review, one correction each. Financial path (P6a, Codex): nine findings, all fixed. Application (P8b, Gemini; a first attempt with Codex was refused by its provider's content filter): running | Reviewers | P6a done; P8b running |
+| P6b | Re-verify and re-route after a human correction; a pending link blocks posting (P7 worker). Found from the G1-06 report: a corrected record stayed an exception for ever | Claude Opus worker | Done, merged `2d17569` |
+| P7 | End-to-end run on the six documents; targeted regression tests for real bugs | Coordinator | Done: live batch through the application, acceptance check passes, three bugs fixed with regression tests |
+| P8 | Reports and delivery documents: results, architecture decision, limitations, run commands, interview guide, `OVERNIGHT_REPORT.md` | Coordinator | Done; `OVERNIGHT_REPORT.md` refreshed after the application review |
 
 Backlog added from worker reports (not blocking the six-document prototype):
 
@@ -159,5 +159,8 @@ Backlog added from worker reports (not blocking the six-document prototype):
 | `ReviewState` does not store source file names or the matching configuration | Deferred | Next contract version |
 | Invoice stated as an amount due with no total: line items against the amount due is not checked | Important | A second invoice of that form |
 | Recurring same-amount charges at one merchant become ambiguous under the 45-day outer limit | Deferred | A batch with recurring charges |
+| The batch currency can be declared only before the first review action; changing it later would need the review events replayed on the re-verified state | Important | First reviewer who needs it |
+| After a correction: a date-order or missing-year flag is not rebuilt without evidence; `route.py` reads the required invoice amount field from the original extraction; a corrected sales currency under a declared batch currency reports its currency check as unverifiable | Deferred | A reviewer hits one |
+| The reviewer page was exercised in a headless browser with a fake model client (by its builder) and through the API with real responses (by the coordinator); nobody has timed a person using it | Important | Before any claim about review effort |
 | English-only role and debit or credit keywords; decimal-comma amounts not recognised by the verifier | Deferred | A non-English or European document |
 

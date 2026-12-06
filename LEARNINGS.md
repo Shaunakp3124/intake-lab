@@ -201,3 +201,13 @@ Counts are in `experiments/reports/E01-case-approach-comparison.md`. No document
 
 **L020. Run-to-run variation is the size of the differences being compared.** The GPT-6 models accept no temperature. Three repeats of one configuration varied by one to two required fields. Single runs cannot rank the image arrangements on six documents.
 
+## 2026-12-05 — Integration, independent review and the end-to-end run
+
+**L021. The independent reviewer caught a financial misstatement the coordinator had just introduced.** To let an invoice stated only as an amount due be matched to its payment, the coordinator made the reconciler fall back to the amount due. The same fallback then exported an unpaid balance as cash paid when the invoice carried a paid marker. The coordinator's own regression test for the fix passed. A reviewer from another vendor, given the code and no conclusion, wrote the failing case. Nine findings in all, three of them blocking; all were real. One review by someone who did not write the code was worth more than the builders' own tests on the same paths.
+
+**L022. Running the real application found defects that 700 unit tests had not.** (1) PDFium keeps its last error code for the life of the process, so an empty PDF uploaded after a corrupt one was reported corrupt. (2) An invoice that prints only an amount due exported no amount at all in the CSV. (3) Recorded demonstration responses placed inside the generated dataset broke the test that proves the dataset regenerates byte for byte. Each has a regression test.
+
+**L023. Safe posting rules move work from extraction to link decisions.** With a declared currency the verifier routes six or seven of the ten case records clean. Once a pending link blocks approval (D075), only two rows are clean before review: six rows wait on three link decisions. In the scripted walk-through, one date correction and two link decisions left five rows approved and posting-eligible, two in review behind the remaining link, and two exceptions (unreadable or ambiguous required fields). For this batch the reviewer's work is mostly deciding relationships, not fixing extraction.
+
+**L024. The spend ledger and the provider agree to within the one known over-booking.** Ledger $1.58, provider-reported usage for the key $1.49; the difference is one timed-out call booked at its full $0.10 reservation. An earlier, larger gap was reporting delay on the provider's side.
+

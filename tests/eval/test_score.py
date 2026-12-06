@@ -690,3 +690,10 @@ def test_report_lists_defined_metrics_pending_automation():
         "additional_amounts",
         "failure_taxonomy",
     } <= report["unavailable_metrics"].keys()
+
+
+def test_labelled_items_require_all_scalar_observations(labels):
+    payload = labels.fixtures[0].records[0].model_dump()
+    del payload["line_items"]["filters"]["quantity"]
+    with pytest.raises(ValueError, match="filters.*scalar observation"):
+        type(labels.fixtures[0].records[0]).model_validate(payload)

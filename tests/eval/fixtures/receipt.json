@@ -88,6 +88,14 @@
           "amount": {
             "status": "read",
             "value": "24.00"
+          },
+          "quantity": {
+            "status": "absent",
+            "allow_null": true
+          },
+          "unit_price": {
+            "status": "absent",
+            "allow_null": true
           }
         },
         "filters": {
@@ -98,6 +106,14 @@
           "amount": {
             "status": "read",
             "value": "9.25"
+          },
+          "quantity": {
+            "status": "absent",
+            "allow_null": true
+          },
+          "unit_price": {
+            "status": "absent",
+            "allow_null": true
           }
         }
       },

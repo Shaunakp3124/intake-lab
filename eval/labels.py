@@ -28,13 +28,22 @@ _OBSERVATION_KINDS: dict[type, ValueKind] = {
     schema.TextObservation: "text",
 }
 _IDENTIFIER_FIELDS = {"document_ref", "reference"}
-RECORD_FIELDS: dict[RecordType, dict[str, ValueKind]] = {
-    model.model_fields["record_type"].default: {
+
+
+def _scalar_fields(model: type[BaseModel]) -> dict[str, ValueKind]:
+    return {
         name: "identifier" if name in _IDENTIFIER_FIELDS else _OBSERVATION_KINDS[info.annotation]
         for name, info in model.model_fields.items()
         if isinstance(info.annotation, type) and issubclass(info.annotation, schema.Observation)
     }
-    for model in _RECORD_MODELS
+
+
+RECORD_FIELDS: dict[RecordType, dict[str, ValueKind]] = {
+    model.model_fields["record_type"].default: _scalar_fields(model) for model in _RECORD_MODELS
+}
+_CHILD_FIELDS = {
+    "line_items": _scalar_fields(schema.LineItem),
+    "adjustments": _scalar_fields(schema.Adjustment),
 }
 REQUIRED_FIELDS = {
     "receipt": frozenset({"merchant", "document_date", "total", "currency"}),
@@ -161,6 +170,23 @@ class RecordLabel(LabelModel):
                 if name != "total" or self.record_type == "bank_line":
                     raise ValueError("only a sales record's grand total is derivable in v0.1")
                 canonical_value("decimal", label.derived.value)
+        for collection, child_kinds in _CHILD_FIELDS.items():
+            children = getattr(self, collection)
+            if children is None:
+                continue
+            if self.record_type == "bank_line":
+                raise ValueError(f"{collection} does not apply to bank lines")
+            for child_id, fields in children.items():
+                if fields.keys() != child_kinds.keys():
+                    raise ValueError(f"{collection}/{child_id} needs every scalar observation")
+                for name, label in fields.items():
+                    values = label.ambiguity_candidates
+                    if label.value is not None:
+                        values += (label.value,)
+                    for value in values:
+                        canonical_value(child_kinds[name], value)
+                    if label.derived is not None:
+                        raise ValueError("only a sales record's grand total is derivable in v0.1")
         if self.currency_assumption is not None:
             if self.record_type != "bank_line" or self.fields["currency"].status != "absent":
                 raise ValueError("a bank currency assumption needs an absent line currency")

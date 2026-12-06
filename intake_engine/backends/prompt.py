@@ -8,7 +8,7 @@ amount, date or row count.
 
 import hashlib
 
-PROMPT_VERSION = "0.2.0"
+PROMPT_VERSION = "0.3.0"
 
 SYSTEM_INTENT = """\
 You extract bookkeeping records from one financial document and return JSON that \
@@ -70,6 +70,9 @@ document. A line date without a year may take the year from the statement period
 printed on the same document when that fixes it uniquely; otherwise ambiguous. A \
 numeric date whose day and month could be swapped is ambiguous with both readings as \
 candidates, unless the same document fixes the order.
+- A statement period printed as a month and year covers that whole month: \
+period_start is its first day and period_end its last day, each with the printed \
+period as raw_text.
 - Bank line dates: when a line prints one date, that date is posting_date and \
 transaction_date is absent. Fill transaction_date only when the line prints a second, \
 separately labelled transaction date.

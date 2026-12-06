@@ -1,0 +1,24 @@
+[
+  {
+    "a": {
+      "fixture_id": "receipt",
+      "record_id": "receipt-gold"
+    },
+    "b": {
+      "fixture_id": "bank",
+      "record_id": "coffee-debit"
+    },
+    "relation": "payment_of"
+  },
+  {
+    "a": {
+      "fixture_id": "invoice",
+      "record_id": "invoice-gold"
+    },
+    "b": {
+      "fixture_id": "bank",
+      "record_id": "print-debit"
+    },
+    "relation": "payment_of"
+  }
+]

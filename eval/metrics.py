@@ -35,8 +35,7 @@ class Counts:
 
     def report(self) -> dict:
         return {
-            name: ratio(self.numerators[name], self.denominators[name])
-            for name in METRIC_NAMES
+            name: ratio(self.numerators[name], self.denominators[name]) for name in METRIC_NAMES
         }
 
 
@@ -46,4 +45,3 @@ def ratio(numerator: int, denominator: int) -> dict[str, int | float | None]:
         "denominator": denominator,
         "rate": numerator / denominator if denominator else None,
     }
-

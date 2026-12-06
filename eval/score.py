@@ -46,13 +46,13 @@ def _field_correct(label: FieldLabel, observation: Observation | None, kind: Val
     if observation.normalization.outcome != expected_outcome:
         return False
     try:
-        candidates = [canonical_value(kind, value) for value in observation.normalization.candidates]
+        candidates = [
+            canonical_value(kind, value) for value in observation.normalization.candidates
+        ]
     except ValueError:
         return False
     expected = {canonical_value(kind, value) for value in label.ambiguity_candidates}
     return len(candidates) == len(expected) and set(candidates) == expected
-
-
 
 
 def _score_fields(
@@ -71,7 +71,8 @@ def _score_fields(
         correct = _field_correct(field, observation, kind)
         counts.add("field_correctness", correct)
         counts.add(
-            "observation_status_accuracy", observation is not None and observation.status == field.status
+            "observation_status_accuracy",
+            observation is not None and observation.status == field.status,
         )
         if field.value is not None:
             counts.add("observed_value_exactness", correct)
@@ -82,7 +83,8 @@ def _score_fields(
             counts.add("correct_abstentions", correct)
         if field.status == "unreadable":
             counts.add(
-                "false_reads_of_unreadable", observation is not None and observation.status == "read"
+                "false_reads_of_unreadable",
+                observation is not None and observation.status == "read",
             )
         if field.derived is not None:
             counts.add(
@@ -140,9 +142,13 @@ def score(
             if item.policy_id == routing_policy_id
         }
         route_versions.update(item.policy_version for item in decisions.values())
-        surfaced = doc is not None and not predictions and (
-            bool(doc.extraction.errors)
-            or (None in decisions and decisions[None].route == "exception")
+        surfaced = (
+            doc is not None
+            and not predictions
+            and (
+                bool(doc.extraction.errors)
+                or (None in decisions and decisions[None].route == "exception")
+            )
         )
         counts.add("missing_sources", doc is None)
         counts.add("surfaced_source_failures", surfaced)
@@ -176,27 +182,33 @@ def score(
                 counts.add("safe_automation_coverage", clean and safely_usable)
             if safely_usable:
                 counts.add("unnecessary_review", route in ("review", "exception"))
-            rows.append({
-                "label_id": label.record_id,
-                "prediction_ref": ref,
-                "route": route,
-                "wrong_accepted": clean and not safely_usable,
-                "silent_omission": omitted and not surfaced,
-                "safe_clean": clean and safely_usable,
-                "eligible": label.eligible,
-                "unsafe_fields": unsafe,
-            })
-        extras = _score_extras(doc, matched_ids, routing_policy_id, counts, all_refs, route_versions)
-        document_rows.append({
-            "fixture_id": fixture.fixture_id,
-            "document_group": fixture.document_group,
-            "origin": fixture.origin,
-            "split": fixture.split,
-            "source_failure_surfaced": surfaced,
-            "source_returned": doc is not None,
-            "records": rows,
-            "extras": extras,
-        })
+            rows.append(
+                {
+                    "label_id": label.record_id,
+                    "prediction_ref": ref,
+                    "route": route,
+                    "wrong_accepted": clean and not safely_usable,
+                    "silent_omission": omitted and not surfaced,
+                    "safe_clean": clean and safely_usable,
+                    "eligible": label.eligible,
+                    "unsafe_fields": unsafe,
+                }
+            )
+        extras = _score_extras(
+            doc, matched_ids, routing_policy_id, counts, all_refs, route_versions
+        )
+        document_rows.append(
+            {
+                "fixture_id": fixture.fixture_id,
+                "document_group": fixture.document_group,
+                "origin": fixture.origin,
+                "split": fixture.split,
+                "source_failure_surfaced": surfaced,
+                "source_returned": doc is not None,
+                "records": rows,
+                "extras": extras,
+            }
+        )
 
     unexpected_sources = {
         source_id: _score_extras(doc, set(), routing_policy_id, counts, all_refs, route_versions)
@@ -214,15 +226,15 @@ def score(
         "unexpected_sources": unexpected_sources,
         "reconciliation": score_reconciliation(labels, reconciliation, assigned, all_refs),
         "unavailable_metrics": {
-            "line_items_and_adjustments": "Repeated-field alignment and scoring are not implemented.",
-            "semantic_structure_and_attribution": "Structural claims and contextual material errors need adjudication.",
-            "unsupported_assertions": "Unlabelled fields and unsupported evidence assertions need audit.",
+            "line_items_and_adjustments": "Repeated-field alignment and scoring are pending.",
+            "semantic_structure_and_attribution": "Contextual materiality needs adjudication.",
+            "unsupported_assertions": "Unlabelled or unsupported assertions need audit.",
             "evidence_reference_existence": "Evidence bundles are outside the scorer inputs.",
-            "evidence_text_compatibility": "A complete evidence index is outside the scorer inputs.",
+            "evidence_text_compatibility": "The scorer lacks the complete evidence index.",
             "evidence_visual_audit": "Requires independent inspection of the original page.",
             "derived_lineage_validity": "Requires rule, input revision and evidence audit.",
             "check_availability_and_correctness": "Independent expected checks are not scored.",
-            "contradictions_and_false_alarms": "Independent check and flag adjudication is not implemented.",
+            "contradictions_and_false_alarms": "Independent check and flag audit is pending.",
             "flags_per_record": "Flag burden and actionability are not scored.",
             "operational_and_workflow": "Requires live-run telemetry or human study observations.",
         },

@@ -26,7 +26,8 @@ def agrees(label: RecordLabel, prediction: SourceRecord, name: str) -> bool:
     if expected is None or expected.value is None or actual is None or actual.value is None:
         return False
     return value_matches(
-        expected.value, str(actual.model_dump(mode="json")["value"]),
+        expected.value,
+        str(actual.model_dump(mode="json")["value"]),
         RECORD_FIELDS[label.record_type][name],
     )
 
@@ -43,8 +44,12 @@ def _weights(labels: list[RecordLabel], predictions: list[SourceRecord]) -> list
                 continue
             same_page = bool(set(label.pages).intersection(prediction.pages))
             conflicting_pages = bool(label.pages and prediction.pages and not same_page)
-            unique_type = labelled_types[label.record_type] == predicted_types[label.record_type] == 1
-            matches = {name for name in ANCHORS[label.record_type] if agrees(label, prediction, name)}
+            unique_type = (
+                labelled_types[label.record_type] == predicted_types[label.record_type] == 1
+            )
+            matches = {
+                name for name in ANCHORS[label.record_type] if agrees(label, prediction, name)
+            }
             identity = {"description", "reference", "merchant", "document_ref"}
             if matches & identity or len(matches) >= 2 or (unique_type and not conflicting_pages):
                 row.append(1 + 2 * len(matches) + same_page)

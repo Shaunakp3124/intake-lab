@@ -20,13 +20,17 @@ def _worksheet_audit(
             link = confirmed.get(link_id)
             if link is None or link.a.key not in members or link.b.key not in members:
                 continue
-            for member in groups[link.a.key] | groups[link.b.key]:
-                groups[member] = groups[link.a.key] | groups[link.b.key]
+            merged = groups[link.a.key] | groups[link.b.key]
+            for member in merged:
+                groups[member] = merged
         suppressed = max(0, len(set(groups.values())) - 1)
         if suppressed:
-            collapsed_without_confirmation.append({
-                "entry_id": entry.entry_id, "count": suppressed,
-            })
+            collapsed_without_confirmation.append(
+                {
+                    "entry_id": entry.entry_id,
+                    "count": suppressed,
+                }
+            )
     missing = sorted(expected_refs - represented)
     return {
         "suppressed_rows_without_confirmed_link": ratio(
@@ -77,14 +81,16 @@ def score_reconciliation(
                 continue
         false_ids[link.status].append(link.link_id)
 
-    report.update({
-        "correct_proposed_links": ratio(len(credited["proposed"]), statuses["proposed"]),
-        "false_proposed_links": ratio(len(false_ids["proposed"]), statuses["proposed"]),
-        "false_proposed_link_ids": false_ids["proposed"],
-        "correct_confirmed_links": ratio(len(credited["confirmed"]), statuses["confirmed"]),
-        "false_confirmed_links": ratio(len(false_ids["confirmed"]), statuses["confirmed"]),
-        "false_confirmed_link_ids": false_ids["confirmed"],
-    })
+    report.update(
+        {
+            "correct_proposed_links": ratio(len(credited["proposed"]), statuses["proposed"]),
+            "false_proposed_links": ratio(len(false_ids["proposed"]), statuses["proposed"]),
+            "false_proposed_link_ids": false_ids["proposed"],
+            "correct_confirmed_links": ratio(len(credited["confirmed"]), statuses["confirmed"]),
+            "false_confirmed_links": ratio(len(false_ids["confirmed"]), statuses["confirmed"]),
+            "false_confirmed_link_ids": false_ids["confirmed"],
+        }
+    )
     if statuses["confirmed"] or statuses["rejected"]:
         report["proposal_recall_unavailable"] = (
             "A confirmed or rejected link is present and proposal history is unavailable. "
@@ -92,9 +98,11 @@ def score_reconciliation(
         )
     else:
         missing = sorted(truth - credited["proposed"])
-        report.update({
-            "proposal_recall": ratio(len(credited["proposed"]), len(truth)),
-            "missed_proposed_links": ratio(len(missing), len(truth)),
-            "missed_proposed_link_keys": [[kind, list(a), list(b)] for kind, a, b in missing],
-        })
+        report.update(
+            {
+                "proposal_recall": ratio(len(credited["proposed"]), len(truth)),
+                "missed_proposed_links": ratio(len(missing), len(truth)),
+                "missed_proposed_link_keys": [[kind, list(a), list(b)] for kind, a, b in missing],
+            }
+        )
     return report

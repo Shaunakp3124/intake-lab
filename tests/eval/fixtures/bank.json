@@ -1,0 +1,97 @@
+{
+  "fixture_id": "bank",
+  "source_id": "src-bank-01",
+  "content_sha256": "60bb3be704037304dac48559d770301a3e8ba98fac19be9b4f50d3c8d412b6c4",
+  "origin": "synthetic",
+  "document_group": "bank",
+  "template_family": "bank-layout",
+  "vendor_group": "bank-issuer",
+  "split_group": "smoke-batch-01",
+  "split": "development",
+  "records": [
+    {
+      "record_id": "coffee-debit",
+      "record_type": "bank_line",
+      "pages": [
+        1
+      ],
+      "eligible": false,
+      "ineligibility_reason": "No currency is printed; currency treatment needs review.",
+      "currency_assumption": "USD",
+      "fields": {
+        "posting_date": {
+          "status": "read",
+          "value": "2026-03-16"
+        },
+        "description": {
+          "status": "read",
+          "value": "POS HARBOR LANE COF 4417"
+        },
+        "amount": {
+          "status": "read",
+          "value": "-35.87"
+        },
+        "currency": {
+          "status": "absent",
+          "allow_null": true
+        }
+      }
+    },
+    {
+      "record_id": "print-debit",
+      "record_type": "bank_line",
+      "pages": [
+        1
+      ],
+      "eligible": false,
+      "ineligibility_reason": "No currency is printed; currency treatment needs review.",
+      "currency_assumption": "USD",
+      "fields": {
+        "posting_date": {
+          "status": "read",
+          "value": "2026-03-18"
+        },
+        "description": {
+          "status": "read",
+          "value": "ACH BRIGHTWATER PRINT INV-2041"
+        },
+        "amount": {
+          "status": "read",
+          "value": "-11.00"
+        },
+        "currency": {
+          "status": "absent",
+          "allow_null": true
+        }
+      }
+    },
+    {
+      "record_id": "platform-fee",
+      "record_type": "bank_line",
+      "pages": [
+        1
+      ],
+      "eligible": false,
+      "ineligibility_reason": "No currency is printed; currency treatment needs review.",
+      "currency_assumption": "USD",
+      "fields": {
+        "posting_date": {
+          "status": "read",
+          "value": "2026-03-20"
+        },
+        "description": {
+          "status": "read",
+          "value": "QUARTERLY PLATFORM FEE"
+        },
+        "amount": {
+          "status": "read",
+          "value": "-35.87"
+        },
+        "currency": {
+          "status": "absent",
+          "allow_null": true
+        }
+      }
+    }
+  ]
+}

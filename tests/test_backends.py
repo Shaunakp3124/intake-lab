@@ -611,7 +611,7 @@ def test_rejected_values_degrade_one_field_only():
     result = run("B", FakeClient(out), source, store, [bundle(source, RECEIPT_LINES)])
     record = result.records[0]
     assert record.total.status == "read" and record.total.value is None
-    assert record.total.raw_text == "1,010.26"
+    assert record.total.raw_text == "1.010,26"
     assert record.total.normalization.outcome == "failed"
     assert record.document_date.value is None and record.document_date.raw_text == "11 Feb 2026"
     assert record.payment_method.value is None

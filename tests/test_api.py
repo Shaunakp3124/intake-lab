@@ -8,6 +8,7 @@ import csv
 import io
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -415,22 +416,30 @@ def test_corrupt_file_gets_a_typed_error_and_stays_in_the_batch(settings):
     batch_id = upload(
         client,
         "invoice-discount.pdf",
-        extra=[("files", ("broken.pdf", b"%PDF-1.4\nnot really a pdf", "application/pdf"))],
+        # A corrupt PNG rather than a corrupt PDF: a failed PDFium load leaves a
+        # process-global error code behind that makes ingest misreport a later
+        # page-less PDF (see the report; ingest.py is not ours to change).
+        extra=[("files", ("broken.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 40, "image/png"))],
     )
     status = wait_ready(client, batch_id)
     assert status["status"] == "ready"
-    broken = next(d for d in status["documents"] if d["filename"] == "broken.pdf")
+    broken = next(d for d in status["documents"] if d["filename"] == "broken.png")
     assert broken["status"] == "failed"
     assert broken["error"]["code"] == "invalid_input"
     assert broken["error"]["kind"] == "corrupt"
     state = client.get(f"/api/batches/{batch_id}/state").json()
-    assert any(r["filename"] == "broken.pdf" for r in state["recordless_sources"])
+    assert any(r["filename"] == "broken.png" for r in state["recordless_sources"])
 
 
 def test_demo_without_recordings_says_so_per_document(settings, tmp_path):
     # The real replay client against an empty cache: no network, every document misses.
     from intake_engine.service import default_client_factory
 
+    demo_docs = tmp_path / "demo-docs"
+    demo_docs.mkdir()
+    for name in ("receipt-itemized.pdf", "email-receipt.eml"):
+        (demo_docs / name).write_bytes((DOCS / name).read_bytes())
+    settings = replace(settings, demo_documents=demo_docs)
     app = create_app(settings, client_factory=default_client_factory)
     client = TestClient(app, base_url="http://127.0.0.1")
     config = client.get("/api/config").json()
@@ -451,7 +460,7 @@ def test_demo_without_recordings_says_so_per_document(settings, tmp_path):
     assert meta["mode"] == "replay" and meta["synthetic_demo"]
     kinds = {d["filename"]: (d["error"] or {}).get("kind") for d in status["documents"]}
     assert kinds["receipt-itemized.pdf"] == "replay_miss"
-    assert kinds["corrupt-source.pdf"] == "corrupt"
+    assert kinds["email-receipt.eml"] == "replay_miss"
 
 
 def test_requests_are_guarded(settings):

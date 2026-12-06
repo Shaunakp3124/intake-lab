@@ -154,6 +154,27 @@ class Settings:
 
 ClientFactory = Callable[[ClientKind, Settings], ModelClient]
 
+LOCAL_STAGE_LOCK = threading.Lock()
+"""Serialises the local stages of ``process_bytes`` (ingest, PDF text and coordinates,
+OCR, verification) across threads. ``evidence.py`` opens PDFium documents without
+the lock ``ingest.py`` takes, and PDFium is not thread-safe: two documents processed
+at once crashed the process (heap corruption inside FPDF_RenderPageBitmap). The lock
+is released for the duration of each model call, so calls still run concurrently."""
+
+
+class _ConcurrentCallClient:
+    """Wraps a client so the model call runs outside ``LOCAL_STAGE_LOCK``."""
+
+    def __init__(self, inner: ModelClient):
+        self._inner = inner
+
+    def complete(self, request):
+        LOCAL_STAGE_LOCK.release()
+        try:
+            return self._inner.complete(request)
+        finally:
+            LOCAL_STAGE_LOCK.acquire()
+
 
 def default_client_factory(kind: ClientKind, settings: Settings) -> ModelClient:
     """OpenRouter for live and recording runs; the replay cache alone for the demo.
@@ -739,16 +760,17 @@ class BatchService:
                 ),
             )
         try:
-            return process_bytes(
-                upload.data,
-                filename=upload.filename,
-                source_id=doc["source_id"],
-                run_id=doc["run_id"],
-                now=now,
-                store=store,
-                client=client,
-                config=config,
-            )
+            with LOCAL_STAGE_LOCK:
+                return process_bytes(
+                    upload.data,
+                    filename=upload.filename,
+                    source_id=doc["source_id"],
+                    run_id=doc["run_id"],
+                    now=now,
+                    store=store,
+                    client=_ConcurrentCallClient(client),
+                    config=config,
+                )
         except Exception as error:  # noqa: BLE001 - one bad file must not stop the batch
             return failure_document(
                 **common,
@@ -1218,7 +1240,8 @@ def _field_row(
     elif observation.status == "read":
         kind = "observed"
     elif current[1] == "assumed":
-        kind = "assumed"
+        declared = any(a["authority"] != "document_context" for a in assumptions)
+        kind = "assumed" if declared or not assumptions else "inherited"
     else:
         kind = observation.status
     obs = observation.model_dump(mode="json")
@@ -1511,8 +1534,20 @@ def _record_summary(view: RecordView, filenames: dict[str, str]) -> dict:
         "counterparty": party.value,
         "counterparty_origin": party.origin,
         "currency": view.currency(),
-        "currency_origin": view.get("currency").origin,
+        "currency_origin": _assumed_origin(view, "currency"),
     }
+
+
+def _assumed_origin(view: RecordView, name: str) -> str:
+    """``declared`` or ``document_context`` for an assumed value, else the value's origin."""
+    origin = view.get(name).origin
+    if origin != "assumed" or view.added:
+        return origin
+    path = f"records/{view.ref.record_id}/{name}"
+    found = _assumptions_for(view.document, view.ref.record_id, path, name)
+    if found and all(a["authority"] == "document_context" for a in found):
+        return "document_context"
+    return "declared"
 
 
 def _history_item(event: s.ReviewEvent, state: s.ReviewState, summaries: dict) -> dict:

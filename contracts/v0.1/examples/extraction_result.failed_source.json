@@ -17,6 +17,7 @@
     "attempts": 1,
     "config_sha256": null,
     "duration_ms": null,
+    "evidence_bundle_ids": [],
     "extractor_id": "example.direct",
     "extractor_version": "0.0",
     "inputs_used": [],
@@ -28,7 +29,7 @@
     "started_at": "2026-04-02T09:05:00Z",
     "usage": null
   },
-  "schema_version": "0.1.0-draft",
+  "schema_version": "0.1.0-rc1",
   "source_id": "src-corrupt-01",
   "statement": null
 }

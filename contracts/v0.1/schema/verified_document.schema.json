@@ -1,8 +1,47 @@
 {
   "$defs": {
+    "AdditionalAmount": {
+      "additionalProperties": false,
+      "description": "A printed amount that is not the subtotal, an adjustment or the total.\n\nExamples: the printed total before a handwritten tip, or the amount charged\nto a card in a second currency. It is preserved, not interpreted.",
+      "properties": {
+        "amount": {
+          "$ref": "#/$defs/AmountObservation"
+        },
+        "amount_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+          "title": "Amount Id",
+          "type": "string"
+        },
+        "currency": {
+          "$ref": "#/$defs/CurrencyObservation"
+        },
+        "label": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "role": {
+          "enum": [
+            "total_before_tip",
+            "charged_in_other_currency",
+            "deposit",
+            "other"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "amount_id",
+        "role",
+        "label",
+        "amount",
+        "currency"
+      ],
+      "title": "AdditionalAmount",
+      "type": "object"
+    },
     "Adjustment": {
       "additionalProperties": false,
-      "description": "A tax, discount, fee, tip or shipping amount printed on the document.\n\n``amount`` is the magnitude as printed. ``effect`` says how it enters the step\nfrom the stated subtotal to the stated total:\n\n* ``adds``      it is added to the subtotal\n* ``subtracts`` it is subtracted from the subtotal\n* ``included``  it is already inside the subtotal or the line amounts\n                (a discount already netted, or tax-inclusive prices)\n* ``unknown``   the document does not make this clear",
+      "description": "A tax, discount, fee, tip or shipping amount printed on the document.\n\nThis is the only place taxes and discounts are recorded, including ones that\napply to single lines (``scope=\"line\"`` with ``line_ids``).\n\n``amount`` is the magnitude as printed. ``effect`` says how it enters the step\nfrom the stated subtotal to the stated total:\n\n* ``adds``      it is added to the subtotal\n* ``subtracts`` it is subtracted from the subtotal\n* ``included``  it is already inside the subtotal or the line amounts\n                (a discount already netted, or tax-inclusive prices)\n* ``unknown``   the document does not make this clear",
       "properties": {
         "adjustment_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
@@ -35,15 +74,7 @@
           "type": "string"
         },
         "label": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/TextObservation"
         },
         "line_ids": {
           "items": {
@@ -66,6 +97,7 @@
       "required": [
         "adjustment_id",
         "kind",
+        "label",
         "amount",
         "effect",
         "scope"
@@ -174,35 +206,20 @@
           "$ref": "#/$defs/AmountObservation"
         },
         "balance_after": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "card_last4": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/CardLast4Observation"
         },
         "currency": {
-          "$ref": "#/$defs/TextObservation"
+          "$ref": "#/$defs/CurrencyObservation"
         },
         "description": {
           "$ref": "#/$defs/TextObservation"
         },
         "pages": {
           "items": {
+            "minimum": 1,
             "type": "integer"
           },
           "title": "Pages",
@@ -223,9 +240,42 @@
           "type": "string"
         },
         "reference": {
+          "$ref": "#/$defs/TextObservation"
+        },
+        "transaction_date": {
+          "$ref": "#/$defs/DateObservation"
+        }
+      },
+      "required": [
+        "record_id",
+        "currency",
+        "posting_date",
+        "transaction_date",
+        "description",
+        "amount",
+        "balance_after",
+        "reference",
+        "card_last4"
+      ],
+      "title": "BankLineRecord",
+      "type": "object"
+    },
+    "CardLast4Observation": {
+      "additionalProperties": false,
+      "description": "Exactly the last four digits. A longer card number is never stored.",
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
           "anyOf": [
             {
-              "$ref": "#/$defs/TextObservation"
+              "$ref": "#/$defs/Normalization"
             },
             {
               "type": "null"
@@ -233,26 +283,45 @@
           ],
           "default": null
         },
-        "transaction_date": {
+        "raw_text": {
           "anyOf": [
             {
-              "$ref": "#/$defs/DateObservation"
+              "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
         }
       },
       "required": [
-        "record_id",
-        "currency",
-        "posting_date",
-        "description",
-        "amount"
+        "value",
+        "status"
       ],
-      "title": "BankLineRecord",
+      "title": "CardLast4Observation",
       "type": "object"
     },
     "CheckResult": {
@@ -287,7 +356,7 @@
         },
         "inputs": {
           "items": {
-            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments|additional_amounts)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
             "type": "string"
           },
           "title": "Inputs",
@@ -375,6 +444,70 @@
         "explanation"
       ],
       "title": "CheckResult",
+      "type": "object"
+    },
+    "CurrencyObservation": {
+      "additionalProperties": false,
+      "description": "ISO 4217 code. A bare symbol is ``read`` with no value and an ambiguous normalization.",
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Normalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "status"
+      ],
+      "title": "CurrencyObservation",
       "type": "object"
     },
     "DateObservation": {
@@ -490,7 +623,7 @@
     },
     "ExtractionResult": {
       "additionalProperties": false,
-      "description": "Everything an adapter returns for one source document.\n\nZero records with one or more errors is a valid, typed failure. A failed\nsource is never dropped.",
+      "description": "Everything an adapter returns for one source document.\n\nZero records with one or more errors is a typed failure. Zero records with no\nerrors means the document holds no bookkeeping record. Neither is dropped.",
       "properties": {
         "content_sha256": {
           "pattern": "^[0-9a-f]{64}$",
@@ -576,7 +709,7 @@
           "$ref": "#/$defs/RunMeta"
         },
         "schema_version": {
-          "default": "0.1.0-draft",
+          "default": "0.1.0-rc1",
           "title": "Schema Version",
           "type": "string"
         },
@@ -671,7 +804,7 @@
         },
         "fields": {
           "items": {
-            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments|additional_amounts)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
             "type": "string"
           },
           "title": "Fields",
@@ -761,19 +894,6 @@
           ],
           "default": null,
           "title": "Reported Text"
-        },
-        "representation_id": {
-          "anyOf": [
-            {
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Representation Id"
         }
       },
       "required": [
@@ -787,6 +907,13 @@
     "InvoiceRecord": {
       "additionalProperties": false,
       "properties": {
+        "additional_amounts": {
+          "items": {
+            "$ref": "#/$defs/AdditionalAmount"
+          },
+          "title": "Additional Amounts",
+          "type": "array"
+        },
         "adjustments": {
           "items": {
             "$ref": "#/$defs/Adjustment"
@@ -805,76 +932,28 @@
           "type": "string"
         },
         "amount_due": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "amount_paid": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "bill_to": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/TextObservation"
         },
         "card_last4": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/CardLast4Observation"
         },
         "currency": {
-          "$ref": "#/$defs/TextObservation"
+          "$ref": "#/$defs/CurrencyObservation"
         },
         "document_date": {
           "$ref": "#/$defs/DateObservation"
         },
         "document_ref": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/TextObservation"
         },
         "due_date": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DateObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/DateObservation"
         },
         "items_complete": {
           "enum": [
@@ -898,21 +977,11 @@
         },
         "pages": {
           "items": {
+            "minimum": 1,
             "type": "integer"
           },
           "title": "Pages",
           "type": "array"
-        },
-        "payer": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         },
         "payment_method": {
           "$ref": "#/$defs/PaymentMethodObservation"
@@ -932,26 +1001,10 @@
           "type": "string"
         },
         "subtotal": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "terms": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/TextObservation"
         },
         "total": {
           "$ref": "#/$defs/AmountObservation"
@@ -962,11 +1015,19 @@
         "currency",
         "merchant",
         "document_date",
+        "document_ref",
         "items_complete",
+        "subtotal",
         "adjustments_complete",
         "total",
+        "amount_paid",
         "payment_state",
-        "payment_method"
+        "payment_method",
+        "card_last4",
+        "due_date",
+        "terms",
+        "amount_due",
+        "bill_to"
       ],
       "title": "InvoiceRecord",
       "type": "object"
@@ -980,62 +1041,90 @@
         "description": {
           "$ref": "#/$defs/TextObservation"
         },
-        "discount": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "line_id": {
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
           "title": "Line Id",
           "type": "string"
         },
         "quantity": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "tax": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "unit_price": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         }
       },
       "required": [
         "line_id",
         "description",
-        "amount"
+        "amount",
+        "quantity",
+        "unit_price"
       ],
       "title": "LineItem",
+      "type": "object"
+    },
+    "MaskedAccountObservation": {
+      "additionalProperties": false,
+      "description": "A masked account identifier such as ``****8802``. Never a full account number.",
+      "properties": {
+        "evidence_refs": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "normalization": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Normalization"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "raw_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw Text"
+        },
+        "status": {
+          "enum": [
+            "read",
+            "unreadable",
+            "absent",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "value",
+        "status"
+      ],
+      "title": "MaskedAccountObservation",
       "type": "object"
     },
     "ModelRef": {
@@ -1172,8 +1261,8 @@
                 "cash",
                 "card",
                 "transfer",
-                "other",
-                "unknown"
+                "split",
+                "other"
               ],
               "type": "string"
             },
@@ -1241,8 +1330,7 @@
               "enum": [
                 "paid",
                 "unpaid",
-                "partially_paid",
-                "unknown"
+                "partially_paid"
               ],
               "type": "string"
             },
@@ -1301,6 +1389,13 @@
     "ReceiptRecord": {
       "additionalProperties": false,
       "properties": {
+        "additional_amounts": {
+          "items": {
+            "$ref": "#/$defs/AdditionalAmount"
+          },
+          "title": "Additional Amounts",
+          "type": "array"
+        },
         "adjustments": {
           "items": {
             "$ref": "#/$defs/Adjustment"
@@ -1319,54 +1414,22 @@
           "type": "string"
         },
         "amount_paid": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "card_last4": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/CardLast4Observation"
         },
         "change": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "currency": {
-          "$ref": "#/$defs/TextObservation"
+          "$ref": "#/$defs/CurrencyObservation"
         },
         "document_date": {
           "$ref": "#/$defs/DateObservation"
         },
         "document_ref": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/TextObservation"
         },
         "items_complete": {
           "enum": [
@@ -1390,21 +1453,14 @@
         },
         "pages": {
           "items": {
+            "minimum": 1,
             "type": "integer"
           },
           "title": "Pages",
           "type": "array"
         },
         "payer": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/TextObservation"
         },
         "payment_method": {
           "$ref": "#/$defs/PaymentMethodObservation"
@@ -1424,26 +1480,10 @@
           "type": "string"
         },
         "subtotal": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "tendered": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "total": {
           "$ref": "#/$defs/AmountObservation"
@@ -1454,11 +1494,18 @@
         "currency",
         "merchant",
         "document_date",
+        "document_ref",
         "items_complete",
+        "subtotal",
         "adjustments_complete",
         "total",
+        "amount_paid",
         "payment_state",
-        "payment_method"
+        "payment_method",
+        "card_last4",
+        "tendered",
+        "change",
+        "payer"
       ],
       "title": "ReceiptRecord",
       "type": "object"
@@ -1520,7 +1567,7 @@
     },
     "Resolution": {
       "additionalProperties": false,
-      "description": "The value the system proposes to use for a field, and where it came from.\n\nThe original observation is never changed. It stays in the embedded\nExtractionResult. ``value`` is the canonical string form.",
+      "description": "The value the system proposes to use for a field, and where it came from.\n\nThe original observation is never changed. It stays in the embedded\nExtractionResult. ``value`` is the canonical string form; whether it parses\nas the field's type is checked when a correction is applied, not here.",
       "properties": {
         "correction_event_id": {
           "anyOf": [
@@ -1549,7 +1596,7 @@
         },
         "input_fields": {
           "items": {
-            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
+            "pattern": "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments|additional_amounts)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$",
             "type": "string"
           },
           "title": "Input Fields",
@@ -1681,6 +1728,14 @@
           "default": null,
           "title": "Duration Ms"
         },
+        "evidence_bundle_ids": {
+          "items": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+            "type": "string"
+          },
+          "title": "Evidence Bundle Ids",
+          "type": "array"
+        },
         "extractor_id": {
           "title": "Extractor Id",
           "type": "string"
@@ -1781,40 +1836,19 @@
     },
     "StatementContext": {
       "additionalProperties": false,
-      "description": "Facts about a bank statement that apply to all of its lines.",
+      "description": "Facts about a bank statement that apply to all of its lines. One account per document.",
       "properties": {
         "account_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/MaskedAccountObservation"
         },
         "account_owner": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TextObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/TextObservation"
         },
         "closing_balance": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
+        },
+        "currency": {
+          "$ref": "#/$defs/CurrencyObservation"
         },
         "lines_complete": {
           "enum": [
@@ -1827,40 +1861,23 @@
           "type": "string"
         },
         "opening_balance": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AmountObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/AmountObservation"
         },
         "period_end": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DateObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/DateObservation"
         },
         "period_start": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/DateObservation"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          "$ref": "#/$defs/DateObservation"
         }
       },
       "required": [
+        "account_id",
+        "account_owner",
+        "currency",
+        "period_start",
+        "period_end",
+        "opening_balance",
+        "closing_balance",
         "lines_complete"
       ],
       "title": "StatementContext",
@@ -2254,7 +2271,7 @@
     },
     "field_verdicts": {
       "patternProperties": {
-        "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$": {
+        "^(statement/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*|records/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/(line_items|adjustments|additional_amounts)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}/[a-z][a-z0-9_]*)$": {
           "$ref": "#/$defs/FieldVerdict"
         }
       },
@@ -2280,7 +2297,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.1.0-draft",
+      "default": "0.1.0-rc1",
       "title": "Schema Version",
       "type": "string"
     }

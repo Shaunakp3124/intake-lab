@@ -24,11 +24,13 @@
       "signed_amount": "-35.87",
       "source_records": [
         {
+          "origin": "extracted",
           "record_id": "r1",
           "run_id": "x-run-b-01",
           "source_id": "src-receipt-01"
         },
         {
+          "origin": "extracted",
           "record_id": "b1",
           "run_id": "x-run-b-02",
           "source_id": "src-bank-01"
@@ -60,6 +62,7 @@
       "signed_amount": null,
       "source_records": [
         {
+          "origin": "extracted",
           "record_id": "r1",
           "run_id": "x-run-a-01",
           "source_id": "src-invoice-01"
@@ -88,6 +91,7 @@
       "signed_amount": "-11.00",
       "source_records": [
         {
+          "origin": "extracted",
           "record_id": "b2",
           "run_id": "x-run-b-02",
           "source_id": "src-bank-01"
@@ -114,6 +118,7 @@
       "signed_amount": "-35.87",
       "source_records": [
         {
+          "origin": "extracted",
           "record_id": "b3",
           "run_id": "x-run-b-02",
           "source_id": "src-bank-01"
@@ -122,36 +127,34 @@
       "transaction_kind": "outflow"
     }
   ],
-  "failed_sources": [
-    {
-      "reason": "invalid_input",
-      "run_id": "x-run-a-03",
-      "source_id": "src-corrupt-01"
-    }
-  ],
   "flags": [],
   "inputs": [
     {
+      "origin": "extracted",
       "record_id": "r1",
       "run_id": "x-run-b-01",
       "source_id": "src-receipt-01"
     },
     {
+      "origin": "extracted",
       "record_id": "r1",
       "run_id": "x-run-a-01",
       "source_id": "src-invoice-01"
     },
     {
+      "origin": "extracted",
       "record_id": "b1",
       "run_id": "x-run-b-02",
       "source_id": "src-bank-01"
     },
     {
+      "origin": "extracted",
       "record_id": "b2",
       "run_id": "x-run-b-02",
       "source_id": "src-bank-01"
     },
     {
+      "origin": "extracted",
       "record_id": "b3",
       "run_id": "x-run-b-02",
       "source_id": "src-bank-01"
@@ -160,11 +163,13 @@
   "links": [
     {
       "a": {
+        "origin": "extracted",
         "record_id": "r1",
         "run_id": "x-run-b-01",
         "source_id": "src-receipt-01"
       },
       "b": {
+        "origin": "extracted",
         "record_id": "b1",
         "run_id": "x-run-b-02",
         "source_id": "src-bank-01"
@@ -173,6 +178,7 @@
         {
           "reason": "same amount, no merchant or card support",
           "record": {
+            "origin": "extracted",
             "record_id": "b3",
             "run_id": "x-run-b-02",
             "source_id": "src-bank-01"
@@ -196,11 +202,13 @@
     },
     {
       "a": {
+        "origin": "extracted",
         "record_id": "r1",
         "run_id": "x-run-a-01",
         "source_id": "src-invoice-01"
       },
       "b": {
+        "origin": "extracted",
         "record_id": "b2",
         "run_id": "x-run-b-02",
         "source_id": "src-bank-01"
@@ -222,5 +230,13 @@
   ],
   "policy_id": "one_to_one_conservative",
   "policy_version": "0.0",
-  "schema_version": "0.1.0-draft"
+  "recordless_sources": [
+    {
+      "outcome": "failed",
+      "reason": "invalid_input",
+      "run_id": "x-run-a-03",
+      "source_id": "src-corrupt-01"
+    }
+  ],
+  "schema_version": "0.1.0-rc1"
 }

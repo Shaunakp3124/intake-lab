@@ -37,6 +37,19 @@ def _amount(value, refs=(), raw=None, rule=None):
     )
 
 
+def _absent(cls=s.TextObservation):
+    """The extractor looked and the field is not on the document."""
+    return cls(value=None, status="absent")
+
+
+def _no_amount():
+    return _absent(s.AmountObservation)
+
+
+def _currency(value, refs=()):
+    return s.CurrencyObservation(value=value, status="read", evidence_refs=list(refs))
+
+
 def _date(value, refs=(), raw=None):
     return s.DateObservation(value=value, status="read", evidence_refs=list(refs), raw_text=raw)
 
@@ -126,7 +139,7 @@ def receipt_extraction() -> s.ExtractionResult:
     record = s.ReceiptRecord(
         record_id="r1",
         pages=[1],
-        currency=_text("USD", ["ocr-run-01:l6"]),
+        currency=_currency("USD", ["ocr-run-01:l6"]),
         merchant=_text("Harbor Lane Coffee", ["ocr-run-01:l0"], raw="HARBOR LANE COFFEE"),
         document_date=_date(date(2026, 3, 14), ["ocr-run-01:l1"], raw="14 MAR 2026"),
         line_items=[
@@ -134,13 +147,18 @@ def receipt_extraction() -> s.ExtractionResult:
                 line_id="l1",
                 description=_text("House blend 1kg", ["ocr-run-01:l2"]),
                 amount=_amount("24.00", ["ocr-run-01:l2"]),
+                quantity=_no_amount(),
+                unit_price=_no_amount(),
             ),
             s.LineItem(
                 line_id="l2",
                 description=_text("Paper filters", ["ocr-run-01:l3"]),
                 amount=_amount("9.25", ["ocr-run-01:l3"]),
+                quantity=_no_amount(),
+                unit_price=_no_amount(),
             ),
         ],
+        document_ref=_absent(),
         items_complete="complete",
         subtotal=_amount("33.25", ["ocr-run-01:l4"]),
         adjustments=[
@@ -161,7 +179,13 @@ def receipt_extraction() -> s.ExtractionResult:
         payment_method=s.PaymentMethodObservation(
             value="card", status="read", evidence_refs=["ocr-run-01:l7"]
         ),
-        card_last4=_text("4417", ["ocr-run-01:l7"]),
+        card_last4=s.CardLast4Observation(
+            value="4417", status="read", evidence_refs=["ocr-run-01:l7"]
+        ),
+        amount_paid=_no_amount(),
+        tendered=_no_amount(),
+        change=_no_amount(),
+        payer=_absent(),
     )
     return s.ExtractionResult(
         source_id=RECEIPT_SOURCE_ID,
@@ -177,6 +201,7 @@ def receipt_extraction() -> s.ExtractionResult:
             prompt_sha256=_sha("example prompt"),
             config_sha256=_sha("example config"),
             inputs_used=["ocr_text"],
+            evidence_bundle_ids=["ocr-run-01"],
             started_at=T1,
             duration_ms=0,
             usage=s.Usage(calls=0),
@@ -292,7 +317,7 @@ def invoice_extraction() -> s.ExtractionResult:
     record = s.InvoiceRecord(
         record_id="r1",
         pages=[1],
-        currency=_text("USD", ["x-run-a-01:q5"]),
+        currency=_currency("USD", ["x-run-a-01:q5"]),
         merchant=_text("Brightwater Print Co", ["x-run-a-01:q0"]),
         document_date=s.DateObservation(
             value=None,
@@ -329,6 +354,7 @@ def invoice_extraction() -> s.ExtractionResult:
             s.Adjustment(
                 adjustment_id="a2",
                 kind="tax",
+                label=_text("Tax", ["x-run-a-01:q5"]),
                 amount=_amount("1.00", ["x-run-a-01:q5"]),
                 effect="adds",
                 scope="document",
@@ -337,9 +363,11 @@ def invoice_extraction() -> s.ExtractionResult:
         adjustments_complete="complete",
         total=_amount("11.00", ["x-run-a-01:q5"]),
         payment_state=s.PaymentStateObservation(value="unpaid", status="read"),
-        payment_method=s.PaymentMethodObservation(value=None, status="absent"),
+        payment_method=_absent(s.PaymentMethodObservation),
+        card_last4=_absent(s.CardLast4Observation),
+        amount_paid=_no_amount(),
         terms=_text("Net 30", ["x-run-a-01:q6"]),
-        due_date=s.DateObservation(value=None, status="absent"),
+        due_date=_absent(s.DateObservation),
         amount_due=_amount("11.00", ["x-run-a-01:q5"]),
         bill_to=_text("Tidewater Studio LLC", ["x-run-a-01:q7"]),
     )
@@ -499,7 +527,11 @@ def bank_extraction() -> s.ExtractionResult:
             s.BankLineRecord(
                 record_id=record_id,
                 pages=[1],
-                currency=s.TextObservation(value=None, status="absent"),
+                currency=_absent(s.CurrencyObservation),
+                transaction_date=_absent(s.DateObservation),
+                balance_after=_no_amount(),
+                reference=_absent(),
+                card_last4=_absent(s.CardLast4Observation),
                 posting_date=_date(posted, [f"{cell}c0"], raw=posted.strftime("%m/%d")),
                 description=_text(description, [f"{cell}c1"]),
                 amount=_amount(f"-{amount}", [f"{cell}c2"], raw=amount, rule="debit_column"),
@@ -516,14 +548,19 @@ def bank_extraction() -> s.ExtractionResult:
             mode="replay",
             replay_of="x-run-b-00",
             inputs_used=["native_text", "table_structure"],
+            evidence_bundle_ids=["parse-run-01"],
             started_at=T1,
         ),
         document_type="bank_statement",
         records=records,
         statement=s.StatementContext(
-            account_id=_text("****8802"),
+            account_id=s.MaskedAccountObservation(value="****8802", status="read"),
+            account_owner=_absent(),
+            currency=_absent(s.CurrencyObservation),
             period_start=_date(date(2026, 3, 1)),
             period_end=_date(date(2026, 3, 31)),
+            opening_balance=_no_amount(),
+            closing_balance=_no_amount(),
             lines_complete="partial",
         ),
     )
@@ -572,6 +609,22 @@ def failed_extraction() -> s.ExtractionResult:
     )
 
 
+def failed_extraction_verified() -> s.VerifiedDocument:
+    return s.VerifiedDocument(
+        extraction=failed_extraction(),
+        rules_version="rules-0.0",
+        routings=[
+            s.RoutingDecision(
+                record_id=None,
+                policy_id="strict_anchor",
+                policy_version="0.0",
+                route="exception",
+                reasons=["EXTRACTION_FAILED"],
+            )
+        ],
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Batch: links, worksheet, review
 # --------------------------------------------------------------------------- #
@@ -583,6 +636,27 @@ BANK_REFS = {
     for record_id, *_ in _BANK_ROWS
 }
 POLICY = {"policy_id": "one_to_one_conservative", "policy_version": "0.0"}
+
+
+CORRUPT_SOURCE = s.RecordlessSource(
+    source_id="src-corrupt-01", run_id="x-run-a-03", outcome="failed", reason="invalid_input"
+)
+# A bank line the extractor missed and a reviewer added by hand (see review_state).
+ADDED_BANK_LINE = s.BankLineRecord(
+    record_id="b4",
+    pages=[1],
+    currency=_absent(s.CurrencyObservation),
+    posting_date=_date(date(2026, 3, 27)),
+    transaction_date=_absent(s.DateObservation),
+    description=_text("WIRE FEE"),
+    amount=_amount("-15.00"),
+    balance_after=_no_amount(),
+    reference=_absent(),
+    card_last4=_absent(s.CardLast4Observation),
+)
+ADDED_REF = s.RecordRef(
+    source_id=BANK_SOURCE_ID, run_id="ev-4", record_id="b4", origin="human_added"
+)
 
 
 def _links(receipt_link_status: str) -> list[s.MatchLink]:
@@ -664,9 +738,7 @@ def reconciliation_proposed() -> s.ReconciliationResult:
     return s.ReconciliationResult(
         batch_id="batch-01",
         inputs=[RECEIPT_REF, INVOICE_REF, *BANK_REFS.values()],
-        failed_sources=[
-            s.SourceFailure(source_id="src-corrupt-01", run_id="x-run-a-03", reason="invalid_input")
-        ],
+        recordless_sources=[CORRUPT_SOURCE],
         links=_links("proposed"),
         entries=[
             s.ReviewEntry(
@@ -704,14 +776,34 @@ def reconciliation_proposed() -> s.ReconciliationResult:
     )
 
 
-def reconciliation_confirmed() -> s.ReconciliationResult:
+def reconciliation_confirmed(with_added_record: bool = False) -> s.ReconciliationResult:
     """After a human confirms lk-1, the receipt and bank line b1 share one row."""
+    added_inputs = [ADDED_REF] if with_added_record else []
+    added_entries = (
+        [
+            s.ReviewEntry(
+                entry_id="e-b4",
+                source_records=[ADDED_REF],
+                transaction_kind="outflow",
+                signed_amount="-15.00",
+                currency="USD",
+                entry_date=date(2026, 3, 27),
+                date_type="posting",
+                posting_date=date(2026, 3, 27),
+                description="WIRE FEE",
+                payment_state="paid",
+                route="review",
+                routing_policy_id="strict_anchor",
+                flags=["HUMAN_ADDED_RECORD"],
+            )
+        ]
+        if with_added_record
+        else []
+    )
     return s.ReconciliationResult(
         batch_id="batch-01",
-        inputs=[RECEIPT_REF, INVOICE_REF, *BANK_REFS.values()],
-        failed_sources=[
-            s.SourceFailure(source_id="src-corrupt-01", run_id="x-run-a-03", reason="invalid_input")
-        ],
+        inputs=[RECEIPT_REF, INVOICE_REF, *BANK_REFS.values(), *added_inputs],
+        recordless_sources=[CORRUPT_SOURCE],
         links=_links("confirmed"),
         entries=[
             s.ReviewEntry(
@@ -734,6 +826,7 @@ def reconciliation_confirmed() -> s.ReconciliationResult:
             _invoice_entry(),
             _bank_entry("b2", ["lk-2"]),
             _bank_entry("b3", []),
+            *added_entries,
         ],
         **POLICY,
     )
@@ -754,12 +847,18 @@ def review_state() -> s.ReviewState:
     )
     return s.ReviewState(
         batch_id="batch-01",
-        documents=[receipt_verified(), invoice_verified(corrected=True), bank_verified()],
-        reconciliation=reconciliation_confirmed(),
+        documents=[
+            receipt_verified(),
+            invoice_verified(corrected=True),
+            bank_verified(),
+            failed_extraction_verified(),
+        ],
+        reconciliation=reconciliation_confirmed(with_added_record=True),
         revisions=[
             s.RecordRevision(record=RECEIPT_REF, revision=0),
             s.RecordRevision(record=INVOICE_REF, revision=1),
             *[s.RecordRevision(record=ref, revision=0) for ref in BANK_REFS.values()],
+            s.RecordRevision(record=ADDED_REF, revision=0),
         ],
         applied_events=[
             s.LinkDecisionEvent(
@@ -783,6 +882,15 @@ def review_state() -> s.ReviewState:
                 old_value=None,
                 new_value="2026-03-04",
                 reason="Supplier confirmed US date order.",
+                actor="reviewer-a",
+                at=T2,
+                policy_version="0.0",
+            ),
+            s.AddRecordEvent(
+                event_id="ev-4",
+                source_id=BANK_SOURCE_ID,
+                record=ADDED_BANK_LINE,
+                reason="The extractor missed the last line of the statement.",
                 actor="reviewer-a",
                 at=T2,
                 policy_version="0.0",

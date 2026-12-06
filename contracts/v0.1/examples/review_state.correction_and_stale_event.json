@@ -9,6 +9,7 @@
       "expected_revisions": [
         {
           "record": {
+            "origin": "extracted",
             "record_id": "r1",
             "run_id": "x-run-b-01",
             "source_id": "src-receipt-01"
@@ -17,6 +18,7 @@
         },
         {
           "record": {
+            "origin": "extracted",
             "record_id": "b1",
             "run_id": "x-run-b-02",
             "source_id": "src-bank-01"
@@ -40,10 +42,83 @@
       "policy_version": "0.0",
       "reason": "Supplier confirmed US date order.",
       "record": {
+        "origin": "extracted",
         "record_id": "r1",
         "run_id": "x-run-a-01",
         "source_id": "src-invoice-01"
       }
+    },
+    {
+      "actor": "reviewer-a",
+      "at": "2026-04-02T09:30:00Z",
+      "event_id": "ev-4",
+      "event_type": "add_record",
+      "policy_version": "0.0",
+      "reason": "The extractor missed the last line of the statement.",
+      "record": {
+        "amount": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "-15.00"
+        },
+        "balance_after": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "absent",
+          "value": null
+        },
+        "card_last4": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "absent",
+          "value": null
+        },
+        "currency": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "absent",
+          "value": null
+        },
+        "description": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "WIRE FEE"
+        },
+        "pages": [
+          1
+        ],
+        "posting_date": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "read",
+          "value": "2026-03-27"
+        },
+        "record_id": "b4",
+        "record_type": "bank_line",
+        "reference": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "absent",
+          "value": null
+        },
+        "transaction_date": {
+          "evidence_refs": [],
+          "normalization": null,
+          "raw_text": null,
+          "status": "absent",
+          "value": null
+        }
+      },
+      "source_id": "src-bank-01"
     }
   ],
   "batch_id": "batch-01",
@@ -97,6 +172,7 @@
         "produced_evidence": [],
         "records": [
           {
+            "additional_amounts": [],
             "adjustments": [
               {
                 "adjustment_id": "a1",
@@ -125,7 +201,13 @@
               }
             ],
             "adjustments_complete": "complete",
-            "amount_paid": null,
+            "amount_paid": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "card_last4": {
               "evidence_refs": [
                 "ocr-run-01:l7"
@@ -135,7 +217,13 @@
               "status": "read",
               "value": "4417"
             },
-            "change": null,
+            "change": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "currency": {
               "evidence_refs": [
                 "ocr-run-01:l6"
@@ -154,7 +242,13 @@
               "status": "read",
               "value": "2026-03-14"
             },
-            "document_ref": null,
+            "document_ref": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "items_complete": "complete",
             "line_items": [
               {
@@ -176,11 +270,21 @@
                   "status": "read",
                   "value": "House blend 1kg"
                 },
-                "discount": null,
                 "line_id": "l1",
-                "quantity": null,
-                "tax": null,
-                "unit_price": null
+                "quantity": {
+                  "evidence_refs": [],
+                  "normalization": null,
+                  "raw_text": null,
+                  "status": "absent",
+                  "value": null
+                },
+                "unit_price": {
+                  "evidence_refs": [],
+                  "normalization": null,
+                  "raw_text": null,
+                  "status": "absent",
+                  "value": null
+                }
               },
               {
                 "amount": {
@@ -201,11 +305,21 @@
                   "status": "read",
                   "value": "Paper filters"
                 },
-                "discount": null,
                 "line_id": "l2",
-                "quantity": null,
-                "tax": null,
-                "unit_price": null
+                "quantity": {
+                  "evidence_refs": [],
+                  "normalization": null,
+                  "raw_text": null,
+                  "status": "absent",
+                  "value": null
+                },
+                "unit_price": {
+                  "evidence_refs": [],
+                  "normalization": null,
+                  "raw_text": null,
+                  "status": "absent",
+                  "value": null
+                }
               }
             ],
             "merchant": {
@@ -220,7 +334,13 @@
             "pages": [
               1
             ],
-            "payer": null,
+            "payer": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "payment_method": {
               "evidence_refs": [
                 "ocr-run-01:l7"
@@ -248,7 +368,13 @@
               "status": "read",
               "value": "33.25"
             },
-            "tendered": null,
+            "tendered": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "total": {
               "evidence_refs": [
                 "ocr-run-01:l6"
@@ -265,6 +391,9 @@
           "attempts": 1,
           "config_sha256": "1e28f6dba8456d2c98ef3da5bda8d2793bd76ef221a3bff70fa8d2beb0b8adc2",
           "duration_ms": 0,
+          "evidence_bundle_ids": [
+            "ocr-run-01"
+          ],
           "extractor_id": "example.ocr_semantic",
           "extractor_version": "0.0",
           "inputs_used": [
@@ -290,7 +419,7 @@
             "pricing_as_of": null
           }
         },
-        "schema_version": "0.1.0-draft",
+        "schema_version": "0.1.0-rc1",
         "source_id": "src-receipt-01",
         "statement": null
       },
@@ -406,7 +535,7 @@
         }
       ],
       "rules_version": "rules-0.0",
-      "schema_version": "0.1.0-draft"
+      "schema_version": "0.1.0-rc1"
     },
     {
       "checks": [
@@ -447,8 +576,7 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "Brightwater Print Co",
-            "representation_id": null
+            "reported_text": "Brightwater Print Co"
           },
           {
             "engine_confidence": null,
@@ -461,8 +589,7 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "Date: 03/04/2026",
-            "representation_id": null
+            "reported_text": "Date: 03/04/2026"
           },
           {
             "engine_confidence": null,
@@ -475,8 +602,7 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "Invoice INV-2041",
-            "representation_id": null
+            "reported_text": "Invoice INV-2041"
           },
           {
             "engine_confidence": null,
@@ -489,8 +615,7 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "Business cards, 250    1    12.00    12.00",
-            "representation_id": null
+            "reported_text": "Business cards, 250    1    12.00    12.00"
           },
           {
             "engine_confidence": null,
@@ -503,8 +628,7 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "New customer discount -2.00   Subtotal 10.00",
-            "representation_id": null
+            "reported_text": "New customer discount -2.00   Subtotal 10.00"
           },
           {
             "engine_confidence": null,
@@ -517,8 +641,7 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "Tax 1.00   Total due USD 11.00",
-            "representation_id": null
+            "reported_text": "Tax 1.00   Total due USD 11.00"
           },
           {
             "engine_confidence": null,
@@ -531,8 +654,7 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "Terms: Net 30",
-            "representation_id": null
+            "reported_text": "Terms: Net 30"
           },
           {
             "engine_confidence": null,
@@ -545,12 +667,12 @@
               "version": "0"
             },
             "region": null,
-            "reported_text": "Bill to: Tidewater Studio LLC",
-            "representation_id": null
+            "reported_text": "Bill to: Tidewater Studio LLC"
           }
         ],
         "records": [
           {
+            "additional_amounts": [],
             "adjustments": [
               {
                 "adjustment_id": "a1",
@@ -590,7 +712,15 @@
                 },
                 "effect": "adds",
                 "kind": "tax",
-                "label": null,
+                "label": {
+                  "evidence_refs": [
+                    "x-run-a-01:q5"
+                  ],
+                  "normalization": null,
+                  "raw_text": null,
+                  "status": "read",
+                  "value": "Tax"
+                },
                 "line_ids": [],
                 "scope": "document"
               }
@@ -605,7 +735,13 @@
               "status": "read",
               "value": "11.00"
             },
-            "amount_paid": null,
+            "amount_paid": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "bill_to": {
               "evidence_refs": [
                 "x-run-a-01:q7"
@@ -615,7 +751,13 @@
               "status": "read",
               "value": "Tidewater Studio LLC"
             },
-            "card_last4": null,
+            "card_last4": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "currency": {
               "evidence_refs": [
                 "x-run-a-01:q5"
@@ -679,7 +821,6 @@
                   "status": "read",
                   "value": "Business cards, 250"
                 },
-                "discount": null,
                 "line_id": "l1",
                 "quantity": {
                   "evidence_refs": [],
@@ -688,7 +829,6 @@
                   "status": "read",
                   "value": "1"
                 },
-                "tax": null,
                 "unit_price": {
                   "evidence_refs": [],
                   "normalization": null,
@@ -710,7 +850,6 @@
             "pages": [
               1
             ],
-            "payer": null,
             "payment_method": {
               "evidence_refs": [],
               "normalization": null,
@@ -761,6 +900,7 @@
           "attempts": 1,
           "config_sha256": null,
           "duration_ms": null,
+          "evidence_bundle_ids": [],
           "extractor_id": "example.direct",
           "extractor_version": "0.0",
           "inputs_used": [
@@ -778,7 +918,7 @@
           "started_at": "2026-04-02T09:05:00Z",
           "usage": null
         },
-        "schema_version": "0.1.0-draft",
+        "schema_version": "0.1.0-rc1",
         "source_id": "src-invoice-01",
         "statement": null
       },
@@ -830,7 +970,7 @@
         }
       ],
       "rules_version": "rules-0.0",
-      "schema_version": "0.1.0-draft"
+      "schema_version": "0.1.0-rc1"
     },
     {
       "checks": [],
@@ -859,8 +999,20 @@
               "status": "read",
               "value": "-35.87"
             },
-            "balance_after": null,
-            "card_last4": null,
+            "balance_after": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
+            "card_last4": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "currency": {
               "evidence_refs": [],
               "normalization": null,
@@ -891,8 +1043,20 @@
             },
             "record_id": "b1",
             "record_type": "bank_line",
-            "reference": null,
-            "transaction_date": null
+            "reference": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
+            "transaction_date": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            }
           },
           {
             "amount": {
@@ -909,8 +1073,20 @@
               "status": "read",
               "value": "-11.00"
             },
-            "balance_after": null,
-            "card_last4": null,
+            "balance_after": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
+            "card_last4": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "currency": {
               "evidence_refs": [],
               "normalization": null,
@@ -941,8 +1117,20 @@
             },
             "record_id": "b2",
             "record_type": "bank_line",
-            "reference": null,
-            "transaction_date": null
+            "reference": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
+            "transaction_date": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            }
           },
           {
             "amount": {
@@ -959,8 +1147,20 @@
               "status": "read",
               "value": "-35.87"
             },
-            "balance_after": null,
-            "card_last4": null,
+            "balance_after": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
+            "card_last4": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
             "currency": {
               "evidence_refs": [],
               "normalization": null,
@@ -991,8 +1191,20 @@
             },
             "record_id": "b3",
             "record_type": "bank_line",
-            "reference": null,
-            "transaction_date": null
+            "reference": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            },
+            "transaction_date": {
+              "evidence_refs": [],
+              "normalization": null,
+              "raw_text": null,
+              "status": "absent",
+              "value": null
+            }
           }
         ],
         "run": {
@@ -1000,6 +1212,9 @@
           "attempts": 1,
           "config_sha256": null,
           "duration_ms": null,
+          "evidence_bundle_ids": [
+            "parse-run-01"
+          ],
           "extractor_id": "example.ocr_semantic",
           "extractor_version": "0.0",
           "inputs_used": [
@@ -1014,7 +1229,7 @@
           "started_at": "2026-04-02T09:05:00Z",
           "usage": null
         },
-        "schema_version": "0.1.0-draft",
+        "schema_version": "0.1.0-rc1",
         "source_id": "src-bank-01",
         "statement": {
           "account_id": {
@@ -1024,10 +1239,35 @@
             "status": "read",
             "value": "****8802"
           },
-          "account_owner": null,
-          "closing_balance": null,
+          "account_owner": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          },
+          "closing_balance": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          },
+          "currency": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          },
           "lines_complete": "partial",
-          "opening_balance": null,
+          "opening_balance": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          },
           "period_end": {
             "evidence_refs": [],
             "normalization": null,
@@ -1089,7 +1329,61 @@
         }
       ],
       "rules_version": "rules-0.0",
-      "schema_version": "0.1.0-draft"
+      "schema_version": "0.1.0-rc1"
+    },
+    {
+      "checks": [],
+      "evidence_bundle_ids": [],
+      "extraction": {
+        "content_sha256": "0ea91bc93da1a8dd6e53236a0d85290e3b6abd8e6f8f5aae096bb38a3201b8ca",
+        "diagnostics": [],
+        "document_type": "unknown",
+        "errors": [
+          {
+            "code": "invalid_input",
+            "message": "file is not a readable PDF",
+            "page": null,
+            "retryable": false
+          }
+        ],
+        "produced_evidence": [],
+        "records": [],
+        "run": {
+          "arm": null,
+          "attempts": 1,
+          "config_sha256": null,
+          "duration_ms": null,
+          "evidence_bundle_ids": [],
+          "extractor_id": "example.direct",
+          "extractor_version": "0.0",
+          "inputs_used": [],
+          "mode": "live",
+          "model": null,
+          "prompt_sha256": null,
+          "replay_of": null,
+          "run_id": "x-run-a-03",
+          "started_at": "2026-04-02T09:05:00Z",
+          "usage": null
+        },
+        "schema_version": "0.1.0-rc1",
+        "source_id": "src-corrupt-01",
+        "statement": null
+      },
+      "field_verdicts": {},
+      "flags": [],
+      "routings": [
+        {
+          "policy_id": "strict_anchor",
+          "policy_version": "0.0",
+          "reasons": [
+            "EXTRACTION_FAILED"
+          ],
+          "record_id": null,
+          "route": "exception"
+        }
+      ],
+      "rules_version": "rules-0.0",
+      "schema_version": "0.1.0-rc1"
     }
   ],
   "reconciliation": {
@@ -1118,11 +1412,13 @@
         "signed_amount": "-35.87",
         "source_records": [
           {
+            "origin": "extracted",
             "record_id": "r1",
             "run_id": "x-run-b-01",
             "source_id": "src-receipt-01"
           },
           {
+            "origin": "extracted",
             "record_id": "b1",
             "run_id": "x-run-b-02",
             "source_id": "src-bank-01"
@@ -1154,6 +1450,7 @@
         "signed_amount": null,
         "source_records": [
           {
+            "origin": "extracted",
             "record_id": "r1",
             "run_id": "x-run-a-01",
             "source_id": "src-invoice-01"
@@ -1182,6 +1479,7 @@
         "signed_amount": "-11.00",
         "source_records": [
           {
+            "origin": "extracted",
             "record_id": "b2",
             "run_id": "x-run-b-02",
             "source_id": "src-bank-01"
@@ -1208,57 +1506,93 @@
         "signed_amount": "-35.87",
         "source_records": [
           {
+            "origin": "extracted",
             "record_id": "b3",
             "run_id": "x-run-b-02",
             "source_id": "src-bank-01"
           }
         ],
         "transaction_kind": "outflow"
-      }
-    ],
-    "failed_sources": [
+      },
       {
-        "reason": "invalid_input",
-        "run_id": "x-run-a-03",
-        "source_id": "src-corrupt-01"
+        "account_scope": null,
+        "currency": "USD",
+        "date_type": "posting",
+        "description": "WIRE FEE",
+        "document_date": null,
+        "entry_date": "2026-03-27",
+        "entry_id": "e-b4",
+        "flags": [
+          "HUMAN_ADDED_RECORD"
+        ],
+        "link_ids": [],
+        "payment_state": "paid",
+        "posting_date": "2026-03-27",
+        "posting_eligible": false,
+        "review_state": "unreviewed",
+        "route": "review",
+        "routing_policy_id": "strict_anchor",
+        "signed_amount": "-15.00",
+        "source_records": [
+          {
+            "origin": "human_added",
+            "record_id": "b4",
+            "run_id": "ev-4",
+            "source_id": "src-bank-01"
+          }
+        ],
+        "transaction_kind": "outflow"
       }
     ],
     "flags": [],
     "inputs": [
       {
+        "origin": "extracted",
         "record_id": "r1",
         "run_id": "x-run-b-01",
         "source_id": "src-receipt-01"
       },
       {
+        "origin": "extracted",
         "record_id": "r1",
         "run_id": "x-run-a-01",
         "source_id": "src-invoice-01"
       },
       {
+        "origin": "extracted",
         "record_id": "b1",
         "run_id": "x-run-b-02",
         "source_id": "src-bank-01"
       },
       {
+        "origin": "extracted",
         "record_id": "b2",
         "run_id": "x-run-b-02",
         "source_id": "src-bank-01"
       },
       {
+        "origin": "extracted",
         "record_id": "b3",
         "run_id": "x-run-b-02",
+        "source_id": "src-bank-01"
+      },
+      {
+        "origin": "human_added",
+        "record_id": "b4",
+        "run_id": "ev-4",
         "source_id": "src-bank-01"
       }
     ],
     "links": [
       {
         "a": {
+          "origin": "extracted",
           "record_id": "r1",
           "run_id": "x-run-b-01",
           "source_id": "src-receipt-01"
         },
         "b": {
+          "origin": "extracted",
           "record_id": "b1",
           "run_id": "x-run-b-02",
           "source_id": "src-bank-01"
@@ -1267,6 +1601,7 @@
           {
             "reason": "same amount, no merchant or card support",
             "record": {
+              "origin": "extracted",
               "record_id": "b3",
               "run_id": "x-run-b-02",
               "source_id": "src-bank-01"
@@ -1290,11 +1625,13 @@
       },
       {
         "a": {
+          "origin": "extracted",
           "record_id": "r1",
           "run_id": "x-run-a-01",
           "source_id": "src-invoice-01"
         },
         "b": {
+          "origin": "extracted",
           "record_id": "b2",
           "run_id": "x-run-b-02",
           "source_id": "src-bank-01"
@@ -1316,7 +1653,15 @@
     ],
     "policy_id": "one_to_one_conservative",
     "policy_version": "0.0",
-    "schema_version": "0.1.0-draft"
+    "recordless_sources": [
+      {
+        "outcome": "failed",
+        "reason": "invalid_input",
+        "run_id": "x-run-a-03",
+        "source_id": "src-corrupt-01"
+      }
+    ],
+    "schema_version": "0.1.0-rc1"
   },
   "rejected_events": [
     {
@@ -1333,6 +1678,7 @@
         "policy_version": "0.0",
         "reason": "Second reviewer read the date the other way round.",
         "record": {
+          "origin": "extracted",
           "record_id": "r1",
           "run_id": "x-run-a-01",
           "source_id": "src-invoice-01"
@@ -1344,6 +1690,7 @@
   "revisions": [
     {
       "record": {
+        "origin": "extracted",
         "record_id": "r1",
         "run_id": "x-run-b-01",
         "source_id": "src-receipt-01"
@@ -1352,6 +1699,7 @@
     },
     {
       "record": {
+        "origin": "extracted",
         "record_id": "r1",
         "run_id": "x-run-a-01",
         "source_id": "src-invoice-01"
@@ -1360,6 +1708,7 @@
     },
     {
       "record": {
+        "origin": "extracted",
         "record_id": "b1",
         "run_id": "x-run-b-02",
         "source_id": "src-bank-01"
@@ -1368,6 +1717,7 @@
     },
     {
       "record": {
+        "origin": "extracted",
         "record_id": "b2",
         "run_id": "x-run-b-02",
         "source_id": "src-bank-01"
@@ -1376,12 +1726,22 @@
     },
     {
       "record": {
+        "origin": "extracted",
         "record_id": "b3",
         "run_id": "x-run-b-02",
         "source_id": "src-bank-01"
       },
       "revision": 0
+    },
+    {
+      "record": {
+        "origin": "human_added",
+        "record_id": "b4",
+        "run_id": "ev-4",
+        "source_id": "src-bank-01"
+      },
+      "revision": 0
     }
   ],
-  "schema_version": "0.1.0-draft"
+  "schema_version": "0.1.0-rc1"
 }

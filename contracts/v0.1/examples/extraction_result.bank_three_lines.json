@@ -20,8 +20,20 @@
         "status": "read",
         "value": "-35.87"
       },
-      "balance_after": null,
-      "card_last4": null,
+      "balance_after": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "card_last4": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "currency": {
         "evidence_refs": [],
         "normalization": null,
@@ -52,8 +64,20 @@
       },
       "record_id": "b1",
       "record_type": "bank_line",
-      "reference": null,
-      "transaction_date": null
+      "reference": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "transaction_date": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      }
     },
     {
       "amount": {
@@ -70,8 +94,20 @@
         "status": "read",
         "value": "-11.00"
       },
-      "balance_after": null,
-      "card_last4": null,
+      "balance_after": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "card_last4": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "currency": {
         "evidence_refs": [],
         "normalization": null,
@@ -102,8 +138,20 @@
       },
       "record_id": "b2",
       "record_type": "bank_line",
-      "reference": null,
-      "transaction_date": null
+      "reference": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "transaction_date": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      }
     },
     {
       "amount": {
@@ -120,8 +168,20 @@
         "status": "read",
         "value": "-35.87"
       },
-      "balance_after": null,
-      "card_last4": null,
+      "balance_after": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "card_last4": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "currency": {
         "evidence_refs": [],
         "normalization": null,
@@ -152,8 +212,20 @@
       },
       "record_id": "b3",
       "record_type": "bank_line",
-      "reference": null,
-      "transaction_date": null
+      "reference": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
+      "transaction_date": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      }
     }
   ],
   "run": {
@@ -161,6 +233,9 @@
     "attempts": 1,
     "config_sha256": null,
     "duration_ms": null,
+    "evidence_bundle_ids": [
+      "parse-run-01"
+    ],
     "extractor_id": "example.ocr_semantic",
     "extractor_version": "0.0",
     "inputs_used": [
@@ -175,7 +250,7 @@
     "started_at": "2026-04-02T09:05:00Z",
     "usage": null
   },
-  "schema_version": "0.1.0-draft",
+  "schema_version": "0.1.0-rc1",
   "source_id": "src-bank-01",
   "statement": {
     "account_id": {
@@ -185,10 +260,35 @@
       "status": "read",
       "value": "****8802"
     },
-    "account_owner": null,
-    "closing_balance": null,
+    "account_owner": {
+      "evidence_refs": [],
+      "normalization": null,
+      "raw_text": null,
+      "status": "absent",
+      "value": null
+    },
+    "closing_balance": {
+      "evidence_refs": [],
+      "normalization": null,
+      "raw_text": null,
+      "status": "absent",
+      "value": null
+    },
+    "currency": {
+      "evidence_refs": [],
+      "normalization": null,
+      "raw_text": null,
+      "status": "absent",
+      "value": null
+    },
     "lines_complete": "partial",
-    "opening_balance": null,
+    "opening_balance": {
+      "evidence_refs": [],
+      "normalization": null,
+      "raw_text": null,
+      "status": "absent",
+      "value": null
+    },
     "period_end": {
       "evidence_refs": [],
       "normalization": null,

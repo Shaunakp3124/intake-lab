@@ -40,6 +40,6 @@
       "width": 1200.0
     }
   ],
-  "schema_version": "0.1.0-draft",
+  "schema_version": "0.1.0-rc1",
   "source_id": "src-receipt-01"
 }

@@ -1,6 +1,7 @@
 """Canonical data contracts for the intake engine.
 
-Status: v0.1 DRAFT. Not frozen. See DECISIONS.md D008 and D009.
+Status: v0.1 release candidate. Not frozen until the owner approves it.
+See DECISIONS.md D008 and D009.
 
 Five layers. Each layer has exactly one writer, so a model adapter can never
 write its own support level, check result or routing decision.
@@ -21,13 +22,25 @@ Rules that hold everywhere:
   financial consistency. That is the verifier's job.
 * Money and quantities are ``Decimal`` built from strings and serialised as
   plain decimal strings. Floats and integers are rejected.
+* Dates are ISO ``YYYY-MM-DD`` strings. Numbers are rejected.
 * Unknown is null, never zero.
+* Every field has one encoding. An extractor states every observation field
+  explicitly; "not on the document" is ``status="absent"``, never a missing key.
 * Timestamps are timezone-aware UTC and are injected at the boundary. Nothing in
   this module reads a clock.
 * Identity has five separate parts: content hash (the bytes), source ID (one
   upload), run ID (one perception or extraction run), record ID (one record
   within one run) and record revision (one state of a record under review).
-  Record IDs are not assumed stable across runs.
+  Record IDs are not assumed stable across runs, so corrections do not carry
+  over to a re-extraction. Re-verifying the same extraction keeps them.
+* Free-text fields (``diagnostics``, ``note``, ``explanation``) are telemetry.
+  The verifier and the scorer must not read decisions out of them.
+
+Known limits of v0.1, to be flagged for review rather than modelled:
+split tender amounts per method, statements covering several accounts,
+correcting ``document_type``, and mapping coordinates in a derived
+representation back to the original (transform parameters are free-form until a
+preprocessing experiment needs them).
 """
 
 import hashlib
@@ -50,7 +63,7 @@ from pydantic import (
     model_validator,
 )
 
-SCHEMA_VERSION = "0.1.0-draft"
+SCHEMA_VERSION = "0.1.0-rc1"
 
 # --------------------------------------------------------------------------- #
 # Primitive types
@@ -58,6 +71,7 @@ SCHEMA_VERSION = "0.1.0-draft"
 
 _DECIMAL_PATTERN = r"^-?\d+(\.\d+)?$"
 _DECIMAL_RE = re.compile(_DECIMAL_PATTERN)
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _parse_decimal(value: Any) -> Decimal:
@@ -86,6 +100,24 @@ DecimalStr = Annotated[
 ]
 
 
+def _parse_date(value: Any) -> date:
+    if isinstance(value, datetime):
+        raise ValueError("expected a date, not a timestamp")
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str) and _DATE_RE.fullmatch(value):
+        return date.fromisoformat(value)
+    raise ValueError("dates must be ISO strings such as '2026-03-14'")
+
+
+IsoDate = Annotated[
+    date,
+    PlainValidator(_parse_date),
+    PlainSerializer(date.isoformat, return_type=str, when_used="json"),
+    WithJsonSchema({"type": "string", "format": "date"}),
+]
+
+
 def _require_utc(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamp must be timezone-aware")
@@ -93,9 +125,11 @@ def _require_utc(value: datetime) -> datetime:
 
 
 UtcDatetime = Annotated[datetime, AfterValidator(_require_utc)]
+FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
 
 _ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"
 _NAME_PATTERN = r"[a-z][a-z0-9_]*"
+_CHILD_LISTS = ("line_items", "adjustments", "additional_amounts")
 
 Ident = Annotated[str, StringConstraints(pattern=rf"^{_ID_PATTERN}$")]
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -103,14 +137,14 @@ Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 FIELD_PATH_PATTERN = (
     rf"^(statement/{_NAME_PATTERN}"
     rf"|records/{_ID_PATTERN}/{_NAME_PATTERN}"
-    rf"|records/{_ID_PATTERN}/(line_items|adjustments)/{_ID_PATTERN}/{_NAME_PATTERN})$"
+    rf"|records/{_ID_PATTERN}/({'|'.join(_CHILD_LISTS)})/{_ID_PATTERN}/{_NAME_PATTERN})$"
 )
 FieldPath = Annotated[str, StringConstraints(pattern=FIELD_PATH_PATTERN)]
 """Address of one observation inside an ExtractionResult.
 
-Forms: ``statement/<field>``, ``records/<record_id>/<field>``,
-``records/<record_id>/line_items/<line_id>/<field>`` and
-``records/<record_id>/adjustments/<adjustment_id>/<field>``.
+Forms: ``statement/<field>``, ``records/<record_id>/<field>`` and
+``records/<record_id>/<list>/<child_id>/<field>`` where ``<list>`` is
+``line_items``, ``adjustments`` or ``additional_amounts``.
 """
 
 
@@ -147,17 +181,22 @@ class PageRepresentation(Model):
     page: int = Field(ge=1)
     kind: Literal["text", "image"]
     origin: Literal["original", "native_text_layer", "rendered", "derived"]
-    width: float | None = Field(default=None, gt=0)
-    height: float | None = Field(default=None, gt=0)
+    width: FiniteFloat | None = Field(default=None, gt=0)
+    height: FiniteFloat | None = Field(default=None, gt=0)
     unit: Literal["px", "pt"] | None = None
     derived_from: Ident | None = None
     transforms: list[Transform] = Field(default_factory=list)
     content_sha256: Sha256 | None = None
 
     @model_validator(mode="after")
-    def _derived_has_parent(self) -> "PageRepresentation":
-        if self.origin == "derived" and self.derived_from is None:
-            raise ValueError("a derived representation must name what it was derived from")
+    def _derived_is_explained(self) -> "PageRepresentation":
+        if self.origin == "derived":
+            if self.derived_from is None or not self.transforms:
+                raise ValueError(
+                    "a derived representation must name its parent and list its transforms"
+                )
+            if self.derived_from == self.representation_id:
+                raise ValueError("a representation cannot be derived from itself")
         return self
 
 
@@ -182,11 +221,27 @@ class SourceDocument(Model):
     original_ref: str
     """Opaque handle to the stored original bytes. Never a path inside the repository."""
     representations: list[PageRepresentation] = Field(default_factory=list)
+    """Listed parent-first: a derived representation comes after the one it derives from."""
     email: EmailEnvelope | None = None
 
     @model_validator(mode="after")
-    def _unique_representations(self) -> "SourceDocument":
-        _require_unique([r.representation_id for r in self.representations], "representation_id")
+    def _representation_graph(self) -> "SourceDocument":
+        earlier: dict[str, PageRepresentation] = {}
+        for rep in self.representations:
+            if rep.representation_id in earlier:
+                raise ValueError(f"duplicate representation_id: {rep.representation_id}")
+            if rep.page > self.page_count:
+                raise ValueError(f"representation {rep.representation_id} is beyond page_count")
+            if rep.derived_from is not None:
+                parent = earlier.get(rep.derived_from)
+                if parent is None:
+                    raise ValueError(
+                        f"representation {rep.representation_id} derives from "
+                        f"{rep.derived_from}, which is not listed before it"
+                    )
+                if parent.page != rep.page:
+                    raise ValueError("a representation must derive from the same page")
+            earlier[rep.representation_id] = rep
         return self
 
 
@@ -204,10 +259,10 @@ class Producer(Model):
 class BBox(Model):
     """Axis-aligned box. Origin is the top-left of the named representation."""
 
-    x0: float
-    y0: float
-    x1: float
-    y1: float
+    x0: FiniteFloat
+    y0: FiniteFloat
+    x1: FiniteFloat
+    y1: FiniteFloat
 
     @model_validator(mode="after")
     def _ordered(self) -> "BBox":
@@ -226,7 +281,7 @@ class Region(Model):
 
     representation_id: Ident
     bbox: BBox
-    polygon: list[tuple[float, float]] | None = Field(default=None, min_length=3)
+    polygon: list[tuple[FiniteFloat, FiniteFloat]] | None = Field(default=None, min_length=3)
     precision: Literal["exact", "approximate"]
 
 
@@ -234,7 +289,7 @@ class _EvidenceBase(Model):
     evidence_id: Ident
     page: int = Field(ge=1)
     producer: Producer
-    engine_confidence: float | None = Field(default=None, ge=0)
+    engine_confidence: FiniteFloat | None = Field(default=None, ge=0)
     """Raw engine score if the engine supplied one. Not a calibrated probability."""
 
 
@@ -243,6 +298,7 @@ class TextSpan(_EvidenceBase):
 
     kind: Literal["text_span"] = "text_span"
     representation_id: Ident
+    """The representation the text was read from. ``region`` may use a different frame."""
     text: str
     line: int | None = Field(default=None, ge=0)
     char_start: int | None = Field(default=None, ge=0)
@@ -266,7 +322,6 @@ class ImageRegion(_EvidenceBase):
     """
 
     kind: Literal["image_region"] = "image_region"
-    representation_id: Ident | None = None
     region: Region | None = None
     reported_text: str | None = None
 
@@ -321,8 +376,11 @@ class EvidenceBundle(Model):
 ObservationStatus = Literal["read", "unreadable", "absent", "unknown"]
 """``unknown`` means the extractor cannot tell whether the value is absent or unreadable."""
 
-PaymentMethod = Literal["cash", "card", "transfer", "other", "unknown"]
-PaymentState = Literal["paid", "unpaid", "partially_paid", "unknown"]
+PaymentMethod = Literal["cash", "card", "transfer", "split", "other"]
+"""``split`` means more than one method was used. Per-method amounts are not modelled in
+v0.1; a split-tender record is flagged for review. "Not known" is ``status="unknown"``."""
+
+PaymentState = Literal["paid", "unpaid", "partially_paid"]
 DocumentType = Literal["receipt", "invoice", "bank_statement", "email_receipt", "unknown"]
 Completeness = Literal["complete", "partial", "not_itemized", "unknown"]
 
@@ -342,7 +400,8 @@ class Observation[T](Model):
     ``status == "read"`` normally carries a value. The one exception is text that
     was read but could not be normalised (an ambiguous date, for instance): then
     ``value`` is null, ``raw_text`` holds the text and ``normalization.outcome``
-    is ``ambiguous`` or ``failed``. Any other status carries no value.
+    is ``ambiguous`` or ``failed``. Any other status carries no value. A partly
+    readable value is ``unreadable`` with the readable part in ``raw_text``.
 
     There is deliberately no support level, confidence or check result here.
     """
@@ -355,17 +414,18 @@ class Observation[T](Model):
 
     @model_validator(mode="after")
     def _status_matches_value(self) -> "Observation[T]":
+        unresolved = self.normalization is not None and self.normalization.outcome in (
+            "ambiguous",
+            "failed",
+        )
+        if unresolved and self.value is not None:
+            raise ValueError("an ambiguous or failed normalization cannot carry a value")
         if self.status == "read":
-            if self.value is None:
-                unresolved = self.normalization is not None and self.normalization.outcome in (
-                    "ambiguous",
-                    "failed",
+            if self.value is None and not (unresolved and self.raw_text):
+                raise ValueError(
+                    "status 'read' needs a value, or raw_text with an ambiguous or "
+                    "failed normalization"
                 )
-                if not (unresolved and self.raw_text):
-                    raise ValueError(
-                        "status 'read' needs a value, or raw_text with an ambiguous or "
-                        "failed normalization"
-                    )
         elif self.value is not None:
             raise ValueError("a value may only be given with status 'read'")
         return self
@@ -379,7 +439,7 @@ class AmountObservation(Observation[DecimalStr]):
     pass
 
 
-class DateObservation(Observation[date]):
+class DateObservation(Observation[IsoDate]):
     pass
 
 
@@ -391,18 +451,50 @@ class PaymentStateObservation(Observation[PaymentState]):
     pass
 
 
+class CurrencyObservation(Observation[str]):
+    """ISO 4217 code. A bare symbol is ``read`` with no value and an ambiguous normalization."""
+
+    @model_validator(mode="after")
+    def _iso_code(self) -> "CurrencyObservation":
+        if self.value is not None and not re.fullmatch(r"[A-Z]{3}", self.value):
+            raise ValueError("currency must be a three-letter ISO 4217 code")
+        return self
+
+
+class CardLast4Observation(Observation[str]):
+    """Exactly the last four digits. A longer card number is never stored."""
+
+    @model_validator(mode="after")
+    def _four_digits(self) -> "CardLast4Observation":
+        if self.value is not None and not re.fullmatch(r"\d{4}", self.value):
+            raise ValueError("card_last4 must be exactly four digits")
+        return self
+
+
+class MaskedAccountObservation(Observation[str]):
+    """A masked account identifier such as ``****8802``. Never a full account number."""
+
+    @model_validator(mode="after")
+    def _masked(self) -> "MaskedAccountObservation":
+        for text in (self.value, self.raw_text):
+            if text is not None and re.search(r"\d{5,}", text):
+                raise ValueError("account identifiers must be masked to at most four digits")
+        return self
+
+
 class LineItem(Model):
     line_id: Ident
     description: TextObservation
     amount: AmountObservation
-    quantity: AmountObservation | None = None
-    unit_price: AmountObservation | None = None
-    discount: AmountObservation | None = None
-    tax: AmountObservation | None = None
+    quantity: AmountObservation
+    unit_price: AmountObservation
 
 
 class Adjustment(Model):
     """A tax, discount, fee, tip or shipping amount printed on the document.
+
+    This is the only place taxes and discounts are recorded, including ones that
+    apply to single lines (``scope="line"`` with ``line_ids``).
 
     ``amount`` is the magnitude as printed. ``effect`` says how it enters the step
     from the stated subtotal to the stated total:
@@ -416,70 +508,91 @@ class Adjustment(Model):
 
     adjustment_id: Ident
     kind: Literal["tax", "discount", "fee", "tip", "shipping", "other"]
-    label: TextObservation | None = None
+    label: TextObservation
     amount: AmountObservation
     effect: Literal["adds", "subtracts", "included", "unknown"]
     scope: Literal["document", "line", "unknown"]
     line_ids: list[Ident] = Field(default_factory=list)
 
 
+class AdditionalAmount(Model):
+    """A printed amount that is not the subtotal, an adjustment or the total.
+
+    Examples: the printed total before a handwritten tip, or the amount charged
+    to a card in a second currency. It is preserved, not interpreted.
+    """
+
+    amount_id: Ident
+    role: Literal["total_before_tip", "charged_in_other_currency", "deposit", "other"]
+    label: TextObservation
+    amount: AmountObservation
+    currency: CurrencyObservation
+
+
 class _RecordBase(Model):
     record_id: Ident
-    pages: list[int] = Field(default_factory=list)
-    currency: TextObservation
-    """ISO 4217 code when read. A bare symbol is ``read`` with an ambiguous normalization."""
+    pages: list[Annotated[int, Field(ge=1)]] = Field(default_factory=list)
+    currency: CurrencyObservation
 
 
 class _SalesRecord(_RecordBase):
     merchant: TextObservation
     """The seller, vendor or payee named on the document."""
     document_date: DateObservation
-    document_ref: TextObservation | None = None
+    document_ref: TextObservation
     line_items: list[LineItem] = Field(default_factory=list)
     items_complete: Completeness
     """Extractor's claim about whether ``line_items`` covers every printed item."""
-    subtotal: AmountObservation | None = None
+    subtotal: AmountObservation
     adjustments: list[Adjustment] = Field(default_factory=list)
     adjustments_complete: Completeness
     total: AmountObservation
-    amount_paid: AmountObservation | None = None
+    """The final amount of the document as shown, after any handwritten change."""
+    additional_amounts: list[AdditionalAmount] = Field(default_factory=list)
+    amount_paid: AmountObservation
     payment_state: PaymentStateObservation
     payment_method: PaymentMethodObservation
-    card_last4: TextObservation | None = None
-    payer: TextObservation | None = None
+    card_last4: CardLast4Observation
 
     @model_validator(mode="after")
     def _unique_children(self) -> "_SalesRecord":
         _require_unique([i.line_id for i in self.line_items], "line_id")
         _require_unique([a.adjustment_id for a in self.adjustments], "adjustment_id")
+        _require_unique([a.amount_id for a in self.additional_amounts], "amount_id")
+        known = {i.line_id for i in self.line_items}
+        for adjustment in self.adjustments:
+            for line_id in adjustment.line_ids:
+                if line_id not in known:
+                    raise ValueError(f"adjustment refers to an unknown line: {line_id}")
         return self
 
 
 class ReceiptRecord(_SalesRecord):
     record_type: Literal["receipt"] = "receipt"
-    tendered: AmountObservation | None = None
-    change: AmountObservation | None = None
+    tendered: AmountObservation
+    change: AmountObservation
+    payer: TextObservation
 
 
 class InvoiceRecord(_SalesRecord):
     record_type: Literal["invoice"] = "invoice"
-    due_date: DateObservation | None = None
-    terms: TextObservation | None = None
-    amount_due: AmountObservation | None = None
-    bill_to: TextObservation | None = None
+    due_date: DateObservation
+    terms: TextObservation
+    amount_due: AmountObservation
+    bill_to: TextObservation
 
 
 class BankLineRecord(_RecordBase):
     record_type: Literal["bank_line"] = "bank_line"
     posting_date: DateObservation
-    transaction_date: DateObservation | None = None
+    transaction_date: DateObservation
     description: TextObservation
     amount: AmountObservation
     """Signed. Outflows are negative. ``raw_text`` keeps the printed form and
     ``normalization.rule_id`` names the sign rule that was applied."""
-    balance_after: AmountObservation | None = None
-    reference: TextObservation | None = None
-    card_last4: TextObservation | None = None
+    balance_after: AmountObservation
+    reference: TextObservation
+    card_last4: CardLast4Observation
 
 
 SourceRecord = Annotated[
@@ -488,15 +601,15 @@ SourceRecord = Annotated[
 
 
 class StatementContext(Model):
-    """Facts about a bank statement that apply to all of its lines."""
+    """Facts about a bank statement that apply to all of its lines. One account per document."""
 
-    account_id: TextObservation | None = None
-    """Masked form only. Never a full account number."""
-    account_owner: TextObservation | None = None
-    period_start: DateObservation | None = None
-    period_end: DateObservation | None = None
-    opening_balance: AmountObservation | None = None
-    closing_balance: AmountObservation | None = None
+    account_id: MaskedAccountObservation
+    account_owner: TextObservation
+    currency: CurrencyObservation
+    period_start: DateObservation
+    period_end: DateObservation
+    opening_balance: AmountObservation
+    closing_balance: AmountObservation
     lines_complete: Completeness
     """``complete`` means every line between the opening and closing balance is present."""
 
@@ -514,7 +627,7 @@ class Usage(Model):
     cost: DecimalStr | None = None
     cost_currency: str | None = None
     cost_basis: Literal["reported", "calculated"] | None = None
-    pricing_as_of: date | None = None
+    pricing_as_of: IsoDate | None = None
 
 
 class RunMeta(Model):
@@ -532,6 +645,8 @@ class RunMeta(Model):
         default_factory=list
     )
     """What the extractor was actually shown. Reported so arms can be compared honestly."""
+    evidence_bundle_ids: list[Ident] = Field(default_factory=list)
+    """Perception runs whose evidence the extractor was given. Empty for an image-only arm."""
     attempts: int = Field(default=1, ge=1)
     started_at: UtcDatetime
     duration_ms: int | None = Field(default=None, ge=0)
@@ -563,8 +678,8 @@ class ExtractionError(Model):
 class ExtractionResult(Model):
     """Everything an adapter returns for one source document.
 
-    Zero records with one or more errors is a valid, typed failure. A failed
-    source is never dropped.
+    Zero records with one or more errors is a typed failure. Zero records with no
+    errors means the document holds no bookkeeping record. Neither is dropped.
     """
 
     schema_version: str = SCHEMA_VERSION
@@ -593,6 +708,30 @@ def _observation_fields(model: BaseModel) -> Iterator[tuple[str, Observation[Any
             yield name, value
 
 
+def _observation_field_names(cls: type[BaseModel]) -> set[str]:
+    return {
+        name
+        for name, info in cls.model_fields.items()
+        if isinstance(info.annotation, type) and issubclass(info.annotation, Observation)
+    }
+
+
+_CHILD_MODELS: dict[str, tuple[type[BaseModel], str]] = {
+    "line_items": (LineItem, "line_id"),
+    "adjustments": (Adjustment, "adjustment_id"),
+    "additional_amounts": (AdditionalAmount, "amount_id"),
+}
+
+
+def iter_record_observations(record: BaseModel) -> Iterator[tuple[str, Observation[Any]]]:
+    """Yield ``(path relative to the record, observation)`` for one record."""
+    yield from _observation_fields(record)
+    for list_name, (_, id_field) in _CHILD_MODELS.items():
+        for child in getattr(record, list_name, []):
+            for name, obs in _observation_fields(child):
+                yield f"{list_name}/{getattr(child, id_field)}/{name}", obs
+
+
 def iter_observations(result: ExtractionResult) -> Iterator[tuple[str, Observation[Any]]]:
     """Yield ``(field_path, observation)`` for every observation in a result.
 
@@ -603,15 +742,8 @@ def iter_observations(result: ExtractionResult) -> Iterator[tuple[str, Observati
         for name, obs in _observation_fields(result.statement):
             yield f"statement/{name}", obs
     for record in result.records:
-        base = f"records/{record.record_id}"
-        for name, obs in _observation_fields(record):
-            yield f"{base}/{name}", obs
-        for item in getattr(record, "line_items", []):
-            for name, obs in _observation_fields(item):
-                yield f"{base}/line_items/{item.line_id}/{name}", obs
-        for adjustment in getattr(record, "adjustments", []):
-            for name, obs in _observation_fields(adjustment):
-                yield f"{base}/adjustments/{adjustment.adjustment_id}/{name}", obs
+        for relative, obs in iter_record_observations(record):
+            yield f"records/{record.record_id}/{relative}", obs
 
 
 # --------------------------------------------------------------------------- #
@@ -621,7 +753,11 @@ def iter_observations(result: ExtractionResult) -> Iterator[tuple[str, Observati
 SupportLevel = Literal["anchored", "model_reported", "unsupported", "not_applicable"]
 """``anchored``: the value was matched against evidence the extractor did not author.
 ``model_reported``: only the extractor's own evidence supports it.
-``unsupported``: no usable evidence. ``not_applicable``: nothing to support (absent, derived)."""
+``unsupported``: no usable evidence. ``not_applicable``: nothing to support (absent, derived).
+
+The verifier may anchor against evidence the extractor never saw. Which bundles
+it used is recorded in ``VerifiedDocument.evidence_bundle_ids``; which bundles
+the extractor saw is in ``RunMeta.evidence_bundle_ids``."""
 
 Severity = Literal["info", "review", "blocking"]
 Route = Literal["clean", "review", "exception"]
@@ -631,7 +767,8 @@ class Resolution(Model):
     """The value the system proposes to use for a field, and where it came from.
 
     The original observation is never changed. It stays in the embedded
-    ExtractionResult. ``value`` is the canonical string form.
+    ExtractionResult. ``value`` is the canonical string form; whether it parses
+    as the field's type is checked when a correction is applied, not here.
     """
 
     value: str | None
@@ -678,6 +815,12 @@ class CheckResult(Model):
     explanation: str
     assumptions: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def _tolerance_not_negative(self) -> "CheckResult":
+        if self.tolerance is not None and self.tolerance < 0:
+            raise ValueError("tolerance cannot be negative")
+        return self
+
 
 class Flag(Model):
     code: str
@@ -714,18 +857,38 @@ class VerifiedDocument(Model):
     flags: list[Flag] = Field(default_factory=list)
     routings: list[RoutingDecision] = Field(default_factory=list)
 
+    def _check_verdict_path(self, path: str, verdict: FieldVerdict, existing: set[str]) -> None:
+        if path in existing:
+            return
+        # The only verdicts allowed where the extractor made no observation are for
+        # a line, adjustment or additional amount that a human added to a real record.
+        parts = path.split("/")
+        records = {r.record_id: r for r in self.extraction.records}
+        if parts[0] != "records" or len(parts) != 5 or parts[1] not in records:
+            raise ValueError(f"verdict refers to a field that does not exist: {path}")
+        model, _ = _CHILD_MODELS[parts[2]]
+        if not hasattr(records[parts[1]], parts[2]) or parts[4] not in _observation_field_names(
+            model
+        ):
+            raise ValueError(f"verdict refers to a field that does not exist: {path}")
+        if verdict.resolution.origin != "human_corrected":
+            raise ValueError(
+                f"only a human correction may add a field the extractor did not state: {path}"
+            )
+
     @model_validator(mode="after")
     def _references_exist(self) -> "VerifiedDocument":
         record_ids = {r.record_id for r in self.extraction.records}
-        for path in self.field_verdicts:
-            parts = path.split("/")
-            if parts[0] == "records" and parts[1] not in record_ids:
-                raise ValueError(f"verdict refers to an unknown record: {path}")
-            if parts[0] == "statement" and self.extraction.statement is None:
-                raise ValueError(f"verdict refers to a statement that does not exist: {path}")
+        existing = {path for path, _ in iter_observations(self.extraction)}
+        for path, verdict in self.field_verdicts.items():
+            self._check_verdict_path(path, verdict, existing)
         for check in self.checks:
             if check.record_id is not None and check.record_id not in record_ids:
                 raise ValueError(f"check refers to an unknown record: {check.record_id}")
+        for flag in self.flags:
+            for record_id in flag.record_ids:
+                if record_id not in record_ids:
+                    raise ValueError(f"flag refers to an unknown record: {record_id}")
         seen: set[tuple[str | None, str]] = set()
         for routing in self.routings:
             if routing.record_id is not None and routing.record_id not in record_ids:
@@ -743,9 +906,17 @@ class VerifiedDocument(Model):
 
 
 class RecordRef(Model):
+    """Address of one record in a batch.
+
+    For an extracted record, ``run_id`` is the extraction run. For a record a
+    human added during review, ``origin`` is ``human_added`` and ``run_id`` is the
+    ID of the AddRecordEvent that created it.
+    """
+
     source_id: Ident
     run_id: Ident
     record_id: Ident
+    origin: Literal["extracted", "human_added"] = "extracted"
 
     @property
     def key(self) -> str:
@@ -779,6 +950,13 @@ class MatchLink(Model):
             raise ValueError("a link must join two different records")
         return self
 
+    @property
+    def pair(self) -> frozenset[str]:
+        return frozenset((self.a.key, self.b.key))
+
+
+WorksheetPaymentState = Literal["paid", "unpaid", "partially_paid", "unknown"]
+
 
 class ReviewEntry(Model):
     """One row of the provisional cash-basis review worksheet."""
@@ -786,16 +964,16 @@ class ReviewEntry(Model):
     entry_id: Ident
     source_records: list[RecordRef] = Field(min_length=1)
     link_ids: list[Ident] = Field(default_factory=list)
-    """Every link, of any status, that touches a record in this entry."""
+    """Every link, of any status, that touches a record in this entry. Enforced."""
     transaction_kind: Literal["outflow", "inflow", "obligation", "unknown"]
     signed_amount: DecimalStr | None = None
     currency: str | None = None
-    entry_date: date | None = None
+    entry_date: IsoDate | None = None
     date_type: Literal["posting", "document", "unknown"] = "unknown"
-    document_date: date | None = None
-    posting_date: date | None = None
+    document_date: IsoDate | None = None
+    posting_date: IsoDate | None = None
     description: str | None = None
-    payment_state: PaymentState = "unknown"
+    payment_state: WorksheetPaymentState = "unknown"
     account_scope: str | None = None
     route: Route
     routing_policy_id: str
@@ -803,23 +981,38 @@ class ReviewEntry(Model):
     posting_eligible: bool = False
     flags: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def _eligibility_needs_approval(self) -> "ReviewEntry":
+        if self.posting_eligible and (self.review_state != "approved" or self.route == "exception"):
+            raise ValueError(
+                "an entry is posting-eligible only when a human approved it and it is not "
+                "routed as an exception"
+            )
+        return self
 
-class SourceFailure(Model):
+
+class RecordlessSource(Model):
     """A source that produced no records. It still appears in the batch result."""
 
     source_id: Ident
     run_id: Ident | None = None
-    reason: str
+    outcome: Literal["failed", "no_records"]
+    """``failed``: processing errors. ``no_records``: processed, holds no bookkeeping record."""
+    reason: str | None = None
 
 
 class ReconciliationResult(Model):
     """Links and worksheet projection for one batch.
 
-    Two invariants are enforced here because they are structural, not financial:
+    These invariants are enforced here because they are structural, not financial:
 
     * Every input record appears in exactly one review entry. Nothing is hidden.
     * An entry may hold more than one record only when confirmed links join all
       of them. A proposed, ambiguous or rejected link never merges rows.
+    * Each entry lists exactly the links that touch its records, so a link
+      cannot be hidden from a row or attributed to an unrelated one.
+    * Two records have at most one link between them.
+    * A source is either a source of input records or a recordless source.
     """
 
     schema_version: str = SCHEMA_VERSION
@@ -827,7 +1020,7 @@ class ReconciliationResult(Model):
     policy_id: str
     policy_version: str
     inputs: list[RecordRef] = Field(default_factory=list)
-    failed_sources: list[SourceFailure] = Field(default_factory=list)
+    recordless_sources: list[RecordlessSource] = Field(default_factory=list)
     links: list[MatchLink] = Field(default_factory=list)
     entries: list[ReviewEntry] = Field(default_factory=list)
     flags: list[Flag] = Field(default_factory=list)
@@ -838,7 +1031,10 @@ class ReconciliationResult(Model):
         _require_unique(input_keys, "input record")
         _require_unique([link.link_id for link in self.links], "link_id")
         _require_unique([e.entry_id for e in self.entries], "entry_id")
-        links = {link.link_id: link for link in self.links}
+        _require_unique([s.source_id for s in self.recordless_sources], "recordless source")
+        both = {r.source_id for r in self.inputs} & {s.source_id for s in self.recordless_sources}
+        if both:
+            raise ValueError(f"sources listed both with and without records: {sorted(both)}")
 
         placed: dict[str, str] = {}
         for entry in self.entries:
@@ -853,28 +1049,42 @@ class ReconciliationResult(Model):
         if unknown:
             raise ValueError(f"worksheet holds records that were not inputs: {unknown}")
 
+        pairs: set[frozenset[str]] = set()
+        touching: dict[str, set[str]] = {entry.entry_id: set() for entry in self.entries}
         for link in self.links:
-            for ref in (link.a, link.b):
-                if ref.key not in placed:
+            if link.pair in pairs:
+                raise ValueError(f"more than one link between the same two records: {link.link_id}")
+            pairs.add(link.pair)
+            for key in (link.a.key, link.b.key, *(c.record.key for c in link.competing)):
+                if key not in placed:
                     raise ValueError(f"link {link.link_id} refers to an unknown record")
+            touching[placed[link.a.key]].add(link.link_id)
+            touching[placed[link.b.key]].add(link.link_id)
 
+        links = {link.link_id: link for link in self.links}
         for entry in self.entries:
-            for link_id in entry.link_ids:
-                if link_id not in links:
-                    raise ValueError(f"entry {entry.entry_id} names an unknown link: {link_id}")
-            members = [r.key for r in entry.source_records]
+            if set(entry.link_ids) != touching[entry.entry_id] or len(entry.link_ids) != len(
+                set(entry.link_ids)
+            ):
+                raise ValueError(
+                    f"entry {entry.entry_id} must list exactly the links that touch its records"
+                )
+            members = {r.key for r in entry.source_records}
             if len(members) > 1:
-                group = {members[0]}
-                confirmed = [links[i] for i in entry.link_ids if links[i].status == "confirmed"]
+                group = {entry.source_records[0].key}
+                confirmed = [
+                    links[i]
+                    for i in entry.link_ids
+                    if links[i].status == "confirmed" and links[i].pair <= members
+                ]
                 grew = True
                 while grew:
                     grew = False
                     for link in confirmed:
-                        a, b = link.a.key, link.b.key
-                        if (a in group) != (b in group) and a in members and b in members:
-                            group.update((a, b))
+                        if len(link.pair & group) == 1:
+                            group |= link.pair
                             grew = True
-                if group != set(members):
+                if group != members:
                     raise ValueError(
                         f"entry {entry.entry_id} groups records that are not all joined by "
                         "confirmed links"
@@ -887,47 +1097,91 @@ class RecordRevision(Model):
     revision: int = Field(ge=0)
 
 
-class CorrectionEvent(Model):
-    event_type: Literal["correction"] = "correction"
+def _require_unique_revisions(revisions: list[RecordRevision]) -> None:
+    _require_unique([r.record.key for r in revisions], "record in expected_revisions")
+
+
+class _EventBase(Model):
     event_id: Ident
+    reason: str | None = None
+    actor: str
+    at: UtcDatetime
+    policy_version: str
+
+
+class CorrectionEvent(_EventBase):
+    """A human changes one field. Applying it raises the record's revision by one.
+
+    The field may be one the extractor never stated, on a line, adjustment or
+    additional amount that the human is adding to an existing record.
+    """
+
+    event_type: Literal["correction"] = "correction"
     record: RecordRef
     field: FieldPath
     expected_revision: int = Field(ge=0)
     """The record revision the reviewer was looking at. A mismatch makes the event stale."""
     old_value: str | None
     new_value: str | None
-    reason: str
-    actor: str
-    at: UtcDatetime
-    policy_version: str
 
 
-class ApprovalEvent(Model):
+class AddRecordEvent(_EventBase):
+    """A human adds a record the extractor missed.
+
+    The record lives in the review state, never in the ExtractionResult. It is
+    addressed by ``RecordRef(source_id, run_id=event_id, record_id, origin="human_added")``
+    and starts at revision 0.
+    """
+
+    event_type: Literal["add_record"] = "add_record"
+    source_id: Ident
+    record: SourceRecord
+
+    @property
+    def ref(self) -> RecordRef:
+        return RecordRef(
+            source_id=self.source_id,
+            run_id=self.event_id,
+            record_id=self.record.record_id,
+            origin="human_added",
+        )
+
+
+class ApprovalEvent(_EventBase):
+    """A human approves, rejects or reopens a worksheet entry.
+
+    Rejecting an entry is how a human dismisses a record the extractor invented.
+    The row stays visible. An approval names the record revisions it saw and
+    stops being valid when any of them is superseded. Approval and link events
+    do not change record revisions.
+    """
+
     event_type: Literal["approval"] = "approval"
-    event_id: Ident
     entry_id: Ident
     action: Literal["approve", "withdraw", "reject", "needs_info"]
     expected_revisions: list[RecordRevision] = Field(min_length=1)
-    reason: str | None = None
-    actor: str
-    at: UtcDatetime
-    policy_version: str
+
+    @model_validator(mode="after")
+    def _unique(self) -> "ApprovalEvent":
+        _require_unique_revisions(self.expected_revisions)
+        return self
 
 
-class LinkDecisionEvent(Model):
+class LinkDecisionEvent(_EventBase):
     event_type: Literal["link_decision"] = "link_decision"
-    event_id: Ident
     link_id: Ident
     decision: Literal["confirm", "reject"]
-    expected_revisions: list[RecordRevision] = Field(min_length=2)
-    reason: str | None = None
-    actor: str
-    at: UtcDatetime
-    policy_version: str
+    expected_revisions: list[RecordRevision] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def _unique(self) -> "LinkDecisionEvent":
+        _require_unique_revisions(self.expected_revisions)
+        return self
 
 
 ReviewEvent = Annotated[
-    CorrectionEvent | ApprovalEvent | LinkDecisionEvent, Field(discriminator="event_type")
+    CorrectionEvent | AddRecordEvent | ApprovalEvent | LinkDecisionEvent,
+    Field(discriminator="event_type"),
 ]
 
 
@@ -940,7 +1194,12 @@ class RejectedEvent(Model):
 
 
 class ReviewState(Model):
-    """The full state of a batch under review. Events are append-only."""
+    """The full state of a batch under review. Events are append-only.
+
+    The worksheet must account for everything in the batch: every extracted
+    record of every document, every record a human added, and every document
+    that produced no records.
+    """
 
     schema_version: str = SCHEMA_VERSION
     batch_id: Ident
@@ -951,11 +1210,42 @@ class ReviewState(Model):
     rejected_events: list[RejectedEvent] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _consistent(self) -> "ReviewState":
+    def _accounts_for_everything(self) -> "ReviewState":
         if self.reconciliation.batch_id != self.batch_id:
             raise ValueError("reconciliation belongs to a different batch")
-        _require_unique([r.record.key for r in self.revisions], "record revision")
         _require_unique([e.event_id for e in self.applied_events], "applied event_id")
+        _require_unique(
+            [f"{d.extraction.source_id}/{d.extraction.run.run_id}" for d in self.documents],
+            "document run",
+        )
+
+        expected: dict[str, str] = {}
+        recordless = {s.source_id for s in self.reconciliation.recordless_sources}
+        for document in self.documents:
+            extraction = document.extraction
+            if not extraction.records and extraction.source_id not in recordless:
+                raise ValueError(
+                    f"document {extraction.source_id} has no records and is not listed as "
+                    "a recordless source"
+                )
+            for record in extraction.records:
+                key = f"{extraction.source_id}/{extraction.run.run_id}/{record.record_id}"
+                expected[key] = "extracted"
+        for event in self.applied_events:
+            if isinstance(event, AddRecordEvent):
+                expected[event.ref.key] = "human_added"
+
+        actual = {ref.key: ref.origin for ref in self.reconciliation.inputs}
+        if actual != expected:
+            problems = sorted(set(actual) ^ set(expected)) or sorted(
+                k for k in actual if actual[k] != expected[k]
+            )
+            raise ValueError(f"worksheet inputs do not match the batch's records: {problems}")
+
+        _require_unique([r.record.key for r in self.revisions], "record revision")
+        unknown = sorted({r.record.key for r in self.revisions} - set(expected))
+        if unknown:
+            raise ValueError(f"revisions refer to unknown records: {unknown}")
         return self
 
 
@@ -976,7 +1266,9 @@ TOP_LEVEL_MODELS: dict[str, type[Model]] = {
 def canonical_json(model: Model) -> bytes:
     """Deterministic JSON bytes: sorted keys, no extra whitespace, UTF-8."""
     payload = model.model_dump(mode="json")
-    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    text = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
     return text.encode("utf-8")
 
 

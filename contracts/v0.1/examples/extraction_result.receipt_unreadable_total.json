@@ -6,6 +6,7 @@
   "produced_evidence": [],
   "records": [
     {
+      "additional_amounts": [],
       "adjustments": [
         {
           "adjustment_id": "a1",
@@ -34,7 +35,13 @@
         }
       ],
       "adjustments_complete": "complete",
-      "amount_paid": null,
+      "amount_paid": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "card_last4": {
         "evidence_refs": [
           "ocr-run-01:l7"
@@ -44,7 +51,13 @@
         "status": "read",
         "value": "4417"
       },
-      "change": null,
+      "change": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "currency": {
         "evidence_refs": [
           "ocr-run-01:l6"
@@ -63,7 +76,13 @@
         "status": "read",
         "value": "2026-03-14"
       },
-      "document_ref": null,
+      "document_ref": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "items_complete": "complete",
       "line_items": [
         {
@@ -85,11 +104,21 @@
             "status": "read",
             "value": "House blend 1kg"
           },
-          "discount": null,
           "line_id": "l1",
-          "quantity": null,
-          "tax": null,
-          "unit_price": null
+          "quantity": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          },
+          "unit_price": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          }
         },
         {
           "amount": {
@@ -110,11 +139,21 @@
             "status": "read",
             "value": "Paper filters"
           },
-          "discount": null,
           "line_id": "l2",
-          "quantity": null,
-          "tax": null,
-          "unit_price": null
+          "quantity": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          },
+          "unit_price": {
+            "evidence_refs": [],
+            "normalization": null,
+            "raw_text": null,
+            "status": "absent",
+            "value": null
+          }
         }
       ],
       "merchant": {
@@ -129,7 +168,13 @@
       "pages": [
         1
       ],
-      "payer": null,
+      "payer": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "payment_method": {
         "evidence_refs": [
           "ocr-run-01:l7"
@@ -157,7 +202,13 @@
         "status": "read",
         "value": "33.25"
       },
-      "tendered": null,
+      "tendered": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "total": {
         "evidence_refs": [
           "ocr-run-01:l6"
@@ -174,6 +225,9 @@
     "attempts": 1,
     "config_sha256": "1e28f6dba8456d2c98ef3da5bda8d2793bd76ef221a3bff70fa8d2beb0b8adc2",
     "duration_ms": 0,
+    "evidence_bundle_ids": [
+      "ocr-run-01"
+    ],
     "extractor_id": "example.ocr_semantic",
     "extractor_version": "0.0",
     "inputs_used": [
@@ -199,7 +253,7 @@
       "pricing_as_of": null
     }
   },
-  "schema_version": "0.1.0-draft",
+  "schema_version": "0.1.0-rc1",
   "source_id": "src-receipt-01",
   "statement": null
 }

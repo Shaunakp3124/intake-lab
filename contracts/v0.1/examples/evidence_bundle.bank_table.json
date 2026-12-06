@@ -184,6 +184,6 @@
     }
   ],
   "perception_run_id": "parse-run-01",
-  "schema_version": "0.1.0-draft",
+  "schema_version": "0.1.0-rc1",
   "source_id": "src-bank-01"
 }

@@ -55,6 +55,11 @@ def test_every_contract_kind_has_an_example():
     assert {kind for kind, _ in EXAMPLES.values()} == set(s.TOP_LEVEL_MODELS)
 
 
+def test_canonical_json_is_strict_json():
+    for name in EXAMPLES:
+        json.loads(s.canonical_json(EXAMPLES[name][1]), parse_constant=pytest.fail)
+
+
 def test_canonical_json_is_sorted_and_hash_is_stable():
     model = ex.receipt_extraction()
     text = s.canonical_json(model).decode()
@@ -95,6 +100,54 @@ def test_only_read_may_carry_a_value(status):
     with pytest.raises(ValidationError):
         s.AmountObservation(value="1.00", status=status)
     assert s.AmountObservation(value=None, status=status).value is None
+
+
+@pytest.mark.parametrize("bad", [0, 1.5, 20260314, "2026-3-14", "14/03/2026", "20260314"])
+def test_dates_are_iso_strings_never_numbers(bad):
+    with pytest.raises(ValidationError):
+        s.DateObservation(value=bad, status="read")
+    assert s.DateObservation(value="2026-03-14", status="read").value.isoformat() == "2026-03-14"
+
+
+def test_one_encoding_for_not_known_payment_method_and_state():
+    for cls in (s.PaymentMethodObservation, s.PaymentStateObservation):
+        with pytest.raises(ValidationError):
+            cls(value="unknown", status="read")
+        assert cls(value=None, status="unknown").value is None
+    assert s.PaymentMethodObservation(value="split", status="read").value == "split"
+
+
+def test_failed_or_ambiguous_normalization_cannot_carry_a_value():
+    for outcome in ("ambiguous", "failed"):
+        with pytest.raises(ValidationError):
+            s.AmountObservation(
+                value="35.00",
+                status="read",
+                raw_text="35.??",
+                normalization=s.Normalization(outcome=outcome),
+            )
+    partial = s.AmountObservation(value=None, status="unreadable", raw_text="35.??")
+    assert partial.raw_text == "35.??"
+
+
+def test_card_numbers_account_numbers_and_currency_are_constrained():
+    for bad in ("4111111111111234", "44", "4417 "):
+        with pytest.raises(ValidationError):
+            s.CardLast4Observation(value=bad, status="read")
+    with pytest.raises(ValidationError):
+        s.MaskedAccountObservation(value="000123456789", status="read")
+    with pytest.raises(ValidationError):
+        s.MaskedAccountObservation(value=None, status="unreadable", raw_text="Acct 000123456789")
+    for bad in ("US DOLLARS (support=anchored)", "usd", "$"):
+        with pytest.raises(ValidationError):
+            s.CurrencyObservation(value=bad, status="read")
+    symbol = s.CurrencyObservation(
+        value=None,
+        status="read",
+        raw_text="$",
+        normalization=s.Normalization(outcome="ambiguous", candidates=["USD", "CAD"]),
+    )
+    assert symbol.value is None
 
 
 def test_text_that_was_read_but_cannot_be_normalised_keeps_raw_text_and_no_value():
@@ -138,9 +191,48 @@ def test_timestamps_must_be_timezone_aware():
         s.SourceDocument.model_validate(payload)
 
 
-def test_derived_representation_must_name_its_parent():
+def test_derived_representation_must_name_its_parent_and_transforms():
+    deskew = [s.Transform(op="deskew")]
+    for kwargs in (
+        {},
+        {"derived_from": "p1"},
+        {"transforms": deskew},
+        {"derived_from": "x", "transforms": deskew},
+    ):
+        with pytest.raises(ValidationError):
+            s.PageRepresentation(
+                representation_id="x", page=1, kind="image", origin="derived", **kwargs
+            )
+
+
+def test_representation_graph_must_be_parent_first_on_the_same_existing_page():
+    base = ex.receipt_source().model_dump(mode="json")
+    dangling = json.loads(json.dumps(base))
+    dangling["representations"][1]["derived_from"] = "nowhere"
+    child_first = json.loads(json.dumps(base))
+    child_first["representations"].reverse()
+    other_page = json.loads(json.dumps(base))
+    other_page["page_count"] = 2
+    other_page["representations"][1]["page"] = 2
+    beyond = json.loads(json.dumps(base))
+    beyond["representations"][0]["page"] = 99
+    for payload in (dangling, child_first, other_page, beyond):
+        with pytest.raises(ValidationError):
+            s.SourceDocument.model_validate(payload)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_geometry_and_scores_must_be_finite(bad):
     with pytest.raises(ValidationError):
-        s.PageRepresentation(representation_id="x", page=1, kind="image", origin="derived")
+        s.BBox(x0=bad, y0=0, x1=1, y1=1)
+    with pytest.raises(ValidationError):
+        s.ImageRegion(
+            evidence_id="q",
+            page=1,
+            producer=s.Producer(kind="vlm", name="m"),
+            reported_text="x",
+            engine_confidence=bad,
+        )
 
 
 def test_model_reported_quote_needs_no_geometry_but_needs_something():
@@ -182,11 +274,61 @@ def test_record_ids_are_unique_within_a_result():
         s.ExtractionResult.model_validate(payload)
 
 
-def test_required_fields_must_be_stated_even_when_not_read():
+@pytest.mark.parametrize("field", ["total", "subtotal", "tendered", "document_ref", "payer"])
+def test_every_observation_field_must_be_stated_and_absent_has_one_encoding(field):
     payload = ex.receipt_extraction().records[0].model_dump(mode="json")
-    del payload["total"]
+    missing = {k: v for k, v in payload.items() if k != field}
     with pytest.raises(ValidationError):
-        s.ReceiptRecord.model_validate(payload)
+        s.ReceiptRecord.model_validate(missing)
+    as_null = {**payload, field: None}
+    with pytest.raises(ValidationError):
+        s.ReceiptRecord.model_validate(as_null)
+
+
+def test_line_level_tax_and_discount_have_one_home():
+    assert "tax" not in s.LineItem.model_fields and "discount" not in s.LineItem.model_fields
+    payload = ex.invoice_extraction().records[0].model_dump(mode="json")
+    payload["adjustments"][0].update({"scope": "line", "line_ids": ["l1"]})
+    assert s.InvoiceRecord.model_validate(payload).adjustments[0].line_ids == ["l1"]
+    payload["adjustments"][0]["line_ids"] = ["l9"]
+    with pytest.raises(ValidationError):
+        s.InvoiceRecord.model_validate(payload)
+
+
+def test_extra_printed_amounts_are_preserved_with_their_own_currency():
+    payload = ex.receipt_extraction().records[0].model_dump(mode="json")
+    absent = {"value": None, "status": "absent"}
+    payload["additional_amounts"] = [
+        {
+            "amount_id": "x1",
+            "role": "charged_in_other_currency",
+            "label": {"value": "Charged to card", "status": "read"},
+            "amount": {"value": "46.12", "status": "read"},
+            "currency": {"value": "EUR", "status": "read"},
+        },
+        {
+            "amount_id": "x2",
+            "role": "total_before_tip",
+            "label": absent,
+            "amount": {"value": "22.00", "status": "read"},
+            "currency": absent,
+        },
+    ]
+    record = s.ReceiptRecord.model_validate(payload)
+    paths = dict(s.iter_record_observations(record))
+    assert paths["additional_amounts/x1/currency"].value == "EUR"
+    assert re.fullmatch(s.FIELD_PATH_PATTERN, "records/r1/additional_amounts/x2/amount")
+
+
+def test_document_with_no_records_and_no_errors_is_valid():
+    payload = ex.failed_extraction().model_dump(mode="json")
+    payload["errors"] = []
+    assert s.ExtractionResult.model_validate(payload).records == []
+
+
+def test_run_records_which_evidence_the_extractor_was_given():
+    assert ex.receipt_extraction().run.evidence_bundle_ids == ["ocr-run-01"]
+    assert ex.invoice_extraction().run.evidence_bundle_ids == []
 
 
 def test_replay_run_must_name_the_original_run():
@@ -254,11 +396,32 @@ def test_verdicts_checks_and_routings_must_point_at_real_records():
         lambda p: p["checks"][0].update({"record_id": "r9"}),
         lambda p: p["routings"][0].update({"record_id": "r9"}),
         lambda p: p["field_verdicts"].update({"not a path": verdict}),
+        lambda p: p["field_verdicts"].update({"records/r1/items_complete": verdict}),
+        lambda p: p["field_verdicts"].update({"records/r1/invented_field": verdict}),
+        lambda p: p["field_verdicts"].update({"records/r1/line_items/l9/amount": verdict}),
+        lambda p: p["field_verdicts"].update({"records/r1/line_items/l1/invented": verdict}),
+        lambda p: p["flags"][0].update({"record_ids": ["r9"]}),
+        lambda p: p["checks"][0].update({"tolerance": "-0.05"}),
     ):
         payload = json.loads(json.dumps(base))
         mutate(payload)
         with pytest.raises(ValidationError):
             s.VerifiedDocument.model_validate(payload)
+
+
+def test_a_human_can_add_a_line_the_extractor_never_stated():
+    payload = ex.receipt_verified().model_dump(mode="json")
+    payload["field_verdicts"]["records/r1/line_items/l3/amount"] = {
+        "support": "not_applicable",
+        "resolution": {
+            "value": "1.50",
+            "origin": "human_corrected",
+            "correction_event_id": "ev-9",
+        },
+    }
+    document = s.VerifiedDocument.model_validate(payload)
+    assert "records/r1/line_items/l3/amount" in document.field_verdicts
+    assert len(document.extraction.records[0].line_items) == 2
 
 
 # --- reconciliation and review ---------------------------------------------- #
@@ -307,13 +470,88 @@ def test_a_link_must_join_two_different_known_records():
         s.ReconciliationResult.model_validate(payload)
 
 
-def test_failed_sources_stay_visible_in_the_batch():
-    assert ex.reconciliation_proposed().failed_sources[0].source_id == "src-corrupt-01"
+def test_recordless_sources_stay_visible_and_cannot_also_have_records():
+    result = ex.reconciliation_proposed()
+    assert result.recordless_sources[0].source_id == "src-corrupt-01"
+    payload = result.model_dump(mode="json")
+    payload["recordless_sources"][0]["source_id"] = ex.RECEIPT_SOURCE_ID
+    with pytest.raises(ValidationError):
+        s.ReconciliationResult.model_validate(payload)
+
+
+def test_an_entry_must_list_exactly_the_links_that_touch_it():
+    base = ex.reconciliation_proposed().model_dump(mode="json")
+    hidden = json.loads(json.dumps(base))
+    hidden["entries"][0]["link_ids"] = []
+    misattributed = json.loads(json.dumps(base))
+    misattributed["entries"][4]["link_ids"] = ["lk-1"]
+    for payload in (hidden, misattributed):
+        with pytest.raises(ValidationError, match="exactly the links"):
+            s.ReconciliationResult.model_validate(payload)
+
+
+def test_two_records_have_at_most_one_link_and_competitors_must_be_inputs():
+    base = ex.reconciliation_proposed().model_dump(mode="json")
+    contradictory = json.loads(json.dumps(base))
+    second = json.loads(json.dumps(contradictory["links"][0]))
+    second.update({"link_id": "lk-9", "status": "rejected"})
+    second["a"], second["b"] = second["b"], second["a"]
+    contradictory["links"].append(second)
+    with pytest.raises(ValidationError, match="more than one link"):
+        s.ReconciliationResult.model_validate(contradictory)
+    stranger = json.loads(json.dumps(base))
+    stranger["links"][0]["competing"][0]["record"]["record_id"] = "b99"
+    with pytest.raises(ValidationError, match="unknown record"):
+        s.ReconciliationResult.model_validate(stranger)
+
+
+@pytest.mark.parametrize(
+    "state", [{"review_state": "unreviewed"}, {"review_state": "approved", "route": "exception"}]
+)
+def test_posting_eligibility_needs_human_approval_and_no_exception(state):
+    payload = ex.reconciliation_proposed().entries[0].model_dump(mode="json")
+    payload.update({"posting_eligible": True, **state})
+    with pytest.raises(ValidationError):
+        s.ReviewEntry.model_validate(payload)
+    payload.update({"review_state": "approved", "route": "review"})
+    assert s.ReviewEntry.model_validate(payload).posting_eligible
+
+
+def test_review_state_must_account_for_every_record_and_document():
+    base = ex.review_state().model_dump(mode="json")
+    dropped = json.loads(json.dumps(base))
+    dropped["documents"].append(ex.failed_extraction_verified().model_dump(mode="json"))
+    dropped["reconciliation"]["recordless_sources"] = []
+    emptied = json.loads(json.dumps(base))
+    emptied["reconciliation"].update({"inputs": [], "entries": [], "links": []})
+    twice = json.loads(json.dumps(base))
+    twice["documents"].append(twice["documents"][0])
+    no_event = json.loads(json.dumps(base))
+    no_event["applied_events"] = no_event["applied_events"][:2]
+    for payload in (dropped, emptied, twice, no_event):
+        with pytest.raises(ValidationError):
+            s.ReviewState.model_validate(payload)
+
+
+def test_a_human_added_record_is_on_the_worksheet_but_not_in_the_extraction():
+    state = ex.review_state()
+    added = [r for r in state.reconciliation.inputs if r.origin == "human_added"]
+    assert [r.key for r in added] == ["src-bank-01/ev-4/b4"]
+    assert state.applied_events[2].ref == added[0]
+    bank = next(d for d in state.documents if d.extraction.source_id == "src-bank-01")
+    assert [r.record_id for r in bank.extraction.records] == ["b1", "b2", "b3"]
+
+
+def test_events_cannot_name_the_same_record_twice():
+    payload = ex.review_state().applied_events[0].model_dump(mode="json")
+    payload["expected_revisions"][1] = payload["expected_revisions"][0]
+    with pytest.raises(ValidationError):
+        s.LinkDecisionEvent.model_validate(payload)
 
 
 def test_review_state_keeps_stale_events_instead_of_applying_them():
     state = ex.review_state()
-    assert [e.event_id for e in state.applied_events] == ["ev-1", "ev-2"]
+    assert [e.event_id for e in state.applied_events] == ["ev-1", "ev-2", "ev-4"]
     assert state.rejected_events[0].reason_code == "stale_revision"
     payload = state.model_dump(mode="json")
     payload["applied_events"][1]["event_id"] = "ev-1"

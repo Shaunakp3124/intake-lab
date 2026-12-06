@@ -116,19 +116,6 @@
           ],
           "default": null,
           "title": "Reported Text"
-        },
-        "representation_id": {
-          "anyOf": [
-            {
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Representation Id"
         }
       },
       "required": [
@@ -485,7 +472,7 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "0.1.0-draft",
+      "default": "0.1.0-rc1",
       "title": "Schema Version",
       "type": "string"
     },

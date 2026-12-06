@@ -15,8 +15,7 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "Brightwater Print Co",
-      "representation_id": null
+      "reported_text": "Brightwater Print Co"
     },
     {
       "engine_confidence": null,
@@ -29,8 +28,7 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "Date: 03/04/2026",
-      "representation_id": null
+      "reported_text": "Date: 03/04/2026"
     },
     {
       "engine_confidence": null,
@@ -43,8 +41,7 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "Invoice INV-2041",
-      "representation_id": null
+      "reported_text": "Invoice INV-2041"
     },
     {
       "engine_confidence": null,
@@ -57,8 +54,7 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "Business cards, 250    1    12.00    12.00",
-      "representation_id": null
+      "reported_text": "Business cards, 250    1    12.00    12.00"
     },
     {
       "engine_confidence": null,
@@ -71,8 +67,7 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "New customer discount -2.00   Subtotal 10.00",
-      "representation_id": null
+      "reported_text": "New customer discount -2.00   Subtotal 10.00"
     },
     {
       "engine_confidence": null,
@@ -85,8 +80,7 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "Tax 1.00   Total due USD 11.00",
-      "representation_id": null
+      "reported_text": "Tax 1.00   Total due USD 11.00"
     },
     {
       "engine_confidence": null,
@@ -99,8 +93,7 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "Terms: Net 30",
-      "representation_id": null
+      "reported_text": "Terms: Net 30"
     },
     {
       "engine_confidence": null,
@@ -113,12 +106,12 @@
         "version": "0"
       },
       "region": null,
-      "reported_text": "Bill to: Tidewater Studio LLC",
-      "representation_id": null
+      "reported_text": "Bill to: Tidewater Studio LLC"
     }
   ],
   "records": [
     {
+      "additional_amounts": [],
       "adjustments": [
         {
           "adjustment_id": "a1",
@@ -158,7 +151,15 @@
           },
           "effect": "adds",
           "kind": "tax",
-          "label": null,
+          "label": {
+            "evidence_refs": [
+              "x-run-a-01:q5"
+            ],
+            "normalization": null,
+            "raw_text": null,
+            "status": "read",
+            "value": "Tax"
+          },
           "line_ids": [],
           "scope": "document"
         }
@@ -173,7 +174,13 @@
         "status": "read",
         "value": "11.00"
       },
-      "amount_paid": null,
+      "amount_paid": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "bill_to": {
         "evidence_refs": [
           "x-run-a-01:q7"
@@ -183,7 +190,13 @@
         "status": "read",
         "value": "Tidewater Studio LLC"
       },
-      "card_last4": null,
+      "card_last4": {
+        "evidence_refs": [],
+        "normalization": null,
+        "raw_text": null,
+        "status": "absent",
+        "value": null
+      },
       "currency": {
         "evidence_refs": [
           "x-run-a-01:q5"
@@ -247,7 +260,6 @@
             "status": "read",
             "value": "Business cards, 250"
           },
-          "discount": null,
           "line_id": "l1",
           "quantity": {
             "evidence_refs": [],
@@ -256,7 +268,6 @@
             "status": "read",
             "value": "1"
           },
-          "tax": null,
           "unit_price": {
             "evidence_refs": [],
             "normalization": null,
@@ -278,7 +289,6 @@
       "pages": [
         1
       ],
-      "payer": null,
       "payment_method": {
         "evidence_refs": [],
         "normalization": null,
@@ -329,6 +339,7 @@
     "attempts": 1,
     "config_sha256": null,
     "duration_ms": null,
+    "evidence_bundle_ids": [],
     "extractor_id": "example.direct",
     "extractor_version": "0.0",
     "inputs_used": [
@@ -346,7 +357,7 @@
     "started_at": "2026-04-02T09:05:00Z",
     "usage": null
   },
-  "schema_version": "0.1.0-draft",
+  "schema_version": "0.1.0-rc1",
   "source_id": "src-invoice-01",
   "statement": null
 }

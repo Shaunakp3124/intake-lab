@@ -149,7 +149,9 @@ def replace_source_outcome(document, completeness, errors, route):
             "extraction": document.extraction.model_copy(
                 update={"records_complete": completeness, "errors": errors}
             ),
-            "routings": [] if route is None else [
+            "routings": []
+            if route is None
+            else [
                 s.RoutingDecision(
                     record_id=None, policy_id="strict_anchor", policy_version="0.0", route=route
                 )
@@ -161,8 +163,7 @@ def replace_source_outcome(document, completeness, errors, route):
 def test_extras_create_review_workload(labels, documents):
     bank = documents[2]
     extras = [
-        bank.extraction.records[0].model_copy(update={"record_id": f"copy-{i}"})
-        for i in range(10)
+        bank.extraction.records[0].model_copy(update={"record_id": f"copy-{i}"}) for i in range(10)
     ]
     bank = replace_records(bank, [*bank.extraction.records, *extras])
     bank.routings.extend(
@@ -252,15 +253,126 @@ def test_worksheet_suppression_detected_even_if_row_is_dropped_from_inputs(label
     assert report["missing_input_records"] == [fee.key]
 
 
-def test_proposal_cannot_collapse_rows_and_confirmation_can(labels, documents):
-    confirmed = examples.reconciliation_confirmed()
-    permitted = score(labels, documents, confirmed)["reconciliation"]
-    assert permitted["suppressed_rows_without_confirmed_link"]["numerator"] == 0
-    assert "proposal_recall_unavailable" in permitted
-    # Intentionally bypass the schema validator to simulate a malformed worksheet.
-    invalid = confirmed.model_copy(update={"links": examples.reconciliation_proposed().links})
-    impermissible = score(labels, documents, invalid)["reconciliation"]
-    assert impermissible["suppressed_rows_without_confirmed_link"]["numerator"] == 1
+def test_system_confirmation_breaches_d009_and_cannot_collapse_rows(labels, documents):
+    report = score(labels, documents, examples.reconciliation_confirmed())
+    result = report["reconciliation"]
+    assert result["system_confirmed_link_ids"] == ["lk-1"]
+    assert result["suppressed_rows_without_confirmed_link"]["numerator"] == 1
+    assert "correct_confirmed_links" not in result
+    assert "d009_system_confirmation" in {
+        row["code"] for row in report["acceptance_invalid_reasons"]
+    }
+
+
+def test_review_audit_accepts_event_backed_added_record_and_grouping(labels, documents):
+    state = examples.review_state()
+    # Confirm the manually added record as part of a pair with an extracted row.
+    link = s.MatchLink(
+        link_id="add-link",
+        a=examples.BANK_REFS["b3"],
+        b=examples.ADDED_REF,
+        relation="other",
+        status="confirmed",
+        **examples.POLICY,
+    )
+    previous = state.applied_events[0]
+    decision = previous.model_copy(
+        update={
+            "event_id": "ev-added-link",
+            "link_id": link.link_id,
+            "expected_revisions": [
+                s.RecordRevision(record=ref, revision=0) for ref in (link.a, link.b)
+            ],
+        }
+    )
+    grouping = next(entry for entry in state.reconciliation.entries if entry.entry_id == "e-b3")
+    grouping = grouping.model_copy(
+        update={"source_records": [link.a, link.b], "link_ids": [link.link_id]}
+    )
+    batch = s.ReconciliationResult.model_validate(
+        {
+            **state.reconciliation.model_dump(),
+            "entries": [
+                entry
+                for entry in state.reconciliation.entries
+                if entry.entry_id not in ("e-b3", "e-b4")
+            ]
+            + [grouping],
+            "links": [*state.reconciliation.links, link],
+        }
+    )
+    state = s.ReviewState.model_validate(
+        {
+            **state.model_dump(),
+            "reconciliation": batch,
+            "applied_events": [*state.applied_events, decision],
+        }
+    )
+    result = score(labels, documents, review_state=state)["post_review_reconciliation_audit"]
+    assert result["unexpected_input_records"] == []
+    assert result["missing_input_records"] == []
+    assert result["unsupported_groupings"] == []
+    assert result["human_added_records"] == [examples.ADDED_REF.key]
+
+
+def test_d018_detects_large_entry_and_connected_proposals(labels, documents):
+    batch = examples.reconciliation_proposed()
+    receipt, bank = batch.links[0].a, batch.links[0].b
+    third = examples.BANK_REFS["b3"]
+    additional = batch.links[0].model_copy(update={"link_id": "lk-3", "a": bank, "b": third})
+    members = [receipt, bank, third]
+    grouped = batch.entries[0].model_copy(
+        update={"source_records": members, "entry_id": "too-many"}
+    )
+    # Model a malformed projection that would be rejected by the contract validator.
+    batch = batch.model_copy(update={"links": [*batch.links, additional], "entries": [grouped]})
+    result = score(labels, documents, batch)["reconciliation"]
+    assert result["oversized_worksheet_entry_ids"] == ["too-many"]
+    assert result["oversized_link_components"] == [sorted(ref.key for ref in members)]
+    assert result["unsupported_groupings"] == [{"entry_id": "too-many", "count": 2}]
+    alternatives = batch.model_copy(
+        update={"links": [link.model_copy(update={"status": "ambiguous"}) for link in batch.links]}
+    )
+    result = score(labels, documents, alternatives)["reconciliation"]
+    assert result["oversized_link_components"] == []
+
+
+def test_reconciliation_checks_recordless_outcomes_and_missing_sources(labels, documents):
+    batch = examples.reconciliation_proposed()
+    corrupt = examples.CORRUPT_SOURCE
+    clean_empty = s.RecordlessSource(
+        source_id="synthetic-empty", run_id="empty-run", outcome="no_records"
+    )
+    empty_doc = documents[3].extraction.model_copy(
+        update={
+            "source_id": clean_empty.source_id,
+            "records_complete": "complete",
+            "errors": [],
+            "run": documents[3].extraction.run.model_copy(update={"run_id": clean_empty.run_id}),
+        }
+    )
+    empty_fixture = labels.fixtures[3].model_copy(
+        update={
+            "fixture_id": "empty",
+            "source_id": clean_empty.source_id,
+            "expected_source_failure": False,
+        }
+    )
+    labels = labels.model_copy(update={"fixtures": (*labels.fixtures, empty_fixture)})
+    documents = [*documents, s.VerifiedDocument(extraction=empty_doc, rules_version="rules-0.0")]
+    wrong = corrupt.model_copy(update={"outcome": "no_records", "run_id": None})
+    foreign = clean_empty.model_copy(update={"source_id": "unknown"})
+    batch = batch.model_copy(update={"recordless_sources": [wrong, foreign]})
+    result = score(labels, documents, batch)["reconciliation"]
+    assert result["missing_recordless_sources"] == [clean_empty.source_id]
+    assert result["unexpected_recordless_sources"] == [foreign.source_id]
+    assert result["incorrect_recordless_sources"] == [
+        {
+            "source_id": corrupt.source_id,
+            "expected": {"run_id": corrupt.run_id, "outcome": "failed"},
+            "actual": {"run_id": None, "outcome": "no_records"},
+        }
+    ]
 
 
 def test_review_all_shows_zero_wrong_accepted_count_and_zero_coverage(eligible_bank):

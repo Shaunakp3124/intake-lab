@@ -3,7 +3,13 @@
 from decimal import Decimal
 from typing import Literal
 
-from intake_engine.schema import Observation, ReconciliationResult, SourceRecord, VerifiedDocument
+from intake_engine.schema import (
+    Observation,
+    ReconciliationResult,
+    ReviewState,
+    SourceRecord,
+    VerifiedDocument,
+)
 
 from .alignment import align_records, value_matches
 from .labels import (
@@ -15,7 +21,7 @@ from .labels import (
     canonical_value,
 )
 from .metrics import Counts
-from .reconciliation import score_reconciliation
+from .reconciliation import audit_review, score_reconciliation
 
 RoutingPolicy = Literal["strict_anchor", "evidence_neutral"]
 
@@ -118,6 +124,8 @@ def score(
     documents: list[VerifiedDocument],
     reconciliation: ReconciliationResult | None = None,
     routing_policy_id: RoutingPolicy = "strict_anchor",
+    *,
+    review_state: ReviewState | None = None,
 ) -> dict:
     """Score one labelled manifest/run, with JSON-native data and stable ordering."""
     if routing_policy_id not in ("strict_anchor", "evidence_neutral"):
@@ -254,6 +262,26 @@ def score(
         invalid_reasons.append(
             {"code": "mixed_routing_policy_versions", "versions": sorted(route_versions)}
         )
+    batch = score_reconciliation(labels, reconciliation, assigned, all_refs, documents)
+    for code, audit_keys in (
+        ("d009_system_confirmation", ("system_confirmed_link_ids",)),
+        ("d009_worksheet_suppression", ("missing_worksheet_records", "unsupported_groupings")),
+        ("d018_one_to_one_scope", ("oversized_worksheet_entry_ids", "oversized_link_components")),
+        (
+            "invalid_reconciliation_accounting",
+            (
+                "missing_recordless_sources",
+                "unexpected_recordless_sources",
+                "incorrect_recordless_sources",
+                "missing_input_records",
+                "unexpected_input_records",
+                "unexpected_worksheet_records",
+                "duplicated_worksheet_records",
+            ),
+        ),
+    ):
+        if any(batch.get(key) for key in audit_keys):
+            invalid_reasons.append({"code": code, "batch_id": batch["batch_id"]})
     return {
         "protocol_version": labels.schema_version,
         "dataset_version": labels.dataset_version,
@@ -263,7 +291,10 @@ def score(
         "metrics": counts.report(),
         "documents": document_rows,
         "unexpected_sources": unexpected_sources,
-        "reconciliation": score_reconciliation(labels, reconciliation, assigned, all_refs),
+        "reconciliation": batch,
+        "post_review_reconciliation_audit": audit_review(review_state)
+        if review_state is not None
+        else {"unavailable": "No ReviewState was supplied."},
         "unavailable_metrics": {
             "line_items_and_adjustments": "Repeated-field alignment and scoring are pending.",
             "semantic_structure_and_attribution": "Contextual materiality needs adjudication.",

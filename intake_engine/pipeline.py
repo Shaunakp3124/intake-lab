@@ -7,6 +7,9 @@ Owned by the coordinator. An "arm" names an input configuration:
     C  page images plus the same OCR spans      (hybrid)
     N  native text where the file has it, OCR otherwise, no images
     H  page images plus native-or-OCR spans
+    R  routed by what the file contains: page images plus native text where the
+       file has a text layer, page images alone otherwise. OCR is never shown to
+       the model; the verifier gets it as independent evidence for image-only files.
 
 Every arm uses the same instructions, schema, model and settings. Only the
 inputs differ. Nothing here retries a model call.
@@ -40,7 +43,8 @@ EvidenceMode = Literal["none", "ocr", "native_first"]
 
 @dataclass(frozen=True)
 class ArmSpec:
-    adapter: type
+    adapter: type | None
+    """None means the adapter is chosen per document (arm R)."""
     evidence: EvidenceMode
 
 
@@ -50,7 +54,18 @@ ARMS: dict[str, ArmSpec] = {
     "C": ArmSpec(HybridAdapter, "ocr"),
     "N": ArmSpec(OcrSemanticAdapter, "native_first"),
     "H": ArmSpec(HybridAdapter, "native_first"),
+    "R": ArmSpec(None, "none"),
 }
+
+
+def resolve_arm(arm: str, source: s.SourceDocument) -> ArmSpec:
+    """The adapter and evidence mode an arm uses for this document."""
+    spec = ARMS[arm]
+    if spec.adapter is not None:
+        return spec
+    if _has_text(source):
+        return ArmSpec(HybridAdapter, "native_first")
+    return ArmSpec(DirectAdapter, "none")
 
 
 @dataclass(frozen=True)
@@ -161,7 +176,7 @@ def process_bytes(
     client: ModelClient,
     config: PipelineConfig,
 ) -> ProcessedDocument:
-    spec = ARMS[config.arm]
+    routed = ARMS[config.arm].adapter is None
     timings: dict[str, int] = {}
 
     def clock(name: str, start: float) -> None:
@@ -179,6 +194,7 @@ def process_bytes(
         )
     clock("ingest", start)
 
+    spec = resolve_arm(config.arm, source)
     start = time.perf_counter()
     bundles = perceive(source, store, spec.evidence, created_at=now)
     clock("perceive", start)
@@ -191,7 +207,7 @@ def process_bytes(
 
     start = time.perf_counter()
     verifier_bundles: Sequence[s.EvidenceBundle] = bundles
-    if config.verifier_evidence == "independent_ocr" and not bundles:
+    if (routed or config.verifier_evidence == "independent_ocr") and not bundles:
         verifier_bundles = perceive(source, store, "ocr", created_at=now)
     verified = _verify(extraction, list(verifier_bundles), config.batch_policy)
     clock("verify", start)

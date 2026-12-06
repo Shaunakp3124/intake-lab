@@ -125,8 +125,8 @@ Not blocking G1 under the definition in AGENTS.md §7. Revisit when an experimen
 |---|---|---|
 | Routing-dependent metrics (wrong accepted, safe coverage) need a verifier; none exists | Important | After G1-07; R5 builds `verify.py` and `route.py` |
 | Scorer does not score line items, adjustments, evidence grounding, check correctness or failure layers (20 metric groups reported as unavailable) | Important | When first results show which of them decide between arms |
-| Sealed holdout and its custody (D041) | Important | Before any claim beyond development results |
-| Full 60-document benchmark and quotas (D040) | Important | After the smoke comparison |
+| Sealed holdout and its custody (D041) | Cancelled (D065) | — |
+| Full 60-document benchmark and quotas (D040) | Cancelled (D065) | — |
 | No private remote; all work is on one disk | Important | Owner question |
 | Adapter interface in `extract.py` has never been implemented against | Important | G1-04 will exercise it; change it then if needed |
 | Tied alignments and indeterminate link proposals need human adjudication | Deferred | If ties appear in real runs; then consider occurrence locators (D033) |
@@ -134,3 +134,19 @@ Not blocking G1 under the definition in AGENTS.md §7. Revisit when an experimen
 | `email_receipt` as a separate document type (D031) | Deferred | Benchmark expansion |
 | Per-attempt telemetry and routing completeness in the contract (D033) | Deferred | Harness run log covers them |
 | Margin table for splits larger than 30/12/18; p95 latency; E09 review study | Deferred | Benchmark expansion or memo |
+
+## 10. Current priorities (scope override, D063–D066)
+
+Supersedes the remaining G1 plan in §8 and the benchmark and holdout items in §9.
+
+| # | Task | Owner | State |
+|---|---|---|---|
+| P1 | Pipeline and harness; four approaches on the six case documents; read every failure | Coordinator | Running (first runs scored) |
+| P2 | Merge verifier and router (G1-05), reconciliation, review and export (G1-06) | Coordinator | Waiting for the two workers |
+| P3 | Reconciler correction: date distance scored, date conflicts flagged, candidates surfaced with warnings, nothing suppressed | Claude worker | After P2 |
+| P4 | Select the architecture and model from measured results; record in `DECISIONS.md` | Coordinator | After P1 repeats |
+| P5 | Batch API and reviewer UI: upload, process, fields beside source, checks and flags, relationships, corrections with history, JSON and CSV export, synthetic demo mode | Claude workers | After P2 |
+| P6 | One independent review of the integrated product (Codex or Gemini), one correction | Reviewer | After P5 |
+| P7 | End-to-end run on the six documents; targeted regression tests for real bugs | Coordinator | After P5 |
+| P8 | Reports and delivery documents: results, architecture decision, limitations, run commands, interview guide, `OVERNIGHT_REPORT.md` | Coordinator | Last |
+

@@ -91,7 +91,11 @@ def cmd_run(args: argparse.Namespace) -> None:
     )
     wanted = set(args.fixtures.split(",")) if args.fixtures else None
     fixtures = [f for f in manifest["fixtures"] if wanted is None or f["fixture_id"] in wanted]
-    now = datetime.now(UTC)
+    # One receipt time per experiment, so later invocations re-ingest identical sources.
+    stamp = run_root / "_started_at.txt"
+    if not stamp.exists():
+        stamp.write_text(datetime.now(UTC).isoformat())
+    now = datetime.fromisoformat(stamp.read_text().strip())
     jobs = [(f, arm) for f in fixtures for arm in args.arms.split(",")]
 
     def one(job: tuple[dict, str]) -> dict:

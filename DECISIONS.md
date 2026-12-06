@@ -178,3 +178,22 @@ Human approval: project owner, 2026-12-05, in the coordinator thread.
 | D062 | The six case-study sample documents in `sample_docs/` may be used for private prototype development and evaluation through the configured AI providers, as case-specific acceptance fixtures. This is an explicit exception to D021 for these six files only. Conditions: no hardcoding of their vendors, amounts, dates or layouts; no optimizing only for them; synthetic benchmark and separate holdout continue; case results are reported separately and never called an unseen holdout; the documents, raw results and derived artefacts stay out of Git and out of any public deployment; the $10 cap stands | Accepted |
 
 Coordinator handling under D062: `sample_docs/` and `private/` are git-ignored. Case labels, predictions and reports live under `private/`. Committed reports give case results as counts only, without document content. The extraction builder is not shown the case documents or their labels.
+
+## 2026-12-05 — Owner directives: case documents are the target; scope override
+
+Human approval: project owner, 2026-12-05, in the coordinator thread.
+
+| ID | Decision | Status |
+|---|---|---|
+| D063 | The six case documents are the primary documents the prototype is built to process, and one interconnected batch. Cross-document reconciliation is a core acceptance requirement. Expected answers stay separate from extraction prompts and application logic | Accepted |
+| D064 | Priority moves from experimental infrastructure to implementation, experiments on the six documents and product completion. Compare four approaches on them (images; OCR text; images plus text evidence; native text where available). Other models or tools only when observed failures justify them | Accepted |
+| D065 | Cancelled: the 50–60-document synthetic benchmark (D040) and the sealed-holdout infrastructure (D041, D055). Supersedes the "synthetic benchmark and separate holdout continue" condition in D062. The small sample is reported honestly; no dataset is called a holdout | Accepted |
+| D066 | Tests are targeted regressions for actual bugs and material financial correctness issues. No new infrastructure unless necessary. `SPEC.md` §0 and `TASKS.md` §10 record the new scope | Accepted |
+
+Coordinator decisions under D053 and D064:
+
+| ID | Decision | Evidence or reason |
+|---|---|---|
+| D067 | Strict structured output with the full extraction schema is accepted by `mistralai/mistral-small-2603` and the OpenAI GPT-6 family, and rejected by Google Gemini 3.1 Flash Lite and 3.8 Flash ("invalid argument") and Anthropic Claude Haiku 5.5 ("compiled grammar is too large"). `qwen/qwen3.8-flash` has no zero-data-retention endpoint. Zero data retention and no-training routing stay required for the case documents, so Qwen is not used. No schema simplification or non-strict mode is built unless the accepted models prove inadequate | Probe calls, 2026-12-05 |
+| D068 | Extraction prompt v0.2.0: four generic clarifications added by the coordinator after reading case failures (legibility rule for read values; visible label with illegible value is unreadable; one printed bank date is the posting date; where text evidence and the image differ, report the image). No document content is in the prompt. Results before and after are reported separately | Mismatch inspection of the first case runs |
+| D069 | Arm R added: page images plus native text where the file has a text layer, page images alone otherwise; OCR is not shown to the model and is given to the verifier as independent evidence for image-only files | OCR-only arms read wrong amounts from the two photographs; text-only reading of the bank PDF confused date roles |

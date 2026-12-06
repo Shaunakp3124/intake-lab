@@ -8,7 +8,7 @@ amount, date or row count.
 
 import hashlib
 
-PROMPT_VERSION = "0.1.0"
+PROMPT_VERSION = "0.2.0"
 
 SYSTEM_INTENT = """\
 You extract bookkeeping records from one financial document and return JSON that \
@@ -43,6 +43,12 @@ null, raw_text is the printed text, candidates lists every reading in normalised
 value is null; raw_text holds any readable part.
 - absent: the field is not on the document. value and raw_text are null.
 - unknown: you cannot tell whether it is absent or unreadable. value is null.
+- Report a value as read only when every character of it is legible. If any digit of \
+an amount or a date is uncertain, the field is unreadable, with the legible part in \
+raw_text. Do not offer a best guess as read or ambiguous.
+- If the label of a field is visible (for example the word for a total) but its value \
+is not legible, the field is unreadable, not absent and not unknown. If a damaged or \
+illegible area could hold the field, it is unknown, not absent.
 candidates is empty unless status is ambiguous. refs cites the evidence for the field \
 (see the input description); give refs for every read, ambiguous or unreadable field.
 
@@ -61,7 +67,12 @@ be determined, the amount is ambiguous with both signed readings as candidates a
 amount_sign_rule is unknown.
 - Dates: ISO YYYY-MM-DD, only when year, month and day are all supported by the \
 document. A line date without a year may take the year from the statement period \
-printed on the same document when that fixes it uniquely; otherwise ambiguous.
+printed on the same document when that fixes it uniquely; otherwise ambiguous. A \
+numeric date whose day and month could be swapped is ambiguous with both readings as \
+candidates, unless the same document fixes the order.
+- Bank line dates: when a line prints one date, that date is posting_date and \
+transaction_date is absent. Fill transaction_date only when the line prints a second, \
+separately labelled transaction date.
 - Currency: ISO 4217 code (such as USD or EUR) only when printed or stated in words; \
 a bare symbol is ambiguous with candidate codes.
 - card_last4: exactly the last four digits of a card. account_id: masked, such as \
@@ -119,7 +130,9 @@ ARM_WRAPPERS: dict[str, str] = {
         "page is shown as an image, or as text between BEGIN and END markers when no "
         "image exists. After the pages comes OCR text of the same pages. "
         + _SPAN_FORMAT
-        + " EVIDENCE: cite the span ids that support each field in refs, citing only span "
+        + " The text may contain recognition errors: where it differs from the page "
+        "image, report what the image shows."
+        " EVIDENCE: cite the span ids that support each field in refs, citing only span "
         "ids that appear in the input. Where no span supports a value (the OCR text is "
         "missing or differs from the page), cite by quote instead. " + _QUOTE_RULE
     ),

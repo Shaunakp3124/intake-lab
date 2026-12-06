@@ -3,6 +3,20 @@
 
 This supersedes the earlier implementation-first plan. Every coding agent reads `AGENTS.md`, this file and the current decision log before working. The human project owner approves material changes, external data transfers, spending and release. Agent reports are proposals, not decisions. No experiments have been run by this specification.
 
+## 0. Scope override (owner directive, 2026-12-05, D063–D066)
+
+This section supersedes anything below that conflicts with it.
+
+**Goal.** The best working prototype for processing the six supplied case documents into trustworthy, structured financial data. The six documents are one interconnected batch and are the primary acceptance fixtures. Cross-document reconciliation is a core acceptance requirement.
+
+**Evidence.** Four approaches are compared on the six documents: page images alone, OCR text alone, images plus text evidence, and native text where the file has it. Other models, local models, preprocessing or document-intelligence services are tried only when an observed failure justifies it. The simplest effective architecture is selected from measured results. The sample is six documents; reports say so.
+
+**Cancelled.** The 50–60-document synthetic benchmark (D040) and the sealed-holdout infrastructure (D041, D055). The synthetic smoke set stays as a regression and demonstration set. A handful of unfamiliar documents may be tried after the prototype works. No dataset is called a holdout.
+
+**Reviewer can:** upload all six documents together; process them through the selected pipeline; inspect structured fields beside the source document; tell observed, derived, unreadable and absent values apart; inspect arithmetic checks and exception flags; review cross-document relationships, possible double counting and unresolved discrepancies; correct uncertain values with revision history; export JSON and CSV.
+
+**Rules that stand.** No expected answers, sample vendor names, amounts, dates or document-specific parsing rules in code or prompts. Expected answers stay away from extraction prompts and application logic. Financial verification, derivation, reconciliation and routing are deterministic Python. The model is never asked to make numbers balance or fill in missing values. Every source record is preserved; a proposed link never suppresses a transaction. The case documents, their labels and raw outputs stay out of Git and out of any public deployment. The $10 spending cap, the confidentiality rules and the ban on external deployment without approval stand. Tests are targeted regressions for actual bugs and material financial correctness.
+
 ## 1. Mission and product boundary
 
 Demonstrate that messy financial documents can be converted into structured, usable bookkeeping records with explicit evidence, uncertainty and review paths. Inputs: text receipts, forwarded receipt emails, native and scanned PDFs, photos, invoices and bank statement excerpts. One source document can contain zero, one or many records. A batch may contain multiple records referring to the same underlying economic activity.

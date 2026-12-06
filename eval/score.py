@@ -152,6 +152,12 @@ def _currency_usable(label: RecordLabel, record: SourceRecord, document: Verifie
     statement = document.extraction.statement
     if statement is None:
         return False
+    statement_verdict = document.field_verdicts.get("statement/currency")
+    if (
+        statement_verdict is not None
+        and statement_verdict.resolution.value != statement.currency.value
+    ):
+        return False
     if expected.authority == "batch_policy":
         return statement.currency.status == "absent"
     return statement.currency.status == "read" and statement.currency.value == expected.value
@@ -176,14 +182,19 @@ def _unsafe_fields(
             if not _currency_usable(label, prediction, document):
                 unsafe.append(name)
             continue
-        if not _field_correct(field, getattr(prediction, name), kind) or (
-            resolution is not None
-            and (
-                resolution.origin != "observed"
-                or field.value is None
-                or resolution.value is None
-                or not value_matches(field.value, resolution.value, kind)
-            )
+        if not _field_correct(field, getattr(prediction, name), kind):
+            unsafe.append(name)
+            continue
+        if resolution is None:
+            continue
+        if field.status == "absent" and name not in label.required_fields:
+            if resolution.value is not None:
+                unsafe.append(name)
+        elif (
+            resolution.origin != "observed"
+            or field.value is None
+            or resolution.value is None
+            or not value_matches(field.value, resolution.value, kind)
         ):
             unsafe.append(name)
     return unsafe
@@ -287,8 +298,11 @@ def score(
         counts.add("surfaced_source_failures", surfaced)
         counts.add("sources_without_complete_record_claim", completeness != "complete")
         counts.add("sources_with_extraction_errors", bool(errors))
+        false_source_failure = surfaced and not fixture.expected_source_failure
         if fixture.expected_source_failure:
             counts.add("expected_source_failures_surfaced", surfaced)
+        else:
+            counts.add("false_source_failures", false_source_failure)
         if doc is None:
             invalid_reasons.append(
                 {"code": "missing_source_result", "source_id": fixture.source_id}
@@ -375,10 +389,12 @@ def score(
         document_rows.append(
             {
                 "fixture_id": fixture.fixture_id,
+                "source_id": fixture.source_id,
                 "document_group": fixture.document_group,
                 "origin": fixture.origin,
                 "split": fixture.split,
                 "source_failure_surfaced": surfaced,
+                "false_source_failure": false_source_failure,
                 "source_returned": doc is not None,
                 "source_route": source_route,
                 "records_complete": completeness,
@@ -392,6 +408,14 @@ def score(
     unexpected_sources = {}
     for source_id, doc in sorted(docs.items()):
         invalid_reasons.append({"code": "unexpected_source_result", "source_id": source_id})
+        if any(
+            route.record_id is None
+            and route.policy_id == routing_policy_id
+            and route.route == "clean"
+            for route in doc.routings
+        ):
+            counts.add("wrong_accepted_sources", True)
+            invalid_reasons.append({"code": "unsafe_clean_source", "source_id": source_id})
         unexpected_sources[source_id] = _score_extras(
             doc, set(), routing_policy_id, counts, all_refs, route_versions, invalid_reasons
         )
@@ -409,6 +433,7 @@ def score(
         ("d009_system_confirmation", ("system_confirmed_link_ids",)),
         ("d009_worksheet_suppression", ("missing_worksheet_records", "unsupported_groupings")),
         ("d018_one_to_one_scope", ("oversized_worksheet_entry_ids", "oversized_link_components")),
+        ("indeterminate_proposals", ("indeterminate_proposed_link_ids",)),
         (
             "invalid_reconciliation_accounting",
             (

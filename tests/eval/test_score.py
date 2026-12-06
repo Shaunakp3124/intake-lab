@@ -142,6 +142,7 @@ def test_only_explicit_whole_source_failure_surfaces_all_omissions(
     metric(report, "silent_omissions", silent, 5)
     metric(report, "required_field_correctness", 8, 20)
     metric(report, "surfaced_source_failures", 1 + (silent == 0), 4)
+    metric(report, "false_source_failures", int(silent == 0), 3)
     metric(report, "sources_without_complete_record_claim", 1 + (complete != "complete"), 4)
 
 
@@ -160,6 +161,59 @@ def replace_source_outcome(document, completeness, errors, route):
             ],
         }
     )
+
+
+def test_whole_source_failures_on_ineligible_documents_are_counted(
+    labels, documents, eligible_bank
+):
+    eligible_labels, clean = eligible_bank
+    fixture = eligible_labels.fixtures[0]
+    fixture = fixture.model_copy(
+        update={
+            "fixture_id": "clean-bank",
+            "source_id": "src-clean-bank",
+            "document_group": "clean-bank",
+            "content_sha256": "c" * 64,
+            "records": fixture.records[:1],
+        }
+    )
+    labels = LabelSet(dataset_version=labels.dataset_version, fixtures=(*labels.fixtures, fixture))
+    clean = replace_records(clean, clean.extraction.records[:1])
+    clean = clean.model_copy(
+        update={
+            "extraction": clean.extraction.model_copy(
+                update={"source_id": fixture.source_id, "content_sha256": fixture.content_sha256}
+            ),
+            "routings": [route.model_copy(update={"route": "clean"}) for route in clean.routings],
+        }
+    )
+
+    failed = documents[-1]
+    operational_failures = [
+        failed.model_copy(
+            update={
+                "extraction": failed.extraction.model_copy(
+                    update={
+                        "source_id": document.extraction.source_id,
+                        "content_sha256": document.extraction.content_sha256,
+                        "errors": [s.ExtractionError(code="timeout", message="no response")],
+                    }
+                )
+            }
+        )
+        for document in documents[:-1]
+    ]
+    report = score(labels, [clean, *operational_failures, failed])
+    metric(report, "wrong_accepted", 0, 1)
+    metric(report, "silent_omissions", 0, 6)
+    metric(report, "safe_automation_coverage", 1, 1)
+    metric(report, "omitted_records", 5, 6)
+    metric(report, "required_field_correctness", 4, 24)
+    metric(report, "surfaced_source_failures", 4, 5)
+    metric(report, "false_source_failures", 3, 4)
+    assert {row["source_id"] for row in report["documents"] if row["false_source_failure"]} == {
+        document.extraction.source_id for document in operational_failures
+    }
 
 
 def test_extras_create_review_workload(labels, documents):
@@ -195,6 +249,25 @@ def test_clean_document_route_on_expected_failure_is_charged(labels, documents):
     assert report["acceptance_invalid_reasons"][0]["code"] == "unsafe_clean_source"
 
 
+def test_clean_document_route_on_unexpected_source_is_charged(labels, documents):
+    extra = replace_source_outcome(documents[-1], "complete", [], "clean")
+    extra = extra.model_copy(
+        update={
+            "extraction": extra.extraction.model_copy(
+                update={
+                    "source_id": "unmanifested-source",
+                }
+            )
+        }
+    )
+    report = score(labels, [*documents, extra])
+    metric(report, "wrong_accepted_sources", 1, 1)
+    assert report["acceptance_invalid_reasons"] == [
+        {"code": "unexpected_source_result", "source_id": "unmanifested-source"},
+        {"code": "unsafe_clean_source", "source_id": "unmanifested-source"},
+    ]
+
+
 def test_extra_and_duplicate_records_count(labels, documents):
     bank = documents[2]
     duplicate = bank.extraction.records[0].model_copy(update={"record_id": "zz-copy"})
@@ -215,6 +288,79 @@ def test_wrong_material_value_on_clean_record_counts(eligible_bank):
     )
     metric(report, "wrong_accepted", 1, 3)
     metric(report, "safe_automation_coverage", 2, 3)
+
+
+@pytest.mark.parametrize(
+    ("mutation", "wrong"),
+    [
+        ("no_verdict", False),
+        ("unresolved_null", False),
+        ("observed_null", False),
+        ("invented_observation", True),
+        ("invented_resolution", True),
+        ("derived_value", True),
+    ],
+)
+def test_absent_material_field_on_clean_record(labels, documents, mutation, wrong):
+    fixture = labels.fixtures[0].model_dump()
+    row = fixture["records"][0]
+    row.update(eligible=True, ineligibility_reason=None)
+    row["fields"]["total"] = {"status": "read", "value": "35.87"}
+    row["fields"]["amount_paid"] = {"status": "absent", "allow_null": True, "material": True}
+    labelled_receipt = FixtureLabel.model_validate(fixture)
+    labels = LabelSet(dataset_version=labels.dataset_version, fixtures=(labelled_receipt,))
+
+    payload = documents[0].model_dump()
+    record = payload["extraction"]["records"][0]
+    record["total"] = {"status": "read", "value": "35.87"}
+    path = f"records/{record['record_id']}"
+    payload["field_verdicts"].pop(f"{path}/total")
+    if mutation == "invented_observation":
+        record["amount_paid"] = {"status": "read", "value": "35.87"}
+    elif mutation != "no_verdict":
+        resolution = {"origin": "observed", "value": None}
+        if mutation == "unresolved_null":
+            resolution["origin"] = "unresolved"
+        elif mutation == "invented_resolution":
+            resolution["value"] = "35.87"
+        elif mutation == "derived_value":
+            resolution.update(
+                origin="derived",
+                value="35.87",
+                formula_id="copy_total",
+                input_fields=[f"{path}/total"],
+            )
+        payload["field_verdicts"][f"{path}/amount_paid"] = {
+            "support": "not_applicable",
+            "resolution": resolution,
+        }
+    payload["routings"][0]["route"] = "clean"
+    report = score(labels, [s.VerifiedDocument.model_validate(payload)])
+    metric(report, "wrong_accepted", int(wrong), 1)
+    metric(report, "safe_automation_coverage", int(not wrong), 1)
+    assert report["documents"][0]["records"][0]["unsafe_fields"] == (
+        ["amount_paid"] if wrong else []
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "status"),
+    [
+        ("total", "absent"),
+        ("amount_paid", "read"),
+        ("amount_paid", "unknown"),
+        ("amount_paid", "unreadable"),
+    ],
+)
+def test_eligible_label_rejects_unresolved_required_or_present_material_field(labels, name, status):
+    row = labels.fixtures[0].records[0].model_dump()
+    row.update(eligible=True, ineligibility_reason=None)
+    row["fields"]["total"] = {"status": "read", "value": "35.87"}
+    row["fields"][name] = {"status": status, "allow_null": True, "material": True}
+    if status == "read":
+        row["fields"][name]["raw_text"] = "35.87"
+    with pytest.raises(ValueError, match="eligible records need resolved"):
+        type(labels.fixtures[0].records[0]).model_validate(row)
 
 
 def test_false_proposal_and_missed_link_are_counted(labels, documents):
@@ -519,6 +665,28 @@ def test_label_rejects_unknown_payment_value(labels, name):
     _validate_field_change(receipt, name, {"status": "unknown", "allow_null": True})
 
 
+def test_label_requires_uppercase_currency(labels):
+    with pytest.raises(ValueError, match="three-letter ISO 4217 code"):
+        _validate_field_change(
+            labels.fixtures[0].records[0], "currency", {"status": "read", "value": "usd"}
+        )
+
+
+@pytest.mark.parametrize("field_path", [("fields", "total"), ("line_items", "filters", "quantity")])
+def test_label_requires_distinct_canonical_ambiguity_candidates(labels, field_path):
+    record = labels.fixtures[0].records[0]
+    payload = record.model_dump()
+    fields = payload
+    for part in field_path[:-1]:
+        fields = fields[part]
+    ambiguous = {"status": "read", "allow_null": True, "raw_text": "10"}
+    fields[field_path[-1]] = {**ambiguous, "ambiguity_candidates": ("10.0", "10.00")}
+    with pytest.raises(ValueError, match="distinct after canonicalisation"):
+        type(record).model_validate(payload)
+    fields[field_path[-1]] = {**ambiguous, "ambiguity_candidates": ("10.0", "100.00")}
+    type(record).model_validate(payload)
+
+
 def test_only_receipt_labels_allow_payer(labels):
     invoice = next(f.records[0] for f in labels.fixtures if f.fixture_id == "invoice")
     with pytest.raises(ValueError, match="scalar observation"):
@@ -624,6 +792,53 @@ def test_proposals_touching_exchangeable_predictions_get_no_truth_credit(
     assert result["proposal_recall"]["numerator"] == 1
 
 
+def test_duplicate_endpoints_cannot_each_claim_the_same_indeterminate_pair(labels, documents):
+    original = examples.reconciliation_proposed()
+    first = original.links[0]
+    refs = [
+        ref.model_copy(update={"record_id": f"{ref.record_id}-dup"}) for ref in (first.a, first.b)
+    ]
+    duplicate_link = first.model_copy(update={"link_id": "lk-dup", "a": refs[0], "b": refs[1]})
+    entries = [
+        entry.model_copy(
+            update={
+                "entry_id": f"{entry.entry_id}-dup",
+                "source_records": [ref],
+                "link_ids": [duplicate_link.link_id],
+            }
+        )
+        for entry in original.entries
+        for ref in refs
+        if entry.source_records[0].source_id == ref.source_id
+        and entry.source_records[0].record_id == ref.record_id.removesuffix("-dup")
+    ]
+    batch = s.ReconciliationResult.model_validate(
+        {
+            **original.model_dump(),
+            "inputs": [*original.inputs, *refs],
+            "links": [duplicate_link, *original.links],
+            "entries": [*original.entries, *entries],
+        }
+    )
+    for index, ref in zip((0, 2), refs, strict=True):
+        payload = documents[index].model_dump()
+        payload["extraction"]["records"].append(
+            {**payload["extraction"]["records"][0], "record_id": ref.record_id}
+        )
+        payload["routings"].append({**payload["routings"][0], "record_id": ref.record_id})
+        documents[index] = s.VerifiedDocument.model_validate(payload)
+
+    report = score(labels, documents, batch)
+    result = report["reconciliation"]
+    for name in ("correct_proposed_links", "false_proposed_links", "indeterminate_proposed_links"):
+        assert result[name] == {"numerator": 1, "denominator": 3, "rate": 1 / 3}
+    assert result["false_proposed_link_ids"] == ["lk-dup"]
+    assert result["indeterminate_proposed_link_ids"] == ["lk-1"]
+    assert report["acceptance_invalid_reasons"] == [
+        {"code": "indeterminate_proposals", "batch_id": batch.batch_id}
+    ]
+
+
 @pytest.mark.parametrize("authority", ["batch_policy", "document_context"])
 def test_eligible_bank_currency_requires_correct_scoped_assumption(labels, documents, authority):
     bank = documents[2]
@@ -683,6 +898,19 @@ def test_eligible_bank_currency_requires_correct_scoped_assumption(labels, docum
     )
     metric(result, "wrong_accepted", 3, 3)
     metric(result, "currency_assumption_correctness", 0, 3)
+
+    for value in (statement.currency.value, "EUR"):
+        verdict = s.FieldVerdict(
+            support="unsupported",
+            resolution=s.Resolution(origin="observed", value=value),
+        )
+        verified = bank.model_copy(
+            update={"field_verdicts": {**bank.field_verdicts, "statement/currency": verdict}}
+        )
+        result = score(labels, [verified])
+        matches = value == statement.currency.value
+        metric(result, "wrong_accepted", 0 if matches else 3, 3)
+        metric(result, "currency_assumption_correctness", 3 if matches else 0, 3)
 
 
 def test_report_lists_defined_metrics_pending_automation():

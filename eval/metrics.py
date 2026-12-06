@@ -23,6 +23,7 @@ METRIC_NAMES = (
     "missing_record_routes",
     "missing_sources",
     "surfaced_source_failures",
+    "false_source_failures",
     "sources_without_complete_record_claim",
     "sources_with_extraction_errors",
     "wrong_accepted_sources",

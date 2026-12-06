@@ -1,8 +1,9 @@
 # Evaluation protocol v0.1.0-rc2 draft
 
-G0-06b. The evaluation lead owns labels, scoring and independent adjudication. The
-owner approves the freeze and all material changes. D009, D010, D012 and
-D016–D021 govern this draft. There are no application inference results at G0.
+G0-06b draft, revised in G0-06d. The evaluation lead owns labels, scoring
+and independent adjudication. The owner approves the freeze and all material
+changes. D009, D010, D012 and D016–D021 govern this draft. There are no
+application inference results at G0.
 The checked-in fixtures exercise the contract on handwritten synthetic payloads.
 
 ## Labels and admissible truth
@@ -95,7 +96,9 @@ statement and the verifier applies an assumption with the matching value,
 ID or currency field path. When both are supplied, both must cover the line.
 A missing statement context, an unclear or conflicting header, or a
 conflicting assumption fails the effective-currency check. Preserve the
-`absent` line observation. The strict policy also needs independent support
+`absent` line observation. Any statement currency verdict must preserve the
+header's observed currency for `document_context`, or its null value for
+`batch_policy`. The strict policy also needs independent support
 for the header or the scope and provenance of the owner-approved batch setting.
 The draft automated acceptance scope requires observed currency on sales
 records. Extending the assumption rule to sales is an owner decision.
@@ -112,6 +115,14 @@ such a decision. Audit material repeated fields and contextual facts before
 acceptance. The automated safety counts cover record presence, eligibility
 and labelled top-level observations, including approved bank currency treatment.
 
+An absent optional material field is already resolved as absent and allows
+eligibility. Its prediction must explicitly observe `absent` with a null
+value, and any verdict must leave that value null. A value invented in either
+the observation or the verdict is unsafe. An unreadable, unknown or readable
+but unresolved required or material field makes the record ineligible. An
+absent required field also makes it ineligible unless the bank currency rule
+above supplies its value.
+
 ### Normalization and alignment
 
 Use decimal numeric equality with trailing zeros and signed zero equivalent.
@@ -125,6 +136,9 @@ and whitespace collapse. Identifiers use Unicode NFC and trim outer
 whitespace, preserving case, punctuation and leading zeros. Enum strings
 are exact. Keep accents, suffixes and token order. Ambiguity alternatives
 are an unordered canonical set and the transcription uses the text rule.
+The label validator requires the contract's uppercase currency form. It
+rejects ambiguity candidates that become identical after canonicalization,
+including alternatives on labelled children.
 Field correctness requires the observation status and correct value together.
 An explicit null is correct only with the labelled status and permitted null
 condition. A missing observation object is wrong even when a null observation
@@ -200,6 +214,7 @@ independent evidence requirement. `evidence_neutral` is an evaluation policy.
 | Non-itemized receipt, including email | Where arithmetic applies, require it to pass. If none applies, verify that the merchant, date, final total and currency belong to the same sale block. Verify that the designated total is the final charge and distinguish it from cash tendered, change, a pre-tip amount or a second-currency figure. Check that the receipt presents no item list. | Ground the sale block, final-total role and required values through independent evidence. |
 | Invoice | Check the chosen primary amount role. Require at least one applicable arithmetic check such as line sum, total or the printed balance implied by the invoice amounts. Run applicable non-arithmetic checks too, such as a due date with clear terms. An invoice with no applicable arithmetic check goes to review. | Ground the selected amount role and material inputs through independent evidence. |
 | Bank line | Run balance arithmetic where the statement has enough balances and lines. Otherwise verify the date, description and amount refer to the same row in the same statement section. Check the date against the stated period when available. Verify direction from a printed sign or from the meaning of its debit or credit column, and resolve currency for that row. | Ground the row, column or sign, and printed context through independent evidence. For a currency supplied by a batch policy, verify the approved setting and its scope. |
+| Valid recordless source | The result returns zero records, claims `records_complete="complete"` and has no extraction errors. The verifier checks the whole document for in-scope transactions and finds none before routing it clean. Route to review if the verifier cannot complete that check. For evaluation, accept a clean route only when the label also asserts no in-scope records. | The verification needs independent evidence covering every page. Route to review if that evidence is unavailable or incomplete. |
 
 Zero applicable arithmetic checks earns no arithmetic pass. For the two
 alternative paths in the table, neutral routing may use the pipeline's own
@@ -208,6 +223,12 @@ It must still check that those observations resolve the stated role, row or
 sale, and surface known source contradictions. If the alternative checks
 cannot be completed, route to review. A clean route means ready for fast
 approval. Human approval and posting are separate actions.
+
+Check whole-document verification for recordless sources in the independent
+audit. The scalar scorer checks the record count against the label, the
+completeness claim and the extraction errors. The proposed recordless rule
+allows a clean route after the required checks. The alternative routes all
+valid recordless sources to review under both policies.
 
 Report an identical extraction/evidence panel under both policies, including
 alignment and derived scoring. Recompute policy-dependent rows from that
@@ -241,9 +262,10 @@ coverage displayed as a separate baseline condition.
 | Missing record routes | Predictions without a selected-policy route | All predictions |
 | Missing source results | Manifest sources with no returned document result | All manifest sources |
 | Surfaced source failures | Sources meeting all four whole-source failure conditions below | All manifest sources |
+| False source failures | Sources with a surfaced whole-source failure and no labelled source-failure expectation | All manifest sources without a labelled source-failure expectation |
 | Sources without a complete record claim | Missing sources and returned sources declaring partial or unknown record coverage | All manifest sources |
 | Sources with extraction errors | Returned sources with one or more typed extraction errors | All manifest sources |
-| Wrong accepted sources | Clean document routes despite a deliberate source-failure expectation, extraction error, incomplete claim, missing record or extra record | All clean document routes |
+| Wrong accepted sources | Clean document routes on unexpected sources or despite a deliberate source-failure expectation, extraction error, incomplete claim, missing record or extra record | All clean document routes |
 | Expected source failures surfaced | Deliberately failing labelled sources with a surfaced source failure | All deliberately failing labelled sources |
 
 Count an omission as surfaced only when the result returns zero records,
@@ -255,6 +277,12 @@ coverage claim and errors separately. Track reconciliation's recordless
 source outcome as corroboration. Every omitted record still misses its
 field slots and any eligible coverage. Declaring a whole-source failure
 also increases the reported source-failure and incomplete-claim counts.
+
+Track false source failures by source ID in the document rows. An operational
+failure such as a timeout counts as a false source failure when it meets the
+whole-source conditions on a source without a labelled failure expectation.
+The reviewer loses the document regardless of the cause. Keep the extraction
+error code so the report can show operational causes separately.
 
 A missing route earns no clean credit and stays out of the unnecessary
 review denominator. The scorer reports acceptance-invalid reasons for a
@@ -345,15 +373,22 @@ Translate a predicted full record reference through the evaluation alignment.
 Credit a labelled pair and relation at most once. A proposal with a wrong
 relation, definitely unaligned endpoint or duplicate credit is false. A
 possibly true proposal with an exchangeable endpoint is indeterminate.
-It earns no recall credit and stays in the denominator. Count ambiguous and rejected
-links separately. Always use the archived pre-review snapshot for proposal
-metrics. Every system-confirmed link breaches D009 and receives no credit.
+It earns no recall credit and stays in the denominator. When multiple
+proposals could each satisfy only the same labelled pair, one can be true
+under a one-to-one alignment. Count the rest as false. If the pair already
+earned credit, count them all as false. Keep the lowest link ID as the
+indeterminate representative when the pair has no credited proposal. This
+ordering assigns the minimum proven false count to report rows. Determining
+which proposal actually matches requires adjudication. Count ambiguous and
+rejected links separately. Always use the archived pre-review snapshot for
+proposal metrics. Every system-confirmed link breaches D009 and receives no
+credit.
 
 | Metric | Numerator | Denominator |
 |---|---|---|
 | Correct proposed links | Distinct labelled eligible pairs correctly proposed with the right relation | All proposed links |
-| False proposed links | Proposals with no correct pair after alignment, excluding indeterminate endpoints | All proposed links |
-| Indeterminate proposed links | Possibly true proposals with an exchangeable endpoint | All proposed links |
+| False proposed links | Proposals with no possible correct pair, plus proposals in excess of the single credit available for their only possible pair | All proposed links |
+| Indeterminate proposed links | Possibly true proposals with an exchangeable endpoint after counting any provably excess proposals against their only possible pair | All proposed links |
 | Proposal recall | Distinct labelled pairs with a correct proposal | All labelled linkable pairs |
 | Missed proposed links | Labelled pairs without a correct proposal | All labelled linkable pairs |
 | Rows suppressed without authorized confirmation | Missing input records plus unsupported grouping reductions | All expected record rows before confirmation |
@@ -385,7 +420,9 @@ cannot merge automatically. Require both zero unconfirmed suppression and zero
 system-created confirmations. Also target zero false `proposed` links on
 the acceptance suite. An `ambiguous` link is the safe abstention. Report
 proposal recall beside the false count, and independently adjudicate any
-indeterminate proposals before claiming the target was met. The alternative
+indeterminate proposals before claiming the target was met. The scorer emits
+an `indeterminate_proposals` acceptance-invalid reason while any proposal
+remains indeterminate. The alternative
 is to gate on the two D009 invariants and report false proposals and recall
 as diagnostics without making the false proposal count an acceptance target.
 
@@ -479,6 +516,18 @@ zero discordant documents.
 | Any silent omission | All primary documents |
 | Any unauthorized reconciliation effect | All documents exposed to reconciliation in the frozen batch manifest |
 
+For the proposed reconciliation gate, a structural accounting or worksheet
+breach fails the batch and counts as an unauthorized effect for every document
+in its frozen batch manifest. Apply this rule to missing or unexpected input
+records, missing, unexpected or incorrect recordless source outcomes, and
+missing rows, unauthorized grouping, or unexpected or duplicated worksheet
+membership. An unexpected source outside the manifest still fails the batch.
+Use the frozen batch membership for the denominator. The alternative assigns
+each structural breach to the implicated manifest documents where the audit
+can trace it, and assigns untraceable breaches to the whole batch. Continue
+to count links once in the link metrics and use the document attribution
+described above for link diagnostics.
+
 For coverage, a primary document passes if every eligible record is correctly
 clean and the document has no wrong accept or silent omission. The eligible
 document count is the number of primary documents with one or more labelled
@@ -498,13 +547,26 @@ arm, in either direction.
 | Holdout | 10–15 | 1 |
 | Holdout | 16–18 | 2 |
 
+If the number of primary documents in a split exceeds the proposed split
+size, freeze a new margin table for that split before scoring. This applies
+even if a particular outcome's denominator fits an existing row.
+
+**Proposed false source failure gate for owner approval.** In each split,
+use the table above with the number of primary documents without a labelled
+source-failure expectation as the denominator. A zero denominator makes the
+gate unavailable. Each arm may have at most that row's permitted count of
+false source failures. For the paired comparison, count a document as
+discordant when exactly one arm has a false source failure on it. Apply the
+same count limit to the discordance total over the same denominator. The
+alternative is to report both counts without a gate.
+
 To count a result as practically equivalent on this suite, require valid
-runs, a passed safety and reconciliation gate, coverage discordance within
-the applicable margin and at least 50% safe automation coverage in both
-arms. Proposed minimum exposure for a coverage claim is 10 eligible records
-across at least five primary documents in the paired split. Arm A cannot
-meet the strict coverage floor **by rule** under the proposed verifier
-inputs. Development results guide debugging.
+runs, passed safety, reconciliation and false source failure gates, coverage
+discordance within the applicable margin and at least 50% safe automation
+coverage in both arms. Proposed minimum exposure for a coverage claim is 10
+eligible records across at least five primary documents in the paired split.
+Arm A cannot meet the strict coverage floor **by rule** under the proposed
+verifier inputs. Development results guide debugging.
 
 A result inside the margin supports treating the paired outcomes as close
 enough for this suite if all gates pass. It establishes no population
@@ -604,6 +666,11 @@ agent's account. A worktree cannot supply that separation.
 1. Create the second standard account. Use a private directory under its
    home. From the development account, test that it cannot list or read a
    harmless test file in that directory before writing holdout data there.
+   The owner confirms that development agents cannot obtain the administrator
+   password or otherwise elevate privileges. Repeat the listing and read test
+   from the development account before each holdout use. Use the fallback
+   custody procedure below if the development account can list or read the
+   file, or if the owner cannot rule out elevation.
 2. In the second account, pin the committed generator and record its commit.
    Create a private seed and a small private template and fictional vendor
    pack in that account. The owner can write the pack or start a separate
@@ -730,13 +797,15 @@ It measures scorer behavior on synthetic contract payloads.
 ## Decisions for the owner
 
 1. **Verifier evidence.** Approve arm-matched verification for the primary trial. A shared OCR bundle for A becomes a separately preregistered condition.
-2. **G1 routing.** Freeze the common checks in the routing table and add independent evidence only for strict routing. A different alternative check requires a new rule version before runs.
+2. **G1 routing.** Freeze the common checks in the routing table and add independent evidence only for strict routing. Approve clean routing for valid recordless sources after whole-document verification and, for strict routing, independent evidence for every page. The alternative sends all valid recordless sources to review under both policies. A different alternative check requires a new rule version before runs.
 3. **Currency and attribution.** Allow scoped bank header or batch currency and keep unknown ownership out of posting. Extending assumed currency to sales or requiring known ownership for source approval changes eligibility and the benchmark quotas.
 4. **Omissions.** Approve the four-part whole-source failure rule and count partial-source omissions as silent. Granting credit for scoped partial failures would require a visible, specific omission notice and a revised scorer.
 5. **D016.** Require the D009 invariants and target zero false proposals with recall reported. The alternative keeps the invariants as gates and treats false proposals and recall as diagnostics.
-6. **Margins and coverage.** Approve the split-specific discordance table, 50% coverage floor and minimum exposure. Different counts change the decision thresholds and must be frozen before results.
+6. **Margins and coverage.** Approve the split-specific discordance table, 50% coverage floor and minimum exposure. A larger split requires a new frozen margin table. The alternative keeps the proposed split sizes. Different counts change the decision thresholds and must be frozen before results.
 7. **Benchmark and audits.** Approve the 30/12/18 split, overlay quotas and owner label checks. A different corpus size or audit capacity requires a new quota table and documented scope.
-8. **Holdout custody.** Use a separate standard macOS account with restricted execution. Use an independent owner machine if account isolation fails, or defer G5 if neither is available.
+8. **Holdout custody.** Use a separate standard macOS account with restricted execution. The owner confirms that development agents cannot obtain the administrator password and repeats the development-account read test before each holdout use. Use an independent owner machine if account isolation fails, or defer G5 if neither is available.
 9. **Generator dependencies.** Review and pin the proposed rendering dependencies and fonts. A different toolchain requires rechecking rendering, labels and reproducibility.
 10. **Paid trial.** Approve the hard-limited key, $4/$2/$2/$2 allocation, cost pilot and preregistered requests. Reallocating spend, changing routing settings or changing the repeat matrix requires updating the run plan before calls.
 11. **Metric scope.** Approve automated scalar and structural scoring with named independent audits for the remaining measures. Add automation or narrow the acceptance claim if required audits cannot be completed.
+12. **False source failures.** Approve the split-specific count limit per arm and for paired discordance, over primary documents without a labelled source-failure expectation. The alternative reports these counts without a gate.
+13. **Reconciliation attribution.** For a structural accounting or worksheet breach, charge every document in the frozen batch manifest. The alternative charges the implicated documents for traceable breaches and the entire batch for untraceable breaches.

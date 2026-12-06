@@ -1,5 +1,4 @@
-// History: every applied event (who, when, what, before and after), every
-// rejected event with its reason, and batch setting changes.
+// History: applied and rejected review events, plus batch setting changes.
 
 import { ctx } from "./app.js";
 import { badge, code, emptyNote, fmtTime, fmtValue, h, section } from "./dom.js";
@@ -17,13 +16,25 @@ function target(item) {
   if (item.event_type === "correction") {
     const t = item.target;
     const field = fieldLabel(item.field.split("/").pop());
-    return h("span", {}, t ? `${t.filename} · ${recordTitle(t)} · ` : "", h("strong", {}, field), " ", code(item.field));
+    return h("span", {}, t ? `${t.filename} · ${recordTitle(t)} · ` : "", h("strong", {}, field));
   }
   if (item.event_type === "approval") {
-    return h("span", {}, `Worksheet row `, code(item.entry_id), (item.target_records || []).filter(Boolean).map((t) => h("div", { class: "muted small" }, `${t.filename} · ${recordTitle(t)}`)));
+    return h(
+      "span",
+      {},
+      "Worksheet row ",
+      code(item.entry_id),
+      (item.target_records || []).filter(Boolean).map((t) => h("div", { class: "muted small" }, `${t.filename} · ${recordTitle(t)}`)),
+    );
   }
   if (item.event_type === "link_decision") {
-    return h("span", {}, "Link ", code(item.link_id), (item.target_records || []).filter(Boolean).map((t) => h("div", { class: "muted small" }, `${t.filename} · ${recordTitle(t)}`)));
+    return h(
+      "span",
+      {},
+      "Link ",
+      code(item.link_id),
+      (item.target_records || []).filter(Boolean).map((t) => h("div", { class: "muted small" }, `${t.filename} · ${recordTitle(t)}`)),
+    );
   }
   return code(item.event_type);
 }
@@ -45,8 +56,8 @@ function revisions(item) {
 }
 
 function eventTable(items, rejected) {
-  const head = ["When", "Who", "Action", "Target", "Before → after", "Reason", "Revisions"];
-  if (rejected) head.push("Why it was not applied");
+  const head = ["When", "Who", "Action", "Target", "Before → after", "Reason"];
+  if (rejected) head.push("Why not applied");
   return h(
     "div",
     { class: "table-scroll" },
@@ -67,8 +78,9 @@ function eventTable(items, rejected) {
             h("td", {}, target(item)),
             h("td", {}, change(item)),
             h("td", {}, fmtValue(item.reason)),
-            h("td", { class: "small muted" }, revisions(item)),
-            rejected ? h("td", {}, REJECTION[item.reason_code] || item.reason_code, " ", code(item.reason_code), item.detail ? h("div", { class: "muted small" }, item.detail) : null) : null,
+            rejected
+              ? h("td", {}, REJECTION[item.reason_code] || item.reason_code, item.detail ? h("div", { class: "muted small" }, item.detail) : null)
+              : null,
           ),
         ),
       ),
@@ -79,17 +91,30 @@ function eventTable(items, rejected) {
 export function renderHistory(main) {
   const history = ctx.state.history;
   main.append(
-    section("Applied events", history.applied.length ? eventTable([...history.applied].reverse(), false) : emptyNote("No review event has been applied yet.")),
-    section("Rejected events", history.rejected.length ? eventTable([...history.rejected].reverse(), true) : emptyNote("No event has been rejected.")),
-    section(
-      "Batch settings",
-      history.settings.length
-        ? h(
-            "ul",
-            { class: "plain-list" },
-            history.settings.map((e) => h("li", {}, `${fmtTime(e.at)} · ${e.actor} · declared currency ${fmtValue(e.before)} → ${fmtValue(e.after)}`, h("div", { class: "muted small" }, e.effect))),
-          )
-        : emptyNote("No batch setting was changed after processing."),
+    h(
+      "div",
+      { class: "reconcile" },
+      h("h1", {}, "Audit history"),
+      h("p", { class: "muted" }, "Every applied correction, approval and match decision — and every change the engine refused."),
+      section("Applied events", history.applied.length ? eventTable([...history.applied].reverse(), false) : emptyNote("No review event has been applied yet.")),
+      section("Rejected events", history.rejected.length ? eventTable([...history.rejected].reverse(), true) : emptyNote("No event has been rejected.")),
+      section(
+        "Batch settings",
+        history.settings.length
+          ? h(
+              "ul",
+              { class: "plain-list" },
+              history.settings.map((e) =>
+                h(
+                  "li",
+                  {},
+                  `${fmtTime(e.at)} · ${e.actor} · declared currency ${fmtValue(e.before)} → ${fmtValue(e.after)}`,
+                  h("div", { class: "muted small" }, e.effect),
+                ),
+              ),
+            )
+          : emptyNote("No batch setting was changed after processing."),
+      ),
     ),
   );
 }

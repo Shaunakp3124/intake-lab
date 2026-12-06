@@ -1,23 +1,27 @@
-// Application shell: routing, header, start page, processing progress.
+// Application shell: routing, header, intake, processing progress.
 
 import * as api from "./api.js";
-import { add, badge, clear, code, emptyNote, fmtBytes, fmtTime, h, storageGet, storageSet } from "./dom.js";
+import { badge, clear, code, emptyNote, fmtBytes, fmtTime, h, storageGet, storageSet } from "./dom.js";
 import { describeError } from "./glossary.js";
 import { renderDocuments } from "./documents.js";
-import { renderWorksheet } from "./worksheet.js";
 import { renderHistory } from "./history.js";
+import { renderOverview } from "./overview.js";
+import { batchStats, fileKind, openLinks } from "./state.js";
+import { renderWorksheet } from "./worksheet.js";
 
 export const ctx = {
   config: null,
   batchId: null,
-  tab: "documents",
+  tab: "overview",
   state: null,
   selection: { sourceId: null, recordKey: null, fieldPath: null },
   pollTimer: null,
+  viewMode: null,
 };
 
 const root = document.getElementById("app");
 const toastBox = document.getElementById("toasts");
+const TABS = ["overview", "review", "reconcile", "history"];
 
 // --------------------------------------------------------------------------- utilities
 
@@ -34,7 +38,7 @@ export function reviewerName() {
 export function requireReviewer() {
   const name = reviewerName();
   if (!name) {
-    toast("Enter your name in the Reviewer box at the top before taking review actions.", "warn");
+    toast("Enter your name in the Reviewer box before taking review actions.", "warn");
     const input = document.getElementById("reviewer-input");
     if (input) input.focus();
     return null;
@@ -62,12 +66,16 @@ async function refreshConfig() {
 function parseHash() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "b" && parts[1]) {
-    return { batchId: parts[1], tab: parts[2] || "documents", sourceId: parts[3] || null };
+    let tab = parts[2] || "overview";
+    // Back-compat with previous routes
+    if (tab === "documents") tab = "review";
+    if (tab === "worksheet") tab = "reconcile";
+    return { batchId: parts[1], tab, sourceId: parts[3] || null };
   }
   return { batchId: null, tab: null, sourceId: null };
 }
 
-export function go(batchId, tab = "documents", sourceId = null) {
+export function go(batchId, tab = "overview", sourceId = null) {
   const parts = ["#", "b", encodeURIComponent(batchId), tab];
   if (sourceId) parts.push(encodeURIComponent(sourceId));
   location.hash = parts.join("/");
@@ -85,7 +93,7 @@ async function onRoute() {
   }
   const changed = route.batchId !== ctx.batchId;
   ctx.batchId = route.batchId;
-  ctx.tab = ["documents", "worksheet", "history"].includes(route.tab) ? route.tab : "documents";
+  ctx.tab = TABS.includes(route.tab) ? route.tab : "overview";
   if (route.sourceId) ctx.selection.sourceId = route.sourceId;
   if (changed) {
     ctx.state = null;
@@ -114,8 +122,22 @@ async function loadBatch() {
 // --------------------------------------------------------------------------- header
 
 function spendText(spend) {
-  if (!spend || !spend.readable) return "Spend: ledger unreadable";
+  if (!spend || !spend.readable) return null;
+  const total = Number(spend.total_usd);
+  const cap = Number(spend.cap_usd);
+  if (Number.isFinite(total) && Number.isFinite(cap)) {
+    return `Spend $${total.toFixed(2)} / $${cap.toFixed(2)}`;
+  }
   return `Spend $${spend.total_usd} of $${spend.cap_usd}`;
+}
+
+function brandLink() {
+  return h(
+    "a",
+    { class: "brand", href: "#/", "aria-label": "Intake home" },
+    h("span", { class: "brand-mark", "aria-hidden": "true" }),
+    "Intake",
+  );
 }
 
 function renderHeader() {
@@ -131,67 +153,74 @@ function renderHeader() {
     "aria-label": "Reviewer name",
     oninput: (event) => storageSet("intake.reviewer", event.target.value),
   });
+  const spend = spendText(config.spend);
   const right = h(
     "div",
     { class: "header-right" },
     h("label", { class: "reviewer" }, h("span", { class: "muted small" }, "Reviewer"), reviewer),
-    h("span", { class: "header-meta", title: "Recorded in the spend ledger; the cap is enforced before every live call." }, spendText(config.spend)),
+    spend ? h("span", { class: "header-meta", title: "Cumulative live spend against the configured cap." }, spend) : null,
   );
   const left = h(
     "div",
     { class: "header-left" },
-    h("a", { class: "brand", href: "#/" }, "Intake review"),
+    brandLink(),
     meta ? h("span", { class: "header-sep", "aria-hidden": "true" }, "/") : null,
     meta ? h("span", { class: "batch-name", title: meta.batch_id }, meta.name) : null,
   );
-  const details = h("div", { class: "header-details" });
+
+  const details = [];
   if (meta) {
-    add(details, 
-      badge(meta.mode === "replay" ? "Replay" : "Live", meta.mode === "replay" ? "demo" : "neutral"),
-      h("span", { class: "header-meta" }, "Model ", code(meta.model), " · arm ", code(meta.arm)),
-      meta.cost_usd != null
-        ? h("span", { class: "header-meta" }, meta.mode === "replay" ? `Recorded cost $${meta.cost_usd} (not spent now)` : `Cost $${meta.cost_usd}`)
-        : null,
-    );
+    details.push(badge(meta.mode === "replay" ? "Replay" : "Live", meta.mode === "replay" ? "demo" : "neutral"));
+    if (meta.declared_currency) {
+      details.push(h("span", { class: "header-meta" }, `Currency ${meta.declared_currency.code}`));
+    }
     if (ctx.state && ctx.state.ready) {
-      add(details, 
-        h("button", { class: "btn btn-small", type: "button", onclick: openSettings }, "Batch settings"),
-        h("a", { class: "btn btn-small", href: api.batchUrl(meta.batch_id, "/export.json"), download: "" }, "Export JSON"),
-        h("a", { class: "btn btn-small", href: api.batchUrl(meta.batch_id, "/export.csv"), download: "" }, "Export CSV"),
+      details.push(
+        h("button", { class: "btn btn-small btn-ghost", type: "button", onclick: openSettings }, "Settings"),
       );
     }
-  } else if (config.model) {
-    details.append(h("span", { class: "header-meta" }, "Configured model ", code(config.model), " · arm ", code(config.arm)));
   }
-  const header = h("header", { class: "app-header" }, h("div", { class: "header-row" }, left, right), h("div", { class: "header-row header-row-2" }, details));
+
+  const header = h(
+    "header",
+    { class: "app-header" },
+    h("div", { class: "header-row" }, left, details.length ? h("div", { class: "header-details" }, ...details) : null, right),
+  );
+
   const banners = [];
   if (meta && meta.synthetic_demo && meta.mode === "replay") {
     banners.push(
-      h("div", { class: "banner banner-demo", role: "note" }, "SYNTHETIC DEMONSTRATION — recorded model responses, no live inference"),
+      h("div", { class: "banner banner-demo", role: "note" }, "Synthetic demonstration — recorded model responses, no live inference"),
     );
   } else if (meta && meta.synthetic_demo) {
-    banners.push(h("div", { class: "banner banner-demo", role: "note" }, "SYNTHETIC DOCUMENTS — live recording run"));
+    banners.push(h("div", { class: "banner banner-demo", role: "note" }, "Synthetic documents — live recording run"));
   }
   if (meta && meta.declared_currency) {
     const d = meta.declared_currency;
     banners.push(
-      h("div", { class: "banner banner-assumption", role: "note" }, `Reviewer declaration: batch currency ${d.code}, declared by ${d.declared_by} on ${fmtTime(d.declared_at)}. Applied only where no currency is printed.`),
+      h(
+        "div",
+        { class: "banner banner-assumption", role: "note" },
+        `Declared currency ${d.code} (by ${d.declared_by}). Applied only where no currency is printed.`,
+      ),
     );
   }
   return [header, ...banners];
 }
 
 function renderTabs() {
+  const stats = ctx.state ? batchStats(ctx.state) : null;
+  const open = ctx.state ? openLinks(ctx.state).length : 0;
   const tabs = [
-    ["documents", "Documents"],
-    ["worksheet", "Worksheet and relationships"],
-    ["history", "History"],
+    ["overview", "Overview", null],
+    ["review", "Review", stats && stats.attention ? String(stats.attention) : null, stats && stats.attention > 0],
+    ["reconcile", "Reconcile", open ? String(open) : null, open > 0],
+    ["history", "History", null],
   ];
-  const counts = ctx.state ? tabCounts() : {};
   return h(
     "nav",
-    { class: "tabs", "aria-label": "Views" },
-    tabs.map(([id, label]) =>
+    { class: "tabs", "aria-label": "Batch stages" },
+    tabs.map(([id, label, count, attention]) =>
       h(
         "a",
         {
@@ -200,20 +229,10 @@ function renderTabs() {
           "aria-current": ctx.tab === id ? "page" : null,
         },
         label,
-        counts[id] ? h("span", { class: "tab-count" }, counts[id]) : null,
+        count ? h("span", { class: ["tab-count", attention && "attention"] }, count) : null,
       ),
     ),
   );
-}
-
-function tabCounts() {
-  const s = ctx.state;
-  const open = s.links.filter((l) => l.status === "proposed" || l.status === "ambiguous").length;
-  return {
-    documents: String(s.documents.length),
-    worksheet: open ? `${open} open link${open === 1 ? "" : "s"}` : String(s.worksheet.length),
-    history: String(s.history.applied.length + s.history.rejected.length),
-  };
 }
 
 // --------------------------------------------------------------------------- settings dialog
@@ -237,7 +256,7 @@ function openSettings() {
     try {
       await api.postJson(api.batchUrl(ctx.batchId, "/settings"), { currency: currency.value.trim() || null, declared_by: name }, "PUT");
       dialog.close();
-      toast("Batch currency updated. Verification and reconciliation were re-run from the stored extractions, with no model call.", "ok");
+      toast("Batch currency updated. Verification re-ran from stored extractions — no model call.", "ok");
       await reloadState();
     } catch (error) {
       message.textContent = error.message;
@@ -245,8 +264,12 @@ function openSettings() {
   };
   append(dialog, [
     h("h2", { id: "settings-title" }, "Batch settings"),
-    h("p", { class: "small" }, "Declared currency is your statement, as the reviewer, of the currency this batch is in. The verifier applies it only where the document itself prints no currency, and only to the records its rules allow; it never overrides a printed currency. Saving re-runs verification and reconciliation from the stored extractions, with no model call. It is shown everywhere as a declaration, not as something read."),
-    h("label", { class: "field-label", for: "settings-currency" }, "Declared currency (ISO code, blank for none)"),
+    h(
+      "p",
+      { class: "muted small" },
+      "Declared currency is your statement of the batch currency. It applies only where the document prints none, and never overrides a printed currency.",
+    ),
+    h("label", { class: "field-label", for: "settings-currency" }, "Declared currency (ISO code)"),
     currency,
     s.locked ? h("p", { class: "lock-note" }, "Locked: ", s.lock_reason) : null,
     message,
@@ -286,25 +309,44 @@ function renderStart() {
       event.target.value = "";
     },
   });
-  const list = h("ul", { class: "file-list" });
-  const name = h("input", { class: "input", type: "text", id: "batch-name", placeholder: "Optional", maxlength: "120" });
-  const currency = h("input", { class: "input input-small", type: "text", id: "batch-currency", placeholder: "e.g. USD", maxlength: "3" });
+  const list = h("ul", { class: "file-list", "aria-label": "Selected files" });
+  const name = h("input", { class: "input", type: "text", id: "batch-name", placeholder: "e.g. March client receipts", maxlength: "120" });
+  const currency = h("input", { class: "input", type: "text", id: "batch-currency", placeholder: "USD", maxlength: "3" });
   const submit = h("button", { class: "btn btn-primary", type: "button", disabled: true }, "Process batch");
 
   function renderList() {
     clear(list);
     chosen.forEach((file, index) => {
+      const kind = fileKind(file.name);
       list.append(
         h(
           "li",
-          {},
-          h("span", { class: "file-name" }, file.name),
-          h("span", { class: "muted small" }, fmtBytes(file.size)),
-          h("button", { class: "btn btn-small btn-ghost", type: "button", "aria-label": `Remove ${file.name}`, onclick: () => { chosen.splice(index, 1); renderList(); } }, "Remove"),
+          { class: "file-chip" },
+          h("span", { class: ["file-type", kind.toLowerCase()] }, kind),
+          h(
+            "div",
+            { class: "file-meta" },
+            h("span", { class: "file-name" }, file.name),
+            h("span", { class: "muted small" }, fmtBytes(file.size)),
+          ),
+          h(
+            "button",
+            {
+              class: "btn btn-small btn-ghost",
+              type: "button",
+              "aria-label": `Remove ${file.name}`,
+              onclick: () => {
+                chosen.splice(index, 1);
+                renderList();
+              },
+            },
+            "Remove",
+          ),
         ),
       );
     });
     submit.disabled = !chosen.length || !config.live_available;
+    submit.textContent = chosen.length ? `Process ${chosen.length} file${chosen.length === 1 ? "" : "s"}` : "Process batch";
   }
 
   function addFiles(files) {
@@ -337,9 +379,10 @@ function renderStart() {
         addFiles(event.dataTransfer.files);
       },
     },
-    h("strong", {}, "Drop documents here"),
-    h("span", { class: "muted" }, "or click to choose. PDF, images (PNG, JPEG, WebP, TIFF), text and email (.eml)."),
-    h("span", { class: "muted small" }, `Up to ${limits.max_files ?? "?"} files, ${fmtBytes(limits.max_file_bytes)} and ${limits.max_pages ?? "?"} pages per file.`),
+    h("div", { class: "dropzone-icon", "aria-hidden": "true" }, "↑"),
+    h("strong", {}, "Drop receipts, invoices and statements"),
+    h("span", { class: "muted" }, "PDF, images, text or email (.eml). Related documents belong in one batch."),
+    h("span", { class: "muted small" }, `Up to ${limits.max_files ?? "?"} files · ${fmtBytes(limits.max_file_bytes)} · ${limits.max_pages ?? "?"} pages each`),
   );
 
   submit.addEventListener("click", async () => {
@@ -360,7 +403,7 @@ function renderStart() {
     try {
       const result = await api.upload(form);
       chosen = [];
-      go(result.batch_id);
+      go(result.batch_id, "overview");
     } catch (error) {
       toast(error.message, "danger");
       submit.disabled = false;
@@ -371,7 +414,7 @@ function renderStart() {
     "section",
     { class: "panel" },
     h("h2", {}, "New batch"),
-    h("p", { class: "muted" }, "Files uploaded together are processed as one batch, so documents can be reconciled with each other. Processing uses the configured model ", code(config.model || "—"), " with arm ", code(config.arm || "—"), ". No call is retried automatically."),
+    h("p", { class: "panel-lead" }, "Upload related documents together so payments can be matched across receipts, invoices and bank lines."),
     config.live_available ? null : h("p", { class: "lock-note" }, config.live_unavailable_reason || "Live processing is unavailable."),
     drop,
     fileInput,
@@ -379,22 +422,26 @@ function renderStart() {
     h(
       "div",
       { class: "form-grid" },
-      h("label", { class: "field-label", for: "batch-name" }, "Batch name"),
-      name,
-      h("label", { class: "field-label", for: "batch-currency" }, "Declared currency"),
-      h("div", {}, currency, h("p", { class: "muted small" }, "Optional. Your declaration as reviewer; applied only where no currency is printed. Can be changed until the first review action.")),
+      h("div", {}, h("label", { class: "field-label", for: "batch-name" }, "Batch name"), name),
+      h(
+        "div",
+        {},
+        h("label", { class: "field-label", for: "batch-currency" }, "Declared currency"),
+        currency,
+        h("p", { class: "muted small", style: { margin: "0.35rem 0 0" } }, "Optional. Used only when a document prints none."),
+      ),
     ),
     h("div", { class: "actions" }, submit),
   );
 
   const demo = config.demo || {};
   const recorded = demo.recorded_config;
-  const demoButton = h("button", { class: "btn", type: "button" }, "Run synthetic demonstration");
+  const demoButton = h("button", { class: "btn btn-secondary", type: "button" }, "Run synthetic demo");
   demoButton.addEventListener("click", async () => {
     demoButton.disabled = true;
     try {
       const result = await api.postJson("/api/demo", {});
-      go(result.batch_id);
+      go(result.batch_id, "overview");
     } catch (error) {
       toast(error.message, "danger");
       demoButton.disabled = false;
@@ -402,55 +449,75 @@ function renderStart() {
   });
   const demoPanel = h(
     "section",
-    { class: "panel" },
-    h("h2", {}, "Synthetic demonstration"),
-    h("p", { class: "muted" }, `Processes the ${demo.documents ? demo.documents.length : 0} synthetic documents through the same pipeline, using recorded model responses. Nothing is sent to a model and nothing is spent.`),
+    { class: "panel demo-card" },
+    h("h2", {}, "Try a synthetic demo"),
     h(
       "p",
-      { class: "small" },
+      { class: "panel-lead" },
+      `Walk the full pipeline on ${demo.documents ? demo.documents.length : 0} synthetic documents using recorded model responses — no API key, no spend.`,
+    ),
+    h(
+      "p",
+      { class: "small muted" },
       demo.recordings
-        ? `${demo.recordings} recorded response${demo.recordings === 1 ? "" : "s"} available` + (recorded ? ` (model ${recorded.model}, arm ${recorded.arm}, recorded ${fmtTime(recorded.recorded_at)}).` : ".")
-        : "No recorded responses yet. Each document will report that its recording is missing. Record them with: python -m intake_engine.api record-demo",
+        ? `${demo.recordings} recording${demo.recordings === 1 ? "" : "s"} ready` +
+            (recorded ? ` · ${recorded.model}` : "")
+        : "No recordings yet. Create them with: python -m intake_engine.api record-demo",
     ),
     h("div", { class: "actions" }, demoButton),
   );
 
-  const batchesPanel = h("section", { class: "panel panel-wide" }, h("h2", {}, "Earlier batches"));
+  const batchesPanel = h("section", { class: "panel panel-wide" }, h("h2", {}, "Recent batches"), h("div", { class: "batch-list", id: "batch-list" }));
   api
     .get("/api/batches")
     .then((result) => {
+      const host = batchesPanel.querySelector("#batch-list");
       if (!result.batches.length) {
-        batchesPanel.append(emptyNote("No batches yet."));
+        host.append(emptyNote("No batches yet. Process documents or run the synthetic demo."));
         return;
       }
-      batchesPanel.append(
-        h(
-          "table",
-          { class: "table" },
-          h("thead", {}, h("tr", {}, ["Name", "Created", "Mode", "Model", "Documents", "Status", "Review events"].map((t) => h("th", { scope: "col" }, t)))),
+      for (const b of result.batches) {
+        host.append(
           h(
-            "tbody",
-            {},
-            result.batches.map((b) =>
-              h(
-                "tr",
-                {},
-                h("td", {}, h("a", { href: `#/b/${encodeURIComponent(b.batch_id)}/documents` }, b.name || b.batch_id)),
-                h("td", {}, fmtTime(b.created_at)),
-                h("td", {}, b.synthetic_demo ? badge(b.mode === "replay" ? "Synthetic demo" : "Synthetic, live", "demo") : badge("Live", "neutral")),
-                h("td", {}, code(b.model || "—")),
-                h("td", {}, `${b.document_count}${b.failed_count ? ` (${b.failed_count} failed)` : ""}`),
-                h("td", {}, statusBadge(b.status)),
-                h("td", {}, String(b.event_count || 0)),
-              ),
+            "a",
+            { class: "batch-row", href: `#/b/${encodeURIComponent(b.batch_id)}/overview` },
+            h(
+              "div",
+              {},
+              h("div", { class: "batch-row-name" }, b.name || b.batch_id),
+              h("div", { class: "muted small" }, fmtTime(b.created_at)),
             ),
+            h(
+              "div",
+              { class: "muted small" },
+              `${b.document_count} doc${b.document_count === 1 ? "" : "s"}`,
+              b.failed_count ? ` · ${b.failed_count} failed` : "",
+            ),
+            b.synthetic_demo
+              ? badge(b.mode === "replay" ? "Demo" : "Synthetic", "demo")
+              : badge("Live", "neutral"),
+            statusBadge(b.status),
           ),
-        ),
-      );
+        );
+      }
     })
     .catch((error) => batchesPanel.append(emptyNote(error.message)));
 
-  main.append(h("div", { class: "start-grid" }, uploadPanel, demoPanel), batchesPanel);
+  main.append(
+    h(
+      "div",
+      { class: "hero" },
+      h("div", { class: "hero-kicker" }, h("span", { class: "brand-mark", "aria-hidden": "true", style: { width: "14px", height: "14px", borderRadius: "4px" } }), "Financial document intake"),
+      h("h1", {}, "Turn messy documents into trustworthy books"),
+      h(
+        "p",
+        { class: "hero-lead" },
+        "Extract receipts, invoices and statements with evidence, verify the arithmetic, catch double-counting, and export only what you are ready to stand behind.",
+      ),
+    ),
+    h("div", { class: "start-grid" }, uploadPanel, demoPanel),
+    batchesPanel,
+  );
   renderList();
   return main;
 }
@@ -464,7 +531,14 @@ export function statusBadge(status) {
 export function errorText(error) {
   if (!error) return null;
   const plain = describeError(error.kind) || describeError(error.code);
-  return h("div", { class: "error-box" }, h("strong", {}, plain || "Processing error."), " ", code(`${error.code}${error.kind && error.kind !== error.code ? ` / ${error.kind}` : ""}`), h("div", { class: "small muted" }, error.message));
+  return h(
+    "div",
+    { class: "error-box" },
+    h("strong", {}, plain || "Processing error."),
+    " ",
+    code(`${error.code}${error.kind && error.kind !== error.code ? ` / ${error.kind}` : ""}`),
+    h("div", { class: "small muted" }, error.message),
+  );
 }
 
 // --------------------------------------------------------------------------- progress
@@ -476,17 +550,29 @@ function renderProgress(status) {
     "main",
     { class: "progress-page" },
     h("h2", {}, "Processing batch"),
-    h("p", { class: "muted" }, `${done} of ${status.documents.length} documents finished. Documents are processed concurrently, then reconciled as one batch.`),
+    h("p", { class: "muted" }, `${done} of ${status.documents.length} documents finished. Documents process concurrently, then the batch is reconciled.`),
     h("progress", { max: String(status.documents.length), value: String(done), "aria-label": "Documents finished" }),
     h(
-      "table",
-      { class: "table" },
-      h("thead", {}, h("tr", {}, ["File", "Size", "Status", "Records", "Detail"].map((t) => h("th", { scope: "col" }, t)))),
+      "div",
+      { class: "table-scroll" },
       h(
-        "tbody",
-        {},
-        status.documents.map((d) =>
-          h("tr", {}, h("td", {}, d.filename), h("td", {}, fmtBytes(d.byte_size)), h("td", {}, statusBadge(d.status)), h("td", {}, d.records ?? "—"), h("td", {}, errorText(d.error))),
+        "table",
+        { class: "table" },
+        h("thead", {}, h("tr", {}, ["File", "Size", "Status", "Records", "Detail"].map((t) => h("th", { scope: "col" }, t)))),
+        h(
+          "tbody",
+          {},
+          status.documents.map((d) =>
+            h(
+              "tr",
+              {},
+              h("td", {}, d.filename),
+              h("td", {}, fmtBytes(d.byte_size)),
+              h("td", {}, statusBadge(d.status)),
+              h("td", { class: "num" }, d.records ?? "—"),
+              h("td", {}, errorText(d.error)),
+            ),
+          ),
         ),
       ),
     ),
@@ -522,7 +608,8 @@ export function render() {
   }
   root.append(renderTabs());
   const main = h("main", { class: ["view", `view-${ctx.tab}`] });
-  if (ctx.tab === "worksheet") renderWorksheet(main);
+  if (ctx.tab === "overview") renderOverview(main);
+  else if (ctx.tab === "reconcile") renderWorksheet(main);
   else if (ctx.tab === "history") renderHistory(main);
   else renderDocuments(main);
   root.append(main);

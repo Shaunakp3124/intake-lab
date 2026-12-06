@@ -1,9 +1,8 @@
-// Documents view: document list, source viewer with evidence highlights,
-// records with field verdicts, checks, flags, routing, corrections and approval.
+// Review stage: prioritized queue, source preview, focused financial summary.
 
 import * as api from "./api.js";
-import { ctx, errorText, reloadState, requireReviewer, statusBadge, toast } from "./app.js";
-import { add, badge, clear, code, emptyNote, fmtValue, h, section } from "./dom.js";
+import { ctx, errorText, go, reloadState, requireReviewer, statusBadge, toast } from "./app.js";
+import { add, badge, clear, code, emptyNote, fmtValue, h } from "./dom.js";
 import {
   checkStatus,
   describeCheck,
@@ -14,10 +13,24 @@ import {
   kindInfo,
   routeInfo,
   supportInfo,
-  supportRule,
 } from "./glossary.js";
+import {
+  allFields,
+  counterparty,
+  fieldDisplayName,
+  formatMoney,
+  heroFields,
+  materialQuestions,
+  primaryAmount,
+  primaryDate,
+  primaryPolicy,
+  recordLabel,
+  reviewQueue,
+  routeFor,
+  summaryFields,
+  worksheetRowFor,
+} from "./state.js";
 
-const PRIMARY_POLICY = "evidence_neutral";
 const KIND_TONE = {
   observed: "neutral",
   derived: "derived",
@@ -34,86 +47,201 @@ const SUPPORT_TONE = { anchored: "ok", model_reported: "warn", unsupported: "dan
 const ROUTE_TONE = { clean: "ok", review: "warn", exception: "danger" };
 const SEVERITY_TONE = { info: "neutral", review: "warn", blocking: "danger" };
 const CHECK_TONE = { pass: "ok", fail: "danger", unverifiable: "warn", not_applicable: "muted" };
-const RECORD_LABEL = { receipt: "Receipt", invoice: "Invoice", bank_line: "Bank line" };
 
-let viewer = null; // { highlight(ids, doc) }
+let viewer = null;
 
-export function routeBadge(route, small = false) {
+export function routeBadge(route) {
   const info = routeInfo(route);
-  return badge(info.label, ROUTE_TONE[route] || "neutral", info.text + (small ? "" : ""));
+  return badge(info.label, ROUTE_TONE[route] || "neutral", info.text);
 }
 
 export function recordTitle(record) {
-  return `${RECORD_LABEL[record.record_type] || record.record_type} ${record.record_id}`;
-}
-
-function currentDoc() {
-  const docs = ctx.state.documents;
-  return docs.find((d) => d.source_id === ctx.selection.sourceId) || docs[0];
+  return recordLabel(record);
 }
 
 export function renderDocuments(main) {
-  const doc = currentDoc();
-  if (!doc) {
-    main.append(emptyNote("This batch has no documents."));
-    return;
-  }
-  ctx.selection.sourceId = doc.source_id;
-  const layout = h("div", { class: "doc-layout" });
-  layout.append(renderDocList(doc), renderViewer(doc), renderPanel(doc));
+  const queue = reviewQueue(ctx.state);
+  const selected = resolveSelection(queue);
+  const layout = h("div", { class: "review-layout" });
+  layout.append(renderQueueRail(queue, selected), renderViewer(selected.doc), renderFocusPanel(selected));
   main.append(layout);
-  if (ctx.selection.fieldPath) highlightSelection(doc);
+  if (selected.record && ctx.selection.fieldPath) highlightSelection(selected.doc, selected.record);
+  bindReviewKeys(queue, selected);
 }
 
-// --------------------------------------------------------------------------- document list
-
-function routeCounts(doc) {
-  const counts = {};
-  for (const record of doc.records) {
-    const route = record.entry_route || "review";
-    counts[route] = (counts[route] || 0) + 1;
-  }
-  if (!doc.records.length) {
-    const routing = doc.document_routings.find((r) => r.policy_id === PRIMARY_POLICY);
-    if (routing) counts[routing.route] = (counts[routing.route] || 0) + 0;
-  }
-  return counts;
+let keyHandler = null;
+function bindReviewKeys(queue, selected) {
+  if (keyHandler) window.removeEventListener("keydown", keyHandler);
+  const items = queue.length ? queue : [];
+  keyHandler = (event) => {
+    const tag = (event.target && event.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.metaKey || event.ctrlKey || event.altKey) return;
+    const idx = items.findIndex(
+      (item) =>
+        (item.record && selected.record && item.record.key === selected.record.key) ||
+        (!item.record && selected.doc && item.sourceId === selected.doc.source_id && !selected.record),
+    );
+    if (event.key === "j" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = items[Math.min(items.length - 1, Math.max(0, idx) + 1)];
+      if (next) selectItem(next);
+    } else if (event.key === "k" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const prev = items[Math.max(0, (idx < 0 ? 1 : idx) - 1)];
+      if (prev) selectItem(prev);
+    }
+  };
+  window.addEventListener("keydown", keyHandler);
 }
 
-function renderDocList(selected) {
-  const nav = h("nav", { class: "doc-list", "aria-label": "Documents" });
+function resolveSelection(queue) {
+  let sourceId = ctx.selection.sourceId;
+  let recordKey = ctx.selection.recordKey;
+
+  if (!sourceId && queue.length) {
+    // Prefer an actionable record over a failed empty document.
+    const preferred = queue.find((q) => q.record) || queue[0];
+    sourceId = preferred.sourceId;
+    recordKey = preferred.record?.key || null;
+    ctx.selection.sourceId = sourceId;
+    ctx.selection.recordKey = recordKey;
+  }
+
+  let doc = ctx.state.documents.find((d) => d.source_id === sourceId) || ctx.state.documents[0] || null;
+  if (!doc) return { doc: null, record: null, item: null };
+
+  let record = null;
+  if (recordKey) record = doc.records.find((r) => r.key === recordKey) || null;
+  if (!record) {
+    const queued = queue.find((q) => q.sourceId === doc.source_id && q.record);
+    record = queued?.record || doc.records.find((r) => routeFor(r) !== "clean") || doc.records[0] || null;
+    if (record) ctx.selection.recordKey = record.key;
+  }
+
+  const item =
+    queue.find((q) => q.record && q.record.key === record?.key) ||
+    queue.find((q) => q.sourceId === doc.source_id && !q.record) ||
+    null;
+
+  ctx.selection.sourceId = doc.source_id;
+  return { doc, record, item };
+}
+
+function selectItem(item) {
+  ctx.selection = {
+    sourceId: item.sourceId,
+    recordKey: item.record?.key || null,
+    fieldPath: null,
+  };
+  go(ctx.batchId, "review", item.sourceId);
+}
+
+function renderQueueRail(queue, selected) {
+  const rail = h("aside", { class: "queue-rail", "aria-label": "Review queue" });
+  rail.append(
+    h(
+      "div",
+      { class: "queue-rail-head" },
+      h("h2", {}, "Queue"),
+      h("span", { class: "muted small", title: "Use J / K to move" }, `${queue.length} open`),
+    ),
+  );
+
+  if (!queue.length) {
+    // Still show documents so reviewers can browse clean records.
+    for (const doc of ctx.state.documents) {
+      for (const record of doc.records) {
+        rail.append(queueButton({
+          kind: "record",
+          key: record.key,
+          sourceId: doc.source_id,
+          filename: doc.filename,
+          title: counterparty(record) || recordLabel(record),
+          subtitle: doc.filename,
+          route: routeFor(record),
+          record,
+          doc,
+          amount: primaryAmount(record),
+        }, selected));
+      }
+      if (!doc.records.length) {
+        rail.append(queueButton({
+          kind: "document",
+          key: `doc:${doc.source_id}`,
+          sourceId: doc.source_id,
+          filename: doc.filename,
+          title: doc.filename,
+          subtitle: doc.status === "failed" ? "Failed" : "No records",
+          route: doc.status === "failed" ? "exception" : "clean",
+          record: null,
+          doc,
+        }, selected));
+      }
+    }
+    return rail;
+  }
+
+  for (const item of queue) rail.append(queueButton(item, selected));
+
+  // Soft section: remaining clean docs for browsing
+  const queuedKeys = new Set(queue.filter((q) => q.record).map((q) => q.record.key));
+  const rest = [];
   for (const doc of ctx.state.documents) {
-    const counts = routeCounts(doc);
-    const docRoute = doc.document_routings.find((r) => r.policy_id === PRIMARY_POLICY);
-    const button = h(
-      "button",
-      {
-        type: "button",
-        class: ["doc-item", doc.source_id === selected.source_id && "doc-item-active"],
-        "aria-current": doc.source_id === selected.source_id ? "true" : null,
-        onclick: () => {
-          ctx.selection = { sourceId: doc.source_id, recordKey: null, fieldPath: null };
-          location.hash = `#/b/${encodeURIComponent(ctx.batchId)}/documents/${encodeURIComponent(doc.source_id)}`;
-        },
-      },
-      h("span", { class: "doc-item-name" }, doc.filename),
+    for (const record of doc.records) {
+      if (!queuedKeys.has(record.key)) {
+        rest.push({
+          kind: "record",
+          key: record.key,
+          sourceId: doc.source_id,
+          filename: doc.filename,
+          title: counterparty(record) || recordLabel(record),
+          subtitle: `${doc.filename} · clean`,
+          route: "clean",
+          record,
+          doc,
+          amount: primaryAmount(record),
+        });
+      }
+    }
+  }
+  if (rest.length) {
+    const clean = h("details", { class: "disclosure", style: { marginTop: "0.65rem", border: "0", background: "transparent" } });
+    clean.append(
+      h("summary", {}, `Clean · ${rest.length}`),
       h(
-        "span",
-        { class: "doc-item-meta" },
-        doc.status === "failed" ? badge("Error", "danger") : null,
-        doc.replayed ? badge("Replayed", "demo") : null,
-        h("span", { class: "muted small" }, `${doc.records.length} record${doc.records.length === 1 ? "" : "s"}`),
-      ),
-      h(
-        "span",
-        { class: "doc-item-routes" },
-        Object.entries(counts).map(([route, n]) => (n ? badge(`${n} ${routeInfo(route).label.toLowerCase()}`, ROUTE_TONE[route]) : null)),
-        !doc.records.length && docRoute ? routeBadge(docRoute.route) : null,
+        "div",
+        { class: "disclosure-body", style: { padding: "0.35rem 0 0", borderTop: "0", display: "flex", flexDirection: "column", gap: "0.35rem" } },
+        rest.slice(0, 40).map((item) => queueButton(item, selected)),
       ),
     );
-    nav.append(button);
+    rail.append(clean);
   }
-  return nav;
+  return rail;
+}
+
+function queueButton(item, selected) {
+  const active =
+    (item.record && selected.record && item.record.key === selected.record.key) ||
+    (!item.record && selected.doc && item.sourceId === selected.doc.source_id && !selected.record);
+  return h(
+    "button",
+    {
+      type: "button",
+      class: ["queue-item", active && "active"],
+      "aria-current": active ? "true" : null,
+      onclick: () => selectItem(item),
+    },
+    h("span", { class: ["status-dot", item.route === "exception" ? "danger" : item.route === "review" ? "warn" : item.route === "clean" ? "ok" : "info"] }),
+    h(
+      "div",
+      { class: "queue-item-body" },
+      h("div", { class: "queue-item-title" }, item.title),
+      h("div", { class: "queue-item-sub" }, item.subtitle),
+    ),
+    item.amount?.current?.value != null
+      ? h("div", { class: "queue-item-amount" }, formatMoney(item.amount.current.value))
+      : null,
+  );
 }
 
 // --------------------------------------------------------------------------- source viewer
@@ -126,7 +254,6 @@ function boxFor(item, page) {
   const display = page.display;
   if (!rep || !rep.width || !rep.height || !display) return null;
   if (rep.representation_id !== display.representation_id && display.width && display.height) {
-    // A different frame for the same page: only map it when the aspect ratio agrees.
     const a = rep.width / rep.height;
     const b = display.width / display.height;
     if (Math.abs(a - b) / b > 0.02) return null;
@@ -142,28 +269,34 @@ function boxFor(item, page) {
 }
 
 function renderViewer(doc) {
+  const wrap = h("section", { class: "viewer", "aria-label": "Source document" });
+  if (!doc) {
+    wrap.append(emptyNote("No document selected."));
+    viewer = { mark: () => {} };
+    return wrap;
+  }
+
   const hasImages = doc.pages.some((p) => p.display);
   const hasText = doc.pages.some((p) => p.texts.length);
   let mode = hasImages ? "image" : "text";
   if (ctx.viewMode === "text" && hasText) mode = "text";
-  const wrap = h("section", { class: "viewer", "aria-label": "Source document" });
   const body = h("div", { class: "viewer-body" });
   const support = h("div", { class: "support-panel", "aria-live": "polite" });
-  const overlays = new Map(); // page -> overlay element
-  let textLines = []; // { el, rep, start, end, page }
+  const overlays = new Map();
+  let textLines = [];
   let textLoaded = null;
 
   const toolbar = h(
     "div",
     { class: "viewer-toolbar" },
     h("strong", { class: "viewer-title" }, doc.filename),
-    doc.source ? h("span", { class: "muted small" }, `${doc.source.media_type} · ${doc.source.page_count} page${doc.source.page_count === 1 ? "" : "s"}`) : null,
+    doc.source ? h("span", { class: "muted small" }, `${doc.source.page_count} page${doc.source.page_count === 1 ? "" : "s"}`) : null,
   );
   if (hasImages && hasText) {
     const group = h("div", { class: "segmented", role: "group", "aria-label": "Source view" });
     for (const [id, label] of [
-      ["image", "Page image"],
-      ["text", "Text layer"],
+      ["image", "Page"],
+      ["text", "Text"],
     ]) {
       group.append(
         h(
@@ -253,7 +386,7 @@ function renderViewer(doc) {
         pre.append(el, "\n");
         offset += line.length + 1;
       }
-      box.append(h("div", { class: "muted small" }, `Page ${page.page} · ${page.origin === "native_text_layer" ? "text layer of the file" : "text of the file"}`), pre);
+      box.append(h("div", { class: "muted small" }, `Page ${page.page}`), pre);
     }
     if (currentIds) mark(currentIds);
   }
@@ -302,20 +435,18 @@ function renderViewer(doc) {
         h(
           "li",
           {},
-          badge(item.independent ? "Independent" : "Extractor's quote", item.independent ? "ok" : "warn", item.independent ? "Evidence produced outside the model (text layer or OCR)." : "Quoted by the extracting model itself."),
-          ids.verifier.includes(item.evidence_id) ? badge("Verifier matched", "ok") : badge("Cited by extractor", "neutral"),
-          h("span", { class: "muted small" }, ` page ${item.page} · `),
-          code(item.evidence_id),
+          badge(item.independent ? "Independent" : "Model quote", item.independent ? "ok" : "warn"),
+          ids.verifier.includes(item.evidence_id) ? badge("Verified", "ok") : null,
+          h("span", { class: "muted small" }, ` p.${item.page}`),
           h("div", { class: "evidence-text" }, item.text ?? item.reported_text ?? "(no text)"),
-          h("div", { class: "muted small" }, shown ? (mode === "image" ? `Box shown on the page${box && box.precision === "approximate" ? " (approximate position)" : ""}.` : "Highlighted in the text.") : "No reliable position for this evidence; the text above is what supports the value."),
+          h("div", { class: "muted small" }, shown ? (mode === "image" ? "Highlighted on page." : "Highlighted in text.") : "No reliable position; text shown above."),
         ),
       );
     }
-    const missing = ids.ids.filter((id) => !evidence.some((e) => e.evidence_id === id));
-    add(support, 
-      h("h4", { class: "support-title" }, `Evidence for ${ids.label}`),
-      rows.length ? h("ul", { class: "evidence-list" }, rows) : emptyNote(ids.note || "No evidence is linked to this field."),
-      missing.length ? h("p", { class: "small warn-text" }, "Cited but not found: ", missing.join(", ")) : null,
+    add(
+      support,
+      h("div", { class: "support-title" }, `Evidence · ${ids.label}`),
+      rows.length ? h("ul", { class: "evidence-list" }, rows) : emptyNote(ids.note || "No evidence linked to this field."),
     );
     if (firstTarget) firstTarget.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
@@ -327,9 +458,8 @@ function renderViewer(doc) {
   return wrap;
 }
 
-function highlightSelection(doc) {
+function highlightSelection(doc, record) {
   if (!viewer) return;
-  const record = doc.records.find((r) => r.key === ctx.selection.recordKey);
   const rows = record ? allFields(record) : doc.statement ? doc.statement.fields : [];
   const field = rows.find((f) => f.path === ctx.selection.fieldPath);
   if (!field) {
@@ -340,110 +470,208 @@ function highlightSelection(doc) {
   const cited = field.observation.evidence_refs || [];
   const ids = [...new Set([...verifier, ...cited])];
   let note = null;
-  if (field.kind === "derived") note = "A derived value has no evidence of its own; see its inputs.";
-  else if (field.kind === "absent") note = "The field is not on the document.";
+  if (field.kind === "derived") note = "Derived values have no direct evidence; see calculation inputs.";
+  else if (field.kind === "absent") note = "This field is not on the document.";
   viewer.mark({ ids, verifier, label: fieldLabel(field.name), note });
 }
 
-// --------------------------------------------------------------------------- record panel
+// --------------------------------------------------------------------------- focus panel
 
-function allFields(record) {
-  return [...record.fields, ...record.children.flatMap((c) => c.fields)];
-}
+function renderFocusPanel(selected) {
+  const panel = h("section", { class: "record-panel", "aria-label": "Record review" });
+  const { doc, record } = selected;
+  if (!doc) {
+    panel.append(emptyNote("Nothing to review."));
+    return panel;
+  }
 
-function renderPanel(doc) {
-  const panel = h("section", { class: "record-panel", "aria-label": "Extracted records" });
-  const ex = doc.extraction;
+  if (doc.error) panel.append(errorText(doc.error));
+
+  if (!record) {
+    panel.append(
+      h("div", { class: "record-hero" }, h("h2", { class: "record-merchant" }, doc.filename), statusBadge(doc.status)),
+      emptyNote(doc.error ? "Processing failed for this file." : "No bookkeeping record was extracted."),
+      renderRouting(doc.document_routings),
+      renderChecks(doc.document_checks),
+      renderFlags(doc.document_flags),
+      renderTechnical(doc),
+    );
+    return panel;
+  }
+
+  const row = worksheetRowFor(ctx.state, record);
+  const amountField = primaryAmount(record);
+  const dateField = primaryDate(record);
+  const questions = materialQuestions(record);
+  const merchant = counterparty(record) || recordLabel(record);
+
   panel.append(
     h(
       "div",
-      { class: "panel-head" },
-      h("h2", {}, doc.filename),
+      { class: "record-hero" },
       h(
         "div",
-        { class: "panel-meta" },
-        statusBadge(doc.status),
-        ex ? badge(`Type: ${ex.document_type.replaceAll("_", " ")}`, "neutral") : null,
-        ex ? badge(ex.records_complete === "complete" ? "Record list complete" : `Record list ${ex.records_complete}`, ex.records_complete === "complete" ? "neutral" : "warn", "The extractor's own claim about whether it found every record.") : null,
-        doc.cost_usd != null ? h("span", { class: "muted small" }, `cost $${doc.cost_usd}${doc.replayed ? " (recorded)" : ""}`) : null,
+        { class: "record-hero-top" },
+        routeBadge(routeFor(record)),
+        reviewBadge(record.entry_review_state),
+        row?.possible_double_counting ? badge("Possible double count", "warn", "An open link joins this row to another.") : null,
+        record.revision ? badge(`Corrected · rev ${record.revision}`, "human") : null,
       ),
+      h("h2", { class: "record-merchant" }, merchant),
+      h(
+        "div",
+        { class: "record-amount" },
+        amountField?.current?.value != null ? formatMoney(amountField.current.value, fieldBy(record, "currency")?.current?.value) : h("span", { class: "muted" }, "Amount unresolved"),
+      ),
+      h(
+        "div",
+        { class: "record-meta-line" },
+        h("span", {}, recordLabel(record)),
+        dateField?.current?.value != null ? h("span", {}, dateField.current.value) : null,
+        fieldBy(record, "payment_method")?.current?.value ? h("span", {}, fieldBy(record, "payment_method").current.value) : null,
+        h("span", { class: "muted" }, doc.filename),
+      ),
+      row ? h("div", { class: "record-actions" }, approvalButtons(row)) : null,
     ),
   );
-  if (doc.error) panel.append(errorText(doc.error));
-  if (doc.statement) panel.append(renderStatement(doc));
-  if (!doc.records.length) {
+
+  if (amountField?.kind === "derived") panel.append(renderDerivation(record, amountField));
+  else {
+    for (const field of heroFields(record)) {
+      if (field.kind === "derived") panel.append(renderDerivation(record, field));
+    }
+  }
+
+  if (questions.length) {
     panel.append(
-      section(
-        "No records",
-        emptyNote(doc.error ? "This file produced no records because processing failed. It stays in the batch." : "The extractor found no bookkeeping record in this file."),
-        renderRouting(doc.document_routings),
-        renderChecks(doc.document_checks),
-        renderFlags(doc.document_flags),
+      h("h5", {}, "Outstanding questions"),
+      h(
+        "ul",
+        { class: "question-list" },
+        questions.map((q) =>
+          h(
+            "li",
+            { class: ["question", q.severity === "blocking" && "blocking"] },
+            h("div", { class: "question-title" }, q.text),
+            q.explanation ? h("div", { class: "muted small" }, plainExplanation(q.explanation)) : null,
+          ),
+        ),
       ),
     );
   }
-  for (const record of doc.records) panel.append(renderRecord(doc, record));
-  if (doc.records.length && (doc.document_checks.length || doc.document_flags.length)) {
-    panel.append(section("Document-level checks and flags", renderChecks(doc.document_checks), renderFlags(doc.document_flags)));
+
+  panel.append(h("h5", {}, "Key fields"), renderSummaryFields(doc, record));
+
+  const detail = h("div", { class: "field-detail-slot" });
+  panel.append(detail);
+  const selectedField = allFields(record).find((f) => f.path === ctx.selection.fieldPath);
+  if (selectedField) detail.append(renderFieldDetail(doc, record, selectedField));
+
+  panel.append(
+    disclosure("All fields", fieldTable(doc, record, record.fields), ...record.children.map((child) => h("div", {}, h("div", { class: "child-title" }, childTitle(child)), fieldTable(doc, record, child.fields)))),
+    disclosure("Checks", renderChecks(record.checks, record)),
+    disclosure("Why this route", renderRouting(record.routings)),
+    disclosure("Flags", renderFlags(record.flags), entryFlags(record)),
+  );
+  if (record.assumptions.length) panel.append(disclosure("Assumptions", renderAssumptions(record.assumptions)));
+  if (doc.document_checks.length || doc.document_flags.length) {
+    panel.append(disclosure("Document checks & flags", renderChecks(doc.document_checks), renderFlags(doc.document_flags)));
   }
   panel.append(renderTechnical(doc));
   return panel;
 }
 
-function renderStatement(doc) {
-  const table = fieldTable(doc, null, doc.statement.fields);
-  // A statement field opens the same detail panel as a record field (support,
-  // normalisation, assumptions); it has no correction form.
-  const detail = h("div", { class: "field-detail-slot" });
-  const field = ctx.selection.recordKey === null ? doc.statement.fields.find((f) => f.path === ctx.selection.fieldPath) : null;
-  if (field) detail.append(renderFieldDetail(doc, null, field));
-  return section(
-    "Statement",
-    h("p", { class: "muted small" }, "Facts printed once for the whole statement. Lines complete: ", code(doc.statement.lines_complete)),
-    table,
-    detail,
+function fieldBy(record, name) {
+  return record.fields.find((f) => f.name === name) || null;
+}
+
+function plainExplanation(text) {
+  // Drop internal rule/formula identifiers from reviewer-facing copy.
+  return String(text)
+    .replace(/\bASM_[A-Z0-9_]+\b/g, "")
+    .replace(/\bby\s+[a-z0-9_]+/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+\./g, ".")
+    .trim();
+}
+
+function childTitle(child) {
+  return `${fieldLabel(child.list.replace(/s$/, ""))} ${child.id}` + (child.attributes.kind ? ` · ${child.attributes.kind}` : "");
+}
+
+function disclosure(title, ...children) {
+  return h("details", { class: "disclosure" }, h("summary", {}, title), h("div", { class: "disclosure-body" }, ...children));
+}
+
+function renderSummaryFields(doc, record) {
+  const fields = summaryFields(record);
+  return h(
+    "div",
+    { class: "summary-fields", role: "list" },
+    fields.map((field) => {
+      const active = ctx.selection.fieldPath === field.path;
+      const missing = field.current?.value == null || field.kind === "absent" || field.kind === "unreadable" || field.kind === "ambiguous";
+      return h(
+        "button",
+        {
+          type: "button",
+          class: ["summary-row", active && "active"],
+          role: "listitem",
+          onclick: () => selectField(doc, record, field),
+        },
+        h("span", { class: "label" }, fieldDisplayName(field)),
+        h("span", { class: ["value", missing && "missing"] }, missing && field.kind !== "observed" ? kindInfo(field.kind).label : fmtValue(field.current?.value)),
+        kindBadge(field),
+      );
+    }),
   );
 }
 
-function renderRecord(doc, record) {
-  const card = h("article", { class: ["record", ctx.selection.recordKey === record.key && "record-active"], id: `rec-${cssId(record.key)}` });
-  const row = ctx.state.worksheet.find((w) => w.entry_id === record.entry_id);
-  const head = h(
-    "header",
-    { class: "record-head" },
-    h("h3", {}, recordTitle(record)),
-    routeBadge(record.entry_route),
-    reviewBadge(record.entry_review_state),
-    badge(`Revision ${record.revision}`, record.revision ? "human" : "muted", "Raised by one with each applied correction."),
-    row && row.possible_double_counting ? badge("Possible double counting", "warn", "A proposed or ambiguous link joins this record to another row.") : null,
-    h("span", { class: "spacer" }),
-    row ? approvalButtons(row) : null,
-  );
-  card.append(head);
-  card.append(fieldTable(doc, record, record.fields));
-  for (const child of record.children) {
-    const title = `${fieldLabel(child.list.replace(/s$/, ""))} ${child.id}` + (child.attributes.kind ? ` · ${child.attributes.kind}` : "") + (child.attributes.effect ? ` · ${child.attributes.effect}` : "") + (child.attributes.role ? ` · ${child.attributes.role}` : "");
-    card.append(h("div", { class: "child-title" }, title), fieldTable(doc, record, child.fields));
+function selectField(doc, record, field) {
+  ctx.selection.recordKey = record.key;
+  ctx.selection.fieldPath = field.path;
+  const scroll = window.scrollY;
+  const main = document.querySelector("main.view");
+  clear(main);
+  renderDocuments(main);
+  window.scrollTo({ top: scroll });
+}
+
+function renderDerivation(record, field) {
+  const resolution = field.verdict?.resolution;
+  const result = fmtValue(field.current?.value);
+  if (!resolution || resolution.origin !== "derived") {
+    return h(
+      "div",
+      { class: "derivation" },
+      h("div", { class: "derivation-title" }, `${fieldDisplayName(field)} ${result} was calculated`),
+      h("p", { class: "derivation-note", style: { margin: 0 } }, "This value was not read from the page. It is not a confirmed cash payment."),
+    );
   }
-  const detail = h("div", { class: "field-detail-slot" });
-  card.append(detail);
-  const field = allFields(record).find((f) => f.path === ctx.selection.fieldPath && ctx.selection.recordKey === record.key);
-  if (field) detail.append(renderFieldDetail(doc, record, field));
-  if (record.assumptions.length) card.append(section("Assumptions applied", renderAssumptions(record.assumptions)));
-  card.append(
+  const parts = [];
+  for (const path of resolution.input_fields || []) {
+    const input = allFields(record).find((f) => f.path === path);
+    if (input) parts.push(`${fieldDisplayName(input)} ${fmtValue(input.current?.value)}`);
+  }
+  const assumption = (field.assumptions || []).map((a) => a.explanation).filter(Boolean)[0]
+    || (record.assumptions || []).map((a) => a.explanation).filter(Boolean)[0];
+  return h(
+    "div",
+    { class: "derivation", role: "note" },
+    h("div", { class: "derivation-title" }, `${fieldDisplayName(field)} ${result} — calculated, not printed`),
     h(
       "div",
-      { class: "record-grid" },
-      section("Checks", renderChecks(record.checks, record)),
-      section("Routing", renderRouting(record.routings)),
-      section("Flags", renderFlags(record.flags), entryFlags(record)),
+      { class: "derivation-formula" },
+      describeFormula(resolution.formula_id) || "Fixed formula from printed amounts.",
+      parts.length ? h("div", { class: "tabular", style: { marginTop: "0.35rem", fontWeight: "650" } }, `${parts.join("  +  ")}  =  ${result}`) : null,
+    ),
+    assumption ? h("p", { class: "derivation-note" }, "Assumption: ", assumption) : null,
+    h(
+      "p",
+      { class: "derivation-note" },
+      "Confirm against the source before treating this as cash. Derived totals never auto-approve.",
     ),
   );
-  return card;
-}
-
-function cssId(text) {
-  return String(text).replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
 export function reviewBadge(state) {
@@ -459,11 +687,12 @@ export function approvalButtons(row) {
     await sendEvent({ type: "approval", actor, entry_id: row.entry_id, action, expected_revisions: row.revisions });
   };
   const box = h("div", { class: "btn-row" });
-  if (row.review_state === "approved") box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("withdraw") }, "Withdraw approval"));
-  else {
-    box.append(h("button", { class: "btn btn-small btn-primary", type: "button", onclick: act("approve"), title: row.members.length > 1 ? "Approves the whole worksheet row." : null }, "Approve"));
+  if (row.review_state === "approved") {
+    box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("withdraw") }, "Withdraw approval"));
+  } else {
+    box.append(h("button", { class: "btn btn-small btn-primary", type: "button", onclick: act("approve") }, "Approve"));
     if (row.review_state !== "needs_info") box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("needs_info") }, "Needs info"));
-    if (row.review_state !== "rejected") box.append(h("button", { class: "btn btn-small btn-ghost", type: "button", onclick: act("reject") }, "Reject row"));
+    if (row.review_state !== "rejected") box.append(h("button", { class: "btn btn-small btn-ghost", type: "button", onclick: act("reject") }, "Reject"));
     else box.append(h("button", { class: "btn btn-small", type: "button", onclick: act("withdraw") }, "Reopen"));
   }
   return box;
@@ -490,11 +719,11 @@ function entryFlags(record) {
     "div",
     {},
     h("div", { class: "muted small" }, "Worksheet flags"),
-    h("ul", { class: "plain-list" }, extra.map((c) => h("li", {}, describeFlag(c) || c, " ", code(c)))),
+    h("ul", { class: "plain-list" }, extra.map((c) => h("li", {}, describeFlag(c) || c))),
   );
 }
 
-// --------------------------------------------------------------------------- field table
+// --------------------------------------------------------------------------- field table / detail
 
 function kindBadge(field) {
   const info = kindInfo(field.kind);
@@ -502,7 +731,7 @@ function kindBadge(field) {
 }
 
 function supportBadge(field) {
-  if (!field.verdict) return badge("Not verified", "muted", "The verifier gave no verdict for this field.");
+  if (!field.verdict) return badge("Not verified", "muted");
   const level = field.verdict.support;
   const info = supportInfo(level);
   if (level === "not_applicable") return h("span", { class: "muted small", title: info.text }, "—");
@@ -518,9 +747,8 @@ function valueCell(field) {
     return cell;
   }
   cell.append(h("span", { class: current.value == null ? "muted" : "value" }, fmtValue(current.value)));
-  if (field.kind === "assumed") cell.append(h("div", { class: "small assumed-text" }, "declared, not printed"));
-  if (field.kind === "inherited") cell.append(h("div", { class: "small muted" }, "from the document's header"));
-  if (current.origin === "statement_header") cell.append(h("div", { class: "small muted" }, "from the statement header"));
+  if (field.kind === "assumed") cell.append(h("div", { class: "small assumed-text" }, "declared"));
+  if (field.kind === "inherited") cell.append(h("div", { class: "small muted" }, "from header"));
   if (field.kind === "human_corrected") {
     const original = field.observation.value ?? field.observation.raw_text;
     cell.append(h("div", { class: "small muted" }, "was ", h("s", {}, fmtValue(original))));
@@ -532,17 +760,6 @@ function fieldTable(doc, record, fields) {
   const tbody = h("tbody", {});
   for (const field of fields) {
     const selected = ctx.selection.fieldPath === field.path && ctx.selection.recordKey === (record ? record.key : null);
-    const select = () => {
-      ctx.selection.recordKey = record ? record.key : null;
-      ctx.selection.fieldPath = field.path;
-      const scroll = window.scrollY;
-      const main = document.querySelector("main.view");
-      clear(main);
-      renderDocuments(main);
-      window.scrollTo({ top: scroll });
-      const again = document.querySelector(`[data-path="${cssEscape(field.path)}"][data-record="${cssEscape(record ? record.key : "")}"]`);
-      if (again) again.focus({ preventScroll: true });
-    };
     tbody.append(
       h(
         "tr",
@@ -551,15 +768,15 @@ function fieldTable(doc, record, fields) {
           tabindex: "0",
           dataset: { path: field.path, record: record ? record.key : "" },
           "aria-selected": selected ? "true" : "false",
-          onclick: select,
+          onclick: () => selectField(doc, record, field),
           onkeydown: (event) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
-              select();
+              selectField(doc, record, field);
             }
           },
         },
-        h("th", { scope: "row" }, fieldLabel(field.name), field.required ? h("span", { class: "req", title: "Required for this record type" }, " *") : null),
+        h("th", { scope: "row" }, fieldLabel(field.name), field.required ? h("span", { class: "req", title: "Required" }, " *") : null),
         valueCell(field),
         h("td", { class: "raw-cell" }, field.observation.raw_text == null ? h("span", { class: "muted" }, "—") : h("span", { class: "raw" }, field.observation.raw_text)),
         h("td", {}, kindBadge(field)),
@@ -568,18 +785,16 @@ function fieldTable(doc, record, fields) {
     );
   }
   return h(
-    "table",
-    { class: "table fields" },
-    h("thead", {}, h("tr", {}, ["Field", "Value", "Printed", "Status", "Evidence"].map((t) => h("th", { scope: "col" }, t)))),
-    tbody,
+    "div",
+    { class: "table-scroll" },
+    h(
+      "table",
+      { class: "table fields" },
+      h("thead", {}, h("tr", {}, ["Field", "Value", "Printed", "Status", "Evidence"].map((t) => h("th", { scope: "col" }, t)))),
+      tbody,
+    ),
   );
 }
-
-function cssEscape(text) {
-  return window.CSS && CSS.escape ? CSS.escape(text) : String(text).replace(/["\\]/g, "\\$&");
-}
-
-// --------------------------------------------------------------------------- field detail
 
 function renderFieldDetail(doc, record, field) {
   const obs = field.observation;
@@ -587,42 +802,28 @@ function renderFieldDetail(doc, record, field) {
   const info = kindInfo(field.kind);
   const box = h("div", { class: "field-detail", role: "region", "aria-label": `Detail of ${fieldLabel(field.name)}` });
   box.append(
-    h("div", { class: "detail-head" }, h("h4", {}, fieldLabel(field.name)), code(field.path), kindBadge(field)),
-    h("p", { class: "small" }, info.text),
+    h("div", { class: "detail-head" }, h("h4", {}, fieldLabel(field.name)), kindBadge(field)),
+    h("p", { class: "small muted" }, info.text),
   );
   const dl = h("dl", { class: "kv" });
-  const add = (label, ...value) => dl.append(h("dt", {}, label), h("dd", {}, ...value));
-  add("Value in use", fmtValue(field.current.value), " ", h("span", { class: "muted small" }, `(${field.current.origin.replaceAll("_", " ")})`));
-  add("Original reading", `status ${obs.status}`, obs.value != null ? ` · value ${obs.value}` : "", obs.raw_text != null ? h("span", {}, " · printed ", h("q", { class: "raw" }, obs.raw_text)) : "");
+  const put = (label, ...value) => dl.append(h("dt", {}, label), h("dd", {}, ...value));
+  put("Value in use", fmtValue(field.current.value), " ", h("span", { class: "muted small" }, `(${field.current.origin.replaceAll("_", " ")})`));
+  put("Original reading", `status ${obs.status}`, obs.value != null ? ` · ${obs.value}` : "", obs.raw_text != null ? h("span", {}, " · printed ", h("q", { class: "raw" }, obs.raw_text)) : "");
   if (obs.normalization) {
-    add(
-      "Normalisation",
-      obs.normalization.outcome,
-      obs.normalization.rule_id ? h("span", {}, " ", code(obs.normalization.rule_id)) : "",
-      obs.normalization.candidates.length ? ` · candidates: ${obs.normalization.candidates.join(", ")}` : "",
-    );
+    put("Normalisation", obs.normalization.outcome, obs.normalization.rule_id ? h("span", {}, " ", code(obs.normalization.rule_id)) : "");
   }
   if (verdict) {
-    const sup = supportInfo(verdict.support);
-    add(
-      "Verifier support",
-      supportBadge(field),
-      " ",
-      sup.text,
-      verdict.support_rule_id ? h("div", { class: "small" }, supportRule(verdict.support_rule_id) || "", " ", code(verdict.support_rule_id)) : null,
-    );
+    put("Verifier support", supportBadge(field), " ", supportInfo(verdict.support).text);
     const resolution = verdict.resolution;
-    if (resolution.origin === "derived") {
+    if (resolution?.origin === "derived") {
       const inputs = resolution.input_fields.map((path) => {
-        const input = (record ? allFields(record) : doc.statement ? doc.statement.fields : []).find((f) => f.path === path);
-        return h("li", {}, input ? `${fieldLabel(input.name)} = ${fmtValue(input.current.value)}` : path, " ", code(path));
+        const input = allFields(record).find((f) => f.path === path);
+        return h("li", {}, input ? `${fieldLabel(input.name)} = ${fmtValue(input.current.value)}` : path);
       });
-      add("Formula", describeFormula(resolution.formula_id) || "", " ", code(resolution.formula_id), h("ul", { class: "plain-list" }, inputs));
+      put("Formula", describeFormula(resolution.formula_id) || "", h("ul", { class: "plain-list" }, inputs));
     }
   }
-  for (const a of field.assumptions) {
-    add("Assumption", assumptionText(a));
-  }
+  for (const a of field.assumptions) put("Assumption", assumptionText(a));
   box.append(dl);
   if (field.corrections.length) {
     box.append(
@@ -630,18 +831,20 @@ function renderFieldDetail(doc, record, field) {
       h(
         "ol",
         { class: "plain-list" },
-        field.corrections.map((c) => h("li", {}, `${c.actor} · ${new Date(c.at).toLocaleString()} · `, h("s", {}, fmtValue(c.old_value)), " → ", fmtValue(c.new_value), c.reason ? h("div", { class: "muted small" }, c.reason) : null)),
+        field.corrections.map((c) =>
+          h("li", {}, `${c.actor} · ${new Date(c.at).toLocaleString()} · `, h("s", {}, fmtValue(c.old_value)), " → ", fmtValue(c.new_value), c.reason ? h("div", { class: "muted small" }, c.reason) : null),
+        ),
       ),
     );
   }
   if (record && !record.added) box.append(correctionForm(record, field));
-  else if (!record) box.append(h("p", { class: "muted small" }, "Statement-level facts cannot be corrected in contract v0.1; correct the affected lines instead."));
+  else if (!record) box.append(h("p", { class: "muted small" }, "Statement-level facts cannot be corrected in contract v0.1."));
   return box;
 }
 
 function assumptionText(a) {
-  const authority = { batch_policy: "Reviewer declaration (batch setting)", document_context: "From the document itself", owner_instruction: "Owner instruction" }[a.authority] || a.authority;
-  return h("span", {}, h("strong", {}, `${a.kind}: ${a.value}`), " · ", authority, " ", code(a.policy_id), h("div", { class: "small muted" }, a.explanation));
+  const authority = { batch_policy: "Reviewer declaration", document_context: "From the document", owner_instruction: "Owner instruction" }[a.authority] || a.authority;
+  return h("span", {}, h("strong", {}, `${a.kind}: ${a.value}`), " · ", authority, h("div", { class: "small muted" }, a.explanation));
 }
 
 function renderAssumptions(items) {
@@ -679,15 +882,20 @@ function correctionForm(record, field) {
       ),
     );
   }
-  const hint = field.name.includes("date") ? "Dates as YYYY-MM-DD." : /amount|total|price|quantity|balance|tendered|change/.test(field.name) ? "Amounts as plain decimals, e.g. 12.50 (negative for outflows on bank lines)." : field.name === "currency" ? "Three-letter ISO code." : null;
-  add(form, 
+  const hint = field.name.includes("date")
+    ? "Dates as YYYY-MM-DD."
+    : /amount|total|price|quantity|balance|tendered|change/.test(field.name)
+      ? "Amounts as plain decimals, e.g. 12.50."
+      : field.name === "currency"
+        ? "Three-letter ISO code."
+        : null;
+  add(
+    form,
     h("h5", {}, "Correct this field"),
-    h("p", { class: "muted small" }, `The original reading stays visible. Applying raises the record to revision ${record.revision + 1}.`),
+    h("p", { class: "muted small" }, "The original reading stays visible."),
     radios,
-    h("label", { class: "visually-hidden", for: `nv-${id}` }, "New value"),
     valueInput,
     hint ? h("p", { class: "muted small" }, hint) : null,
-    h("label", { class: "visually-hidden", for: `rs-${id}` }, "Reason"),
     reason,
     h("div", { class: "btn-row" }, h("button", { class: "btn btn-primary btn-small", type: "submit" }, "Apply correction")),
   );
@@ -720,39 +928,29 @@ function correctionForm(record, field) {
   return form;
 }
 
+function cssId(text) {
+  return String(text).replace(/[^A-Za-z0-9_-]/g, "_");
+}
+
 // --------------------------------------------------------------------------- checks, flags, routing
 
-export function renderChecks(checks, record) {
+export function renderChecks(checks) {
   if (!checks || !checks.length) return emptyNote("No checks were run.");
   const rows = checks.map((c) => {
     const st = checkStatus(c.status);
-    const inputs = c.inputs.map((path) => {
-      const name = path.split("/").pop();
-      return fieldLabel(name);
-    });
     return h(
       "tr",
       { class: `check-${c.status}` },
       h("td", {}, badge(`${st.icon} ${st.label}`, CHECK_TONE[c.status] || "neutral", st.text)),
-      h("td", {}, h("div", {}, describeCheck(c.check_id) || c.check_id), code(c.check_id), c.reason_code ? h("span", { class: "muted small" }, " · ", c.reason_code) : null),
+      h("td", {}, h("div", {}, describeCheck(c.check_id) || c.check_id)),
       h("td", { class: "num" }, fmtValue(c.observed)),
       h("td", { class: "num" }, fmtValue(c.expected)),
-      h(
-        "td",
-        {},
-        c.explanation,
-        inputs.length ? h("div", { class: "muted small" }, "Inputs: ", [...new Set(inputs)].join(", ")) : null,
-        c.assumptions.length ? h("div", { class: "small assumed-text" }, "Assumes: ", c.assumptions.join("; ")) : null,
-        c.tolerance != null && c.tolerance !== "0" ? h("div", { class: "muted small" }, `Tolerance ${c.tolerance}`) : null,
-      ),
+      h("td", {}, c.explanation),
     );
   });
-  const counts = {};
-  for (const c of checks) counts[c.status] = (counts[c.status] || 0) + 1;
   return h(
     "div",
-    {},
-    h("p", { class: "small" }, Object.entries(counts).map(([status, n]) => badge(`${n} ${checkStatus(status).label.toLowerCase()}`, CHECK_TONE[status]))),
+    { class: "table-scroll" },
     h(
       "table",
       { class: "table checks" },
@@ -774,8 +972,6 @@ export function renderFlags(flags) {
         badge(f.severity, SEVERITY_TONE[f.severity] || "neutral"),
         " ",
         h("span", {}, describeFlag(f.code) || f.code),
-        " ",
-        code(f.code),
         f.explanation ? h("div", { class: "muted small" }, f.explanation) : null,
       ),
     ),
@@ -784,31 +980,19 @@ export function renderFlags(flags) {
 
 export function renderRouting(routings) {
   if (!routings || !routings.length) return emptyNote("No routing decision.");
-  const ordered = [...routings].sort((a, b) => (a.policy_id === PRIMARY_POLICY ? -1 : b.policy_id === PRIMARY_POLICY ? 1 : 0));
+  const ordered = [...routings].sort((a, b) => (a.policy_id === primaryPolicy() ? -1 : b.policy_id === primaryPolicy() ? 1 : 0));
   return h(
     "div",
     { class: "routing" },
     ordered.map((r) =>
       h(
         "div",
-        { class: ["routing-item", r.policy_id === PRIMARY_POLICY && "routing-primary"] },
-        h(
-          "div",
-          {},
-          routeBadge(r.route),
-          " ",
-          h("strong", {}, r.policy_id === PRIMARY_POLICY ? "Used for the worksheet" : "Strict provenance (comparison)"),
-          " ",
-          code(`${r.policy_id} ${r.policy_version}`),
-        ),
+        { class: ["routing-item", r.policy_id === primaryPolicy() && "routing-primary"] },
+        h("div", {}, routeBadge(r.route), " ", h("strong", {}, r.policy_id === primaryPolicy() ? "Worksheet policy" : "Comparison policy")),
         h("p", { class: "small muted" }, routeInfo(r.route).text),
         r.reasons.length
-          ? h(
-              "ul",
-              { class: "plain-list" },
-              r.reasons.map((reason) => h("li", {}, describeReason(reason) || reason, " ", code(reason))),
-            )
-          : h("p", { class: "small muted" }, "No reasons: every condition for a clean route is met."),
+          ? h("ul", { class: "plain-list" }, r.reasons.map((reason) => h("li", {}, describeReason(reason) || reason)))
+          : h("p", { class: "small muted" }, "No reasons — every clean-route condition is met."),
       ),
     ),
   );
@@ -816,21 +1000,18 @@ export function renderRouting(routings) {
 
 function renderTechnical(doc) {
   const ex = doc.extraction;
-  const details = h("details", { class: "technical" }, h("summary", {}, "Technical details"));
+  const details = h("details", { class: "technical disclosure" }, h("summary", {}, "Technical details"));
   const dl = h("dl", { class: "kv" });
-  const add = (k, ...v) => dl.append(h("dt", {}, k), h("dd", {}, ...v));
-  add("Source ID", code(doc.source_id));
-  if (doc.source) add("SHA-256", code(doc.source.content_sha256));
+  const put = (k, ...v) => dl.append(h("dt", {}, k), h("dd", {}, ...v));
+  put("Source ID", code(doc.source_id));
+  if (doc.source) put("SHA-256", code(doc.source.content_sha256));
   if (ex) {
-    add("Run", code(ex.run.run_id), ` · ${ex.run.mode} · ${ex.run.extractor_id} ${ex.run.extractor_version}`);
-    if (ex.run.model) add("Model", code(ex.run.model.model), ex.run.model.version ? ` (reported ${ex.run.model.version})` : "");
-    add("Inputs shown to the model", (ex.run.inputs_used || []).join(", ") || "—");
-    if (ex.run.prompt_sha256) add("Prompt hash", code(ex.run.prompt_sha256));
-    add("Diagnostics", ex.diagnostics.length ? h("ul", { class: "plain-list" }, ex.diagnostics.map((d) => h("li", {}, code(d)))) : "—");
+    put("Run", code(ex.run.run_id), ` · ${ex.run.mode}`);
+    if (ex.run.model) put("Model", code(ex.run.model.model));
+    put("Inputs shown", (ex.run.inputs_used || []).join(", ") || "—");
   }
-  if (doc.timings_ms) add("Timings (ms)", Object.entries(doc.timings_ms).map(([k, v]) => `${k} ${v}`).join(" · ") || "—");
-  if (doc.rules_version) add("Rules", code(doc.rules_version));
-  if (doc.evidence_gaps.length) add("Evidence gaps", h("ul", { class: "plain-list" }, doc.evidence_gaps.map((g) => h("li", {}, g.page ? `page ${g.page}: ` : "", g.reason))));
-  details.append(dl);
+  if (doc.timings_ms) put("Timings (ms)", Object.entries(doc.timings_ms).map(([k, v]) => `${k} ${v}`).join(" · ") || "—");
+  if (doc.rules_version) put("Rules", code(doc.rules_version));
+  details.append(h("div", { class: "disclosure-body" }, dl));
   return details;
 }

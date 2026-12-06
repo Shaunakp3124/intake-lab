@@ -16,3 +16,12 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}h1,h2,h3,p{
 .tr:hover{background:#F7F6F1}.spin{width:14px;height:14px;border:2px solid #D6D3C8;border-top-color:#0E5A49;border-radius:50%;animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}@keyframes up{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}.up{animation:up .25s ease both}
 .inp{height:36px;border:1px solid #D6D3C8;border-radius:8px;padding:0 10px;background:#fff;width:100%}.dz{border:1.5px dashed #BDB9AC;border-radius:16px;background:#FBFBF8}.dz:hover{border-color:#0E5A49;background:#F3F8F5}
 .ok{color:#0E5A49}.wn{color:#8A4B00}.er{color:#A3261F}.m3{color:#686D75}.m2{color:#50555C}
+.page-canvas{position:relative;display:inline-block;max-width:100%}
+.page-canvas img{display:block;max-width:100%;height:auto;border-radius:3px;background:#FFFEFB;box-shadow:0 1px 2px rgba(20,22,26,.08),0 10px 28px rgba(20,22,26,.07)}
+.hl-box{position:absolute;pointer-events:none;border-radius:2px;box-sizing:border-box}
+.hl-ind{border:1.5px solid #0E5A49;background:rgba(14,90,73,.14)}
+.hl-model{border:1.5px solid #8A4B00;background:rgba(138,75,0,.14)}
+.hl-ver{box-shadow:0 0 0 1px #0E5A49}
+.hl-approx{border-style:dashed}
+.fr.on{background:#F3F8F5;box-shadow:inset 3px 0 0 #0E5A49}
+.fr{cursor:pointer}

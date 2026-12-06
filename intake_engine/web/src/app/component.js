@@ -197,6 +197,56 @@ const Component = (() => {
     CURRENCY_UNRESOLVED_FOR_LINK: ['Currency not printed.', 'At least one record shows no currency, so the amounts match only as numbers.'],
   };
 
+  /** Map an evidence region onto the displayed page image. Returns null when
+   *  the representation sizes disagree or geometry is missing — never invents a box. */
+  function boxFor(item, page) {
+    const region = item && item.region;
+    if (!region || !page) return null;
+    const reps = [].concat(page.images || [], page.texts || []);
+    const rep = reps.find((r) => r.representation_id === region.representation_id);
+    const display = page.display;
+    if (!rep || !rep.width || !rep.height || !display) return null;
+    if (rep.representation_id !== display.representation_id && display.width && display.height) {
+      const a = rep.width / rep.height;
+      const b = display.width / display.height;
+      if (Math.abs(a - b) / b > 0.02) return null;
+    }
+    const bb = region.bbox;
+    if (!bb) return null;
+    return {
+      left: (bb.x0 / rep.width) * 100,
+      top: (bb.y0 / rep.height) * 100,
+      width: Math.max(((bb.x1 - bb.x0) / rep.width) * 100, 0.4),
+      height: Math.max(((bb.y1 - bb.y0) / rep.height) * 100, 0.4),
+      precision: region.precision || 'exact',
+    };
+  }
+
+  /** Evidence IDs linked to a field. Derived values pull supporting inputs only. */
+  function fieldEvidence(f, rec) {
+    const byPath = {};
+    (rec.fields || []).forEach((x) => { byPath[x.path] = x; });
+    (rec.children || []).forEach((c) => (c.fields || []).forEach((x) => { byPath[x.path] = x; }));
+    const cited = [];
+    const verifier = [];
+    const add = (field) => {
+      if (!field) return;
+      ((field.observation && field.observation.evidence_refs) || []).forEach((id) => cited.push(id));
+      ((field.verdict && field.verdict.supporting_evidence) || []).forEach((id) => verifier.push(id));
+    };
+    add(f);
+    if (f.kind === 'derived') {
+      (((f.verdict && f.verdict.resolution && f.verdict.resolution.input_fields) || [])).forEach((p) => add(byPath[p]));
+    }
+    const ids = [...new Set(cited.concat(verifier))];
+    let note = null;
+    if (f.kind === 'derived') note = 'Calculated values have no printed location. Highlighting the supporting inputs.';
+    else if (f.kind === 'absent') note = 'This field is not on the document.';
+    else if (f.kind === 'assumed' || f.kind === 'declared') note = 'Declared values are not read from the page.';
+    else if (!ids.length) note = 'No linked evidence for this field.';
+    return { ids, verifier: [...new Set(verifier)], note, label: fieldLabel(f.name, rec.record_type) };
+  }
+
   function fieldLabel(name, type) {
     if (name === 'merchant' && type === 'invoice') return 'Vendor';
     if (name === 'document_ref' && type === 'invoice') return 'Invoice no.';
@@ -559,7 +609,7 @@ const Component = (() => {
       let reviewer = '';
       try { reviewer = localStorage.getItem(REVIEWER_KEY) || ''; } catch (err) { reviewer = ''; }
       this.state = {
-        screen: 'home', nav: 'review', sel: null, hov: null, hovRow: null, legend: false,
+        screen: 'home', nav: 'review', sel: null, hovField: null, hovRow: null, legend: false,
         exp: false, expStage: 0, expCsv: true, expJson: true, toast: null,
         excl: {}, open: {}, fixing: null, teaFix: '', teaWhy: TEA_REASONS[0], accepted: {}, reopen: {},
         reviewer, batchName: '', currency: '',
@@ -644,7 +694,7 @@ const Component = (() => {
       this.writeHash();
     }
 
-    select = (id) => this.go({ sel: id, nav: 'review', hov: null, hovRow: null, fixing: null, teaFix: '' });
+    select = (id) => this.go({ sel: id, nav: 'review', hovField: null, hovRow: null, fixing: null, teaFix: '' });
 
     onHash = () => {
       const h = location.hash || '#/';
@@ -654,7 +704,7 @@ const Component = (() => {
       if (!r.batchId) { this.toHome(false); return; }
       const s = this.state;
       if (r.batchId === s.batchId && s.data && s.status && s.status.status === 'ready' && s.screen !== 'home') {
-        this.setState(Object.assign({ screen: 'work', hov: null, hovRow: null }, this.routeToUi(r)));
+        this.setState(Object.assign({ screen: 'work', hovField: null, hovRow: null }, this.routeToUi(r)));
       } else {
         this.openBatch(r.batchId, r);
       }
@@ -718,7 +768,7 @@ const Component = (() => {
       this.stopPoll();
       this._textReq = {};
       this.setState({
-        batchId: id, status: null, data: null, texts: {}, sel: null, hov: null, hovRow: null, excl: {}, open: {},
+        batchId: id, status: null, data: null, texts: {}, sel: null, hovField: null, hovRow: null, excl: {}, open: {},
         accepted: {}, reopen: {}, fixing: null, teaFix: '', exp: false, expStage: 0, legend: false,
       });
     }
@@ -1068,7 +1118,7 @@ const Component = (() => {
         exportBtnCls: X.allDone ? 'btn p' : 'btn', openExport: this.openExport,
         toggleLegend: () => set({ legend: !s.legend }), legend: s.legend,
         navR: nav('review'), navS: nav('sheet'), navF: nav('files'), navH: nav('history'),
-        goReview: () => this.go({ nav: 'review', hov: null, hovRow: null }), goSheet: () => this.go({ nav: 'sheet' }),
+        goReview: () => this.go({ nav: 'review', hovField: null, hovRow: null }), goSheet: () => this.go({ nav: 'sheet' }),
         goFiles: () => this.go({ nav: 'files' }), goHistory: () => this.go({ nav: 'history' }),
         decLeftText: decLeft > 0 ? decLeft + ' to decide' : 'Done', rowCount: M.entries.length, histCount: H.length,
         fileCount: M.docs.length,
@@ -1116,48 +1166,114 @@ const Component = (() => {
       return null;
     }
 
-    preview(d, page, hov) {
-      const out = { docName: d ? d.filename : '', docMeta: '', dImg: false, docImgUrl: '', dRc: false, dFail: false, rcLines: [] };
+    preview(d, page, highlight) {
+      const out = {
+        docName: d ? d.filename : '', docMeta: '', dImg: false, docImgUrl: '', dRc: false, dFail: false, rcLines: [],
+        hlBoxes: [], hlNote: '', hlNoteOn: false, hlQuotes: [], hlQuotesOn: false,
+      };
       if (!d) return out;
       const src = d.source;
       const pages = d.pages || [];
       out.docMeta = d.status === 'failed' ? (src ? mediaLabel(src.media_type) + ' · ' : '') + 'couldn’t be processed'
         : mediaLabel(src && src.media_type) + ' · ' + plural((src && src.page_count) || pages.length || 0, 'page');
-      const pg = pages.find((p) => p.page === page && p.display) || pages.find((p) => p.display);
+      const hl = highlight && highlight.ids && highlight.ids.length ? highlight : null;
+      const evid = (d.evidence || []).filter((e) => hl && hl.ids.includes(e.evidence_id));
+      let pageNo = page;
+      if (hl) {
+        const located = evid.find((e) => e.region);
+        if (located) pageNo = located.page;
+      }
+      const pg = pages.find((p) => p.page === pageNo && p.display) || pages.find((p) => p.display);
+
+      const applyNotes = (shownSpatial) => {
+        if (!hl) return;
+        const quotes = evid.map((e) => {
+          const text = e.text || e.reported_text || '';
+          if (!text) return null;
+          const verified = hl.verifier.includes(e.evidence_id);
+          return {
+            text, badge: e.independent === false ? 'Model quote' : verified ? 'Verified' : 'Independent',
+            tone: e.independent === false ? 'wn' : 'ok',
+          };
+        }).filter(Boolean);
+        let note = hl.note || '';
+        if (evid.length && !shownSpatial) {
+          note = (note ? note + ' ' : '') + 'No reliable position on this page view; linked text is shown below.';
+        } else if (!evid.length) {
+          note = note || 'No linked evidence for this field.';
+        }
+        out.hlNote = note;
+        out.hlNoteOn = !!note;
+        out.hlQuotes = quotes;
+        out.hlQuotesOn = quotes.length > 0 && !shownSpatial;
+      };
+
       if (pg) {
         out.dImg = true;
         out.docImgUrl = bu(this.state.batchId, '/sources/' + enc(d.source_id) + '/representations/' + enc(pg.display.representation_id));
+        let shown = false;
+        if (hl) {
+          evid.forEach((item) => {
+            if (item.page !== pg.page) return;
+            const box = boxFor(item, pg);
+            if (!box) return;
+            const verified = hl.verifier.includes(item.evidence_id);
+            const cls = ['hl-box', item.independent === false ? 'hl-model' : 'hl-ind', box.precision === 'approximate' ? 'hl-approx' : '', verified ? 'hl-ver' : '']
+              .filter(Boolean).join(' ');
+            out.hlBoxes.push({
+              cls,
+              style: 'left:' + box.left + '%;top:' + box.top + '%;width:' + box.width + '%;height:' + box.height + '%',
+              title: item.text || item.reported_text || '',
+            });
+            shown = true;
+          });
+        }
+        applyNotes(shown);
         return out;
       }
-      if (d.status === 'failed' || !src) { out.dFail = true; return out; }
+      if (d.status === 'failed' || !src) { out.dFail = true; applyNotes(false); return out; }
       out.dRc = true;
       const t = this.state.texts[d.source_id];
-      const L = (text) => {
-        const x = String(text == null ? '' : text);
-        const on = hov && x && x.toLowerCase().includes(String(hov).toLowerCase());
-        return { t: x || ' ', a: '', cls: on ? 'hl' : '' };
-      };
-      if (!t) { this.ensureText(d.source_id); out.rcLines = [L('Loading the document text…')]; return out; }
-      if (t.error) { out.rcLines = [L('The document text couldn’t be loaded.')]; return out; }
-      const lines = [];
+      if (!t) { this.ensureText(d.source_id); out.rcLines = [{ t: 'Loading the document text…', a: '', cls: '' }]; applyNotes(false); return out; }
+      if (t.error) { out.rcLines = [{ t: 'The document text couldn’t be loaded.', a: '', cls: '' }]; applyNotes(false); return out; }
+
+      const hitRanges = [];
+      if (hl) {
+        evid.forEach((e) => {
+          if (e.char_start == null || e.char_end == null || !e.representation_id) return;
+          hitRanges.push({ rep: e.representation_id, start: e.char_start, end: e.char_end });
+        });
+      }
+      const lineHit = (rep, start, end) => hitRanges.some((h) => h.rep === rep && start < h.end && end >= h.start);
+
+      const rcLines = [];
       const em = (src && src.email) || t.email;
       if (em) {
-        if (em.sender) lines.push('From  ' + em.sender);
-        if (em.recipients && em.recipients.length) lines.push('To  ' + em.recipients.join(', '));
-        if (em.sent_at) lines.push('Date  ' + when(em.sent_at));
-        if (em.subject) lines.push('Subject  ' + em.subject);
-        lines.push('');
+        if (em.sender) rcLines.push({ t: 'From  ' + em.sender, a: '', cls: '' });
+        if (em.recipients && em.recipients.length) rcLines.push({ t: 'To  ' + em.recipients.join(', '), a: '', cls: '' });
+        if (em.sent_at) rcLines.push({ t: 'Date  ' + when(em.sent_at), a: '', cls: '' });
+        if (em.subject) rcLines.push({ t: 'Subject  ' + em.subject, a: '', cls: '' });
+        rcLines.push({ t: ' ', a: '', cls: '' });
       }
+      let lineCount = 0;
+      let shownText = false;
       (t.pages || []).forEach((p, i) => {
-        if (i) lines.push('');
-        String(p.text || '').split(/\r?\n/).forEach((x) => lines.push(x));
+        if (i) rcLines.push({ t: ' ', a: '', cls: '' });
+        let offset = 0;
+        String(p.text || '').split(/\r?\n/).forEach((x) => {
+          if (lineCount >= MAX_TEXT_LINES) return;
+          const start = offset;
+          const end = offset + x.length;
+          const on = lineHit(p.representation_id, start, end);
+          if (on) shownText = true;
+          rcLines.push({ t: x || ' ', a: '', cls: on ? 'hl' : '' });
+          offset = end + 1;
+          lineCount += 1;
+        });
       });
-      if (lines.length > MAX_TEXT_LINES) {
-        const more = lines.length - MAX_TEXT_LINES;
-        lines.length = MAX_TEXT_LINES;
-        lines.push('… ' + plural(more, 'more line'));
-      }
-      out.rcLines = (lines.length ? lines : ['No text is stored for this document.']).map(L);
+      if (lineCount >= MAX_TEXT_LINES) rcLines.push({ t: '… more lines', a: '', cls: '' });
+      out.rcLines = rcLines.length ? rcLines : [{ t: 'No text is stored for this document.', a: '', cls: '' }];
+      applyNotes(shownText);
       return out;
     }
 
@@ -1187,9 +1303,11 @@ const Component = (() => {
           note = a && a.authority === 'batch_policy' ? 'batch setting' : 'declared';
         } else if (f.kind === 'inherited') note = 'from the statement header';
         else if (f.kind === 'ambiguous' && raw) note = 'printed “' + raw + '”';
+        const selected = s.hovField === f.path;
         return {
           label: fieldLabel(f.name, rec.record_type), value, vcls: VC[f.kind] || '', kind: label, kcls: k[1], note,
-          enter: () => this.setState({ hov: raw || curVal(f) || null }), leave: () => this.setState({ hov: null }),
+          rowCls: 'fr' + (selected ? ' on' : ''),
+          select: () => this.setState({ hovField: selected ? null : f.path }),
         };
       });
     }
@@ -1237,6 +1355,7 @@ const Component = (() => {
         pType: '', pTitle: '', pLead: '', fields: [], checks: [], hasFields: false, techLine: '', changeLine: 'None yet.',
         docName: '', docMeta: '', dImg: false, docImgUrl: '', dRc: false, dFail: false, dStmt: false, dInv: false, dMail: false,
         stmt: [], stmtNote: false, rcLines: [], rcWrapStyle: '', mailDateCls: '', invDate: '', invDateCls: '', invDueCls: '',
+        hlBoxes: [], hlNote: '', hlNoteOn: false, hlQuotes: [], hlQuotesOn: false,
         rcPaperStyle: 'padding:22px 22px 20px;font-size:12px;line-height:1.55;color:#25282C',
         iTea: false, iWick: false, iTansy: false, iFailed: false, iReady: false, iGeneric: false,
         teaShown: '', teaShownNote: '', teaSub: '', teaTax: '', teaCalc: '', teaAcceptLabel: 'Accept as provisional',
@@ -1317,7 +1436,9 @@ const Component = (() => {
       const d = R.doc;
       const cur = recCurrency(rec, R.sum);
       const accepted = !!s.accepted[R.key];
-      Object.assign(V, this.preview(d, ((rec.attributes || {}).pages || [])[0] || 1, s.hov));
+      const allFields = (rec.fields || []).concat(...(rec.children || []).map((c) => c.fields || []));
+      const focus = s.hovField ? allFields.find((f) => f.path === s.hovField) : null;
+      Object.assign(V, this.preview(d, ((rec.attributes || {}).pages || [])[0] || 1, focus ? fieldEvidence(focus, rec) : null));
       V.fields = this.fieldRows(R, s, me, accepted);
       V.hasFields = V.fields.length > 0;
       V.checks = this.checkRows(R, M);
@@ -1947,7 +2068,7 @@ const Component = (() => {
         foundRecords: M.recs.length, foundSub: 'records from ' + plural(docs.length, 'file'),
         foundClean: routes.clean || 0, foundReview: routes.review || 0, foundException: routes.exception || 0, foundMatches: openN,
         foundNote: 'Clean means no check raised a question, not that a record is proven correct.' + (failedN ? ' ' + plural(failedN, 'file') + ' couldn’t be read and produced no records.' : ''),
-        startReview: () => this.go({ screen: 'work', nav: 'review', sel: null, hov: null, hovRow: null }),
+        startReview: () => this.go({ screen: 'work', nav: 'review', sel: null, hovField: null, hovRow: null }),
         startReviewLabel: decLeft > 0 ? 'Start with ' + plural(decLeft, 'decision') : 'Review and approve',
         startReviewHint: 'Nothing is posted anywhere. You can export at any point.',
       };

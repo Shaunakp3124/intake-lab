@@ -218,7 +218,9 @@
         <div style="flex:0 0 44%;background:#E9E7DF;border-right:1px solid #E3E0D6;display:flex;flex-direction:column;min-width:0">
           <div style="padding:12px 20px;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;border-bottom:1px solid #DDDAD0"><span class="mono">{{docName}}</span><span class="m3">{{docMeta}}</span></div>
           <div style="flex:1;overflow:auto;padding:26px 28px">
-            <sc-if value="{{dImg}}"><div style="display:flex;justify-content:center"><img src="{{docImgUrl}}" alt="Source page" style="max-width:100%;height:auto;border-radius:3px;box-shadow:0 1px 2px rgba(20,22,26,.08),0 10px 28px rgba(20,22,26,.07);background:#FFFEFB"></div></sc-if>
+            <sc-if value="{{dImg}}"><div style="display:flex;justify-content:center"><div class="page-canvas"><img src="{{docImgUrl}}" alt="Source page"><sc-for list="{{hlBoxes}}" as="b" hint-placeholder-count="0"><div class="{{b.cls}}" style="{{b.style}}" title="{{b.title}}"></div></sc-for></div></div></sc-if>
+            <sc-if value="{{hlNoteOn}}"><div class="m2" style="margin-top:10px;font-size:12.5px;line-height:1.45;max-width:420px">{{hlNote}}</div></sc-if>
+            <sc-if value="{{hlQuotesOn}}"><div style="margin-top:8px;display:grid;gap:6px;max-width:420px"><sc-for list="{{hlQuotes}}" as="q" hint-placeholder-count="0"><div class="paper" style="padding:8px 10px;font-size:12px;line-height:1.4"><span class="{{q.tone}}" style="font-size:11px;font-weight:500;margin-right:6px">{{q.badge}}</span><span class="mono">{{q.text}}</span></div></sc-for></div></sc-if>
             <!-- statement -->
             <sc-if value="{{dStmt}}"><div class="paper mono" style="padding:22px 22px 18px;font-size:11.5px;line-height:1.5;color:#25282C">
               <div style="display:flex;justify-content:space-between;font-family:'Geist',sans-serif"><b style="font-size:14px">Pinecrest Credit Union</b><span class="m3">Business Checking ····0381</span></div>
@@ -302,7 +304,7 @@
             <!-- EXTRACTED -->
             <sc-if value="{{hasFields}}"><div style="margin-top:26px">
               <div class="eb" style="margin-bottom:6px">What was read</div>
-              <sc-for list="{{fields}}" as="f" hint-placeholder-count="6"><div class="fr" onMouseEnter="{{f.enter}}" onMouseLeave="{{f.leave}}"><span class="m2" style="font-size:13px">{{f.label}}</span><span><span class="n {{f.vcls}}" style="font-size:14px">{{f.value}}</span><span class="m3" style="font-size:12px;margin-left:8px">{{f.note}}</span></span><span class="kd {{f.kcls}}">{{f.kind}}</span></div></sc-for>
+              <sc-for list="{{fields}}" as="f" hint-placeholder-count="6"><div class="{{f.rowCls}}" onClick="{{f.select}}" title="Show source evidence"><span class="m2" style="font-size:13px">{{f.label}}</span><span><span class="n {{f.vcls}}" style="font-size:14px">{{f.value}}</span><span class="m3" style="font-size:12px;margin-left:8px">{{f.note}}</span></span><span class="kd {{f.kcls}}">{{f.kind}}</span></div></sc-for>
             </div>
             <div style="margin-top:22px"><div class="eb" style="margin-bottom:6px">Checks</div>
               <sc-for list="{{checks}}" as="c" hint-placeholder-count="2"><div style="display:grid;grid-template-columns:20px 1fr;gap:6px;padding:5px 0;font-size:13.5px"><span class="{{c.cls}}" style="font-weight:600">{{c.g}}</span><span class="m2">{{c.t}}</span></div></sc-for>
@@ -377,6 +379,7 @@
     <div><span class="v-u">unreadable</span> <span class="k-u kd">Unreadable</span><div class="m3">On the page but can’t be read. Correct it from the source.</div></div>
     <div><span class="n v-s">USD</span> <span class="k-s kd">Declared</span><div class="m3">Set by you or the batch, not read from the document.</div></div>
     <div><span class="n v-c">$13.34</span> <span class="k-c kd">Corrected by you</span><div class="m3">Your change, with a reason, kept in History.</div></div>
+    <div><span class="ok" style="font-weight:500">Source highlight</span><div class="m3">Click a field to mark its linked evidence on the page. Green is independent OCR/native text; amber is a model quote. Dashed means approximate. Same numbers elsewhere are not highlighted.</div></div>
   </div>
 </div>
 </sc-if>
@@ -418,7 +421,7 @@
 </div>
 </template>
 <script src="/static/src/runtime/dc-lite.js"></script>
-<script src="/static/src/app/component.js?v=ledgerline4"></script>
-<script src="/static/src/app/mount.js?v=ledgerline4"></script>
+<script src="/static/src/app/component.js?v=ledgerline6"></script>
+<script src="/static/src/app/mount.js?v=ledgerline6"></script>
 </body>
 </html>

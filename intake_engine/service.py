@@ -118,7 +118,8 @@ class Settings:
     workers: int = 4
     env_file: Path = Path(".env")
     demo_documents: Path = DEMO_DIR / "documents"
-    demo_replay: Path = DEMO_DIR / "replay"
+    # Beside the dataset, not inside it: the dataset directory holds generator output only.
+    demo_replay: Path = DEMO_DIR.parent / "smoke-v1-replay"
     max_files: int = 30
     max_file_bytes: int = DEFAULT_MAX_BYTES
     max_batch_bytes: int = 120 * 1024 * 1024

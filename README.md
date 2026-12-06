@@ -56,7 +56,8 @@ Scoring re-runs verification and reconciliation from stored extractions, so a ru
 | `intake_engine/api.py`, `web/` | Local application |
 | `eval/` | Labels, deterministic scorer, synthetic generator |
 | `experiments/` | Harness, ledger, reports |
-| `data/synthetic/smoke-v1/` | Generated documents, labels and recorded demo responses |
+| `data/synthetic/smoke-v1/` | Generated documents and labels |
+| `data/synthetic/smoke-v1-replay/` | Recorded model responses for the synthetic demonstration |
 | `docs/` | Architecture, limitations, deployment, interview guide |
 
 Project records: `SPEC.md` (charter; §0 is the current scope), `DECISIONS.md`, `LEARNINGS.md`, `TASKS.md`, `STATUS.md`, `PROMPTS.md`, `AGENTS.md`.

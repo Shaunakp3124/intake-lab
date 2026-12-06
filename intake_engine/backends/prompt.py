@@ -8,7 +8,7 @@ amount, date or row count.
 
 import hashlib
 
-PROMPT_VERSION = "0.3.0"
+PROMPT_VERSION = "0.4.0"
 
 SYSTEM_INTENT = """\
 You extract bookkeeping records from one financial document and return JSON that \
@@ -77,7 +77,9 @@ period as raw_text.
 transaction_date is absent. Fill transaction_date only when the line prints a second, \
 separately labelled transaction date.
 - Currency: ISO 4217 code (such as USD or EUR) only when printed or stated in words; \
-a bare symbol is ambiguous with candidate codes.
+a bare symbol is ambiguous with candidate codes. On a bank statement, a currency \
+printed once for the whole statement goes in the statement's currency; a line's own \
+currency is read only when printed on that line, otherwise absent.
 - card_last4: exactly the last four digits of a card. account_id: masked, such as \
 ****1234; never output more than four digits of an account or card number.
 - payment_method: cash, card, transfer, split (more than one method) or other. \

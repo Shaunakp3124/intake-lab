@@ -1387,6 +1387,72 @@ def _record_view(
     }
 
 
+QUOTE_LOCATION_MIN_SIMILARITY = 0.7
+QUOTE_LOCATION_MIN_MARGIN = 0.15
+QUOTE_LOCATION_MIN_CHARS = 5
+
+
+def _quote_key(text: str | None) -> str:
+    return re.sub(r"[^0-9a-z]", "", unicodedata.normalize("NFKC", text or "").lower())
+
+
+def approximate_quote_locations(evidence: Sequence[dict]) -> dict[str, dict]:
+    """Where on the page a quote without geometry most likely sits, or nothing.
+
+    The extractor quotes what it read from a photograph but reports no position.
+    Independent OCR reports positions but often garbles the characters. A quote
+    is given the region of an OCR line only when that line, on the same page,
+    reads clearly more like the whole quote than any other line does, and no
+    other quote resembles that line more. The region is the OCR line's own box,
+    marked approximate; the text it carries is not used as a value anywhere.
+    A shared number alone never qualifies: similarity is over the whole line.
+    """
+    from difflib import SequenceMatcher
+
+    lines = [
+        e
+        for e in evidence
+        if e.get("independent") and e.get("region") and _quote_key(e.get("text"))
+    ]
+    best: dict[str, tuple[float, str, dict]] = {}
+    for quote in evidence:
+        if quote.get("independent") or quote.get("region"):
+            continue
+        key = _quote_key(quote.get("reported_text"))
+        if len(key) < QUOTE_LOCATION_MIN_CHARS:
+            continue
+        scored = sorted(
+            (
+                (SequenceMatcher(None, key, _quote_key(line["text"])).ratio(), line)
+                for line in lines
+                if line.get("page") == quote.get("page")
+                and len(_quote_key(line["text"])) >= QUOTE_LOCATION_MIN_CHARS
+            ),
+            key=lambda pair: pair[0],
+            reverse=True,
+        )
+        if not scored or scored[0][0] < QUOTE_LOCATION_MIN_SIMILARITY:
+            continue
+        if len(scored) > 1 and scored[0][0] - scored[1][0] < QUOTE_LOCATION_MIN_MARGIN:
+            continue
+        score, line = scored[0]
+        held = best.get(line["evidence_id"])
+        if held is not None and abs(held[0] - score) < 1e-9:
+            # Two quotes resemble one line equally: neither is placed.
+            best[line["evidence_id"]] = (score, "", line)
+        elif held is None or score > held[0]:
+            best[line["evidence_id"]] = (score, quote["evidence_id"], line)
+    return {
+        quote_id: {
+            "evidence_id": line["evidence_id"],
+            "similarity": round(score, 3),
+            "region": line["region"] | {"precision": "approximate"},
+        }
+        for score, quote_id, line in best.values()
+        if quote_id
+    }
+
+
 def _document_view(
     doc: dict,
     source: s.SourceDocument | None,
@@ -1483,6 +1549,10 @@ def _document_view(
         out["evidence"].append(
             item.model_dump(mode="json") | {"bundle_id": "extractor", "independent": False}
         )
+    for evidence_id, location in approximate_quote_locations(out["evidence"]).items():
+        for item in out["evidence"]:
+            if item["evidence_id"] == evidence_id:
+                item["approximate_location"] = location
     out["extraction"] = {
         "document_type": extraction.document_type,
         "records_complete": extraction.records_complete,

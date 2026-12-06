@@ -378,6 +378,38 @@ def _paid_in_cash(view: RecordView) -> bool:
     return view.amount("tendered") is not None and view.amount("change") is not None
 
 
+_PAYMENT_WORDING = re.compile(r"\b(paid|payment|received|settled|tendered)\b", re.IGNORECASE)
+"""Wording that states a payment. A charge, a total or an amount due does not."""
+
+
+def payment_established(view: RecordView) -> bool:
+    """Whether a "paid" reading of a document rests on something that states a payment.
+
+    The payment state is the reader's interpretation of a cited phrase, and a phrase
+    that only names a charge or an amount has been read as "paid" on some runs and as
+    unknown on others. A document counts as paid only when a person said so, when a
+    payment method, card, tender or change was read from it, or when the cited phrase
+    itself states a payment. Otherwise its payment state is unknown: it is not a cash
+    movement on its own, and a bank line may still be confirmed as its payment.
+    """
+    if view.get("payment_state").origin == "human_corrected":
+        return True
+    if view.text("payment_method") is not None or view.text("card_last4") is not None:
+        return True
+    if view.amount("tendered") is not None or view.amount("change") is not None:
+        return True
+    observation = getattr(view.record, "payment_state", None)
+    return bool(_PAYMENT_WORDING.search(getattr(observation, "raw_text", None) or ""))
+
+
+def payment_state_of(view: RecordView) -> str | None:
+    """The payment state reconciliation works with: "paid" only when established."""
+    state = view.text("payment_state")
+    if state == "paid" and not payment_established(view):
+        return None
+    return state
+
+
 # A currency that is not printed does not stop a candidate from being shown. Real
 # receipts and bank excerpts often print none, and hiding the relationship would
 # hide a possible double count. The link carries a warning instead.
@@ -611,7 +643,7 @@ def _attribution(sale: RecordView, bank: RecordView) -> tuple[str, str]:
 
 
 def _document_role(sale: RecordView) -> tuple[str, str]:
-    state = sale.text("payment_state")
+    state = payment_state_of(sale)
     if sale.record.record_type == "invoice" and state != "paid":
         return "obligation", (
             "The invoice is an obligation, not a cash movement; the bank line would be its "
@@ -982,7 +1014,7 @@ def _single_cells(view: RecordView) -> Cells:
             account_scope=account or view.statement("account_id").value,
         )
 
-    state = view.text("payment_state")
+    state = payment_state_of(view)
     if state not in ("paid", "unpaid", "partially_paid"):
         state = "unknown"
     blocked = {"REFUND_OR_CREDIT", "CURRENCY_AMBIGUOUS"} & set(scope.flags)
@@ -1132,6 +1164,12 @@ def project_entries(
                 flags.add("UNMATCHED_BANK_LINE")
             if scope.linkable and not view.is_bank and cells.payment_state == "paid":
                 flags.add("UNMATCHED_PAYMENT")
+        if len(members) == 1 and any(
+            not m.is_bank and m.text("payment_state") == "paid" and not payment_established(m)
+            for m in members
+        ):
+            # Said once on the row, so a reader of the export sees why it is not cash.
+            flags.add("PAYMENT_NOT_ESTABLISHED")
         when, date_type = entry_date_of(cells)
         known = (entry_ids or {}).get(keys)
         entries.append(

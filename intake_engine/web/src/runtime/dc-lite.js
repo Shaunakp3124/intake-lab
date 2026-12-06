@@ -3,13 +3,16 @@
  *   {{ dotted.path }}            value lookup (no expressions)
  *   <sc-if value="{{x}}">        conditional
  *   <sc-for list="{{xs}}" as="x"> loop ($index available)
- *   onClick / onInput / ...      handlers returned from renderVals()
+ *   sc-click / sc-input / ...    handlers returned from renderVals() (not on* attributes:
+ *                                the page's Content-Security-Policy forbids inline handlers,
+ *                                and the browser reports every on* attribute it parses)
+ *   <sc-use tpl="id" with="{{o}}"> render another <template id="id"> with o's fields in scope
  * and gives Component the same API: this.state, setState(obj|fn), renderVals().
  * Re-renders patch the live DOM (morph) so focus, scroll, hover and <details> state survive.
  * You can keep this runtime, or port the template to your own framework (see docs/INTEGRATION.md). */
 (function () {
   const SVG = 'http://www.w3.org/2000/svg';
-  const EVT = { onclick: 'click', onmouseenter: 'mouseenter', onmouseleave: 'mouseleave', oninput: 'input', onchange: 'change', onkeydown: 'keydown' };
+  const EVT = { 'sc-click': 'click', 'sc-mouseenter': 'mouseenter', 'sc-mouseleave': 'mouseleave', 'sc-input': 'input', 'sc-change': 'change', 'sc-keydown': 'keydown' };
 
   class DCLogic {
     constructor(props) { this.props = props || {}; this.state = {}; this._queued = false; }
@@ -49,6 +52,12 @@
       const list = lookup(scope, WHOLE.exec(node.getAttribute('list'))[1]) || [];
       const as = node.getAttribute('as');
       list.forEach((item, i) => kids(node, Object.assign({}, scope, { [as]: item, $index: i }), parent, ns));
+      return;
+    }
+    if (tag === 'sc-use') {
+      const tpl = document.getElementById(node.getAttribute('tpl'));
+      const w = lookup(scope, WHOLE.exec(node.getAttribute('with'))[1]);
+      if (tpl && w) tpl.content.childNodes.forEach(c => build(c, Object.assign({}, scope, w), parent, ns));
       return;
     }
     if (tag === 'helmet') return;
@@ -106,6 +115,7 @@
         const live = rootEl.firstElementChild, fresh = next.firstElementChild;
         morph(live, fresh);
       }
+      if (inst.componentDidUpdate) inst.componentDidUpdate();
     };
     inst._render = render;
     render();

@@ -110,7 +110,7 @@ One model call per document reads what is printed; deterministic code verifies, 
 |---|---|
 | `.venv/bin/python -m pytest` on `main` | 715 passed |
 | `ruff check .`, `ruff format --check .` | Clean |
-| Fresh clone, `./scripts/bootstrap.sh`, full suite (run before the last five tests were added) | Bootstrap exit 0; 710 passed |
+| Fresh clone of the final commit, `./scripts/bootstrap.sh`, full suite | Bootstrap exit 0; 715 passed |
 | Fresh clone, no key: start the application, run the synthetic demonstration | 11 documents, 19 rows, 2 proposed links, corrupt PDF reported as a source error; live processing correctly reported unavailable |
 | Six case documents, live, through the application | Processed; acceptance check on the stored state: all pass |
 | Scripted reviewer walk-through on that batch | Currency declared; date corrected and document re-verified; approval with an undecided link refused; link confirmed; link rejected; five approvals; stale event refused; both exports downloaded |

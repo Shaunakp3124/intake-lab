@@ -1,42 +1,42 @@
 # Experiment registry. Maintained by the coordinator.
 # Status values: not_started, preregistered, running, scored, decided, deferred, rejected.
-# No experiment has been run. Nothing here is a result.
-# A trial may start only after its proposal exists in experiments/proposals/ (EXPERIMENT_TEMPLATE.md)
-# and the evaluation protocol it cites is frozen.
+# Results are in experiments/reports/. Under the owner's scope override (DECISIONS.md D063-D066)
+# E00-E02C and E08 were run together as one comparison on the six case documents and the
+# synthetic smoke set, without separate proposals.
 
 registry_version: 1
 updated: 2026-12-05
 spend:
   provider: openrouter          # DECISIONS.md D017
   cap_usd: "10.00"
-  spent_usd: "0.00"
-  paid_inference_enabled: false # off for all of G0 (D013)
+  spent_usd: "see experiments/ledger.jsonl; the final figure is in OVERNIGHT_REPORT.md"
+  paid_inference_enabled: true  # D054; hard stop at the cap in the spend ledger
 
 experiments:
   - id: E00
     title: Minimal direct baseline, with and without the common verifier
     gate: G1
-    status: not_started
+    status: decided
     depends_on: [contract-v0.1, protocol-v0.1, dev-fixtures]
     owner_role: R2
   - id: E01
     title: "Arm A: page images into a multimodal model"
     gate: G1
-    status: not_started
+    status: decided
     depends_on: [E00]
     owner_role: R2
     compared_with: [E02, E02C]
   - id: E02
     title: "Arm B: OCR text and spans into the same model"
     gate: G2
-    status: not_started
+    status: decided
     depends_on: [E01]
     owner_role: R3
     compared_with: [E01, E02C]
   - id: E02C
     title: "Arm C: page images plus OCR text and spans into the same model"
     gate: G2
-    status: not_started
+    status: decided
     depends_on: [E01, E02]
     owner_role: R3
     compared_with: [E01, E02]
@@ -69,12 +69,20 @@ experiments:
   - id: E08
     title: Conservative one-to-one reconciliation
     gate: G1
-    status: not_started
+    status: decided
     depends_on: [contract-v0.1, protocol-v0.1]
     owner_role: R6
     note: Scope fixed by D018. Proposed links never hide rows (D009).
   - id: E09
     title: Human review effort study
     gate: G3
-    status: not_started
+    status: deferred
     note: Off the path to architecture selection; required before any labour-saving claim (D015).
+  - id: E01N
+    title: "Arms N, H and R: native text where available; images plus native-or-OCR spans; routed"
+    gate: G1
+    status: decided
+    note: Added during the case comparison. R selected (D070). Report E01-case-approach-comparison.md.
+
+reports:
+  - experiments/reports/E01-case-approach-comparison.md   # covers E00, E01, E02, E02C, E01N and E08
